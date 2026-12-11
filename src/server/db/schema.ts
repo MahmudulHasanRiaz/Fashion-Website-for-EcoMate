@@ -100,7 +100,7 @@ export const categories = mysqlTable("categories", {
   isDemo: boolean("is_demo").notNull().default(false),
   source: varchar("source", { length: 16 }).notNull().default("local"),
   ...ts,
-}, (t) => [index("categories_parent_idx").on(t.parentId)]);
+}, (t) => [index("categories_parent_idx").on(t.parentId), uniqueIndex("categories_external_uq").on(t.externalId)]);
 
 export const brands = mysqlTable("brands", {
   id: id(),
@@ -110,7 +110,7 @@ export const brands = mysqlTable("brands", {
   isDemo: boolean("is_demo").notNull().default(false),
   source: varchar("source", { length: 16 }).notNull().default("local"),
   ...ts,
-});
+}, (t) => [uniqueIndex("brands_external_uq").on(t.externalId)]);
 
 export const tags = mysqlTable("tags", {
   id: id(),
@@ -120,7 +120,7 @@ export const tags = mysqlTable("tags", {
   source: varchar("source", { length: 16 }).notNull().default("local"),
   externalId: varchar("external_id", { length: 128 }),
   ...ts,
-});
+}, (t) => [uniqueIndex("tags_external_uq").on(t.externalId)]);
 
 export const products = mysqlTable("products", {
   id: id(),
@@ -154,6 +154,7 @@ export const products = mysqlTable("products", {
   index("products_brand_idx").on(t.brandId),
   index("products_status_created_idx").on(t.status, t.createdAt),
   index("products_price_idx").on(t.price),
+  uniqueIndex("products_external_uq").on(t.externalId),
   // FULLTEXT index products_search_ft (name, sku, search_text) added in migration SQL — drizzle mysql has no fulltext builder.
 ]);
 
@@ -169,10 +170,12 @@ export const media = mysqlTable("media", {
   productId: varchar("product_id", { length: 36 }).references(() => products.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
   alt: varchar("alt", { length: 255 }),
+  source: varchar("source", { length: 16 }).notNull().default("local"), // local | ecomate
   sortOrder: int("sort_order").notNull().default(0),
   isDemo: boolean("is_demo").notNull().default(false),
   ...ts,
-}, (t) => [index("media_product_idx").on(t.productId, t.sortOrder)]);
+}, (t) => [index("media_product_idx").on(t.productId, t.sortOrder),
+  uniqueIndex("media_external_uq").on(t.externalId), index("media_hash_idx").on(t.hash)]);
 
 export const variants = mysqlTable("variants", {
   id: id(),
@@ -184,9 +187,13 @@ export const variants = mysqlTable("variants", {
   price: int("price").notNull(),
   compareAtPrice: int("compare_at_price"),
   stockQty: int("stock_qty").notNull().default(0),
+  // Tracked = local quantity stock; untracked = EcoMate status-only stock.
+  stockTracked: boolean("stock_tracked").notNull().default(true),
+  isDefault: boolean("is_default").notNull().default(false), // bridge placeholder variant
   stockStatus: varchar("stock_status", { length: 16 }).notNull().default("in_stock"), // in_stock | out_of_stock (bridge carries status only)
   ...ts,
-}, (t) => [index("variants_product_idx").on(t.productId)]);
+}, (t) => [index("variants_product_idx").on(t.productId),
+  uniqueIndex("variants_external_uq").on(t.externalId)]);
 
 export const customers = mysqlTable("customers", {
   id: id(),
@@ -229,6 +236,7 @@ export const coupons = mysqlTable("coupons", {
   endsAt: datetime("ends_at"),
   usageLimit: int("usage_limit"),
   usedCount: int("used_count").notNull().default(0),
+  source: varchar("source", { length: 16 }).notNull().default("local"), // local | ecomate
   isDemo: boolean("is_demo").notNull().default(false),
   ...ts,
 });
@@ -301,12 +309,21 @@ export const orders = mysqlTable("orders", {
   courierTrackingUrl: varchar("courier_tracking_url", { length: 512 }),
   statusNote: varchar("status_note", { length: 500 }), // customer-facing note from EcoMate status push
   paymentVerifiedAt: datetime("payment_verified_at"),
+  idempotencyKey: varchar("idempotency_key", { length: 64 }),
+  userAgent: text("user_agent"),
+  purchaseOwner: varchar("purchase_owner", { length: 16 }), // starter | ecomate (stamped at placement)
+  stockReleasedAt: datetime("stock_released_at"), // restock/coupon release once-only guard
   note: text("note"),
   ...ts,
 }, (t) => [
   index("orders_phone_idx").on(t.phone),
   index("orders_status_created_idx").on(t.status, t.createdAt),
   index("orders_user_idx").on(t.userId),
+  uniqueIndex("orders_idempotency_uq").on(t.idempotencyKey),
+  uniqueIndex("orders_gateway_txn_uq").on(t.manualGatewayId, t.transactionId),
+  index("orders_payment_status_idx").on(t.paymentStatus),
+  index("orders_sync_state_idx").on(t.syncState),
+  index("orders_updated_idx").on(t.updatedAt, t.id),
 ]);
 
 export const orderItems = mysqlTable("order_items", {
@@ -328,11 +345,15 @@ export const outbox = mysqlTable("outbox", {
   type: varchar("type", { length: 64 }).notNull(),
   payload: json("payload").notNull(),
   status: varchar("status", { length: 16 }).notNull().default("pending"),
+  deliveryId: varchar("delivery_id", { length: 36 }), // stable across retries
+  dedupeKey: varchar("dedupe_key", { length: 191 }), // active-row coalescing, cleared when sent/dead
   attempts: int("attempts").notNull().default(0),
   nextAttemptAt: datetime("next_attempt_at").notNull(),
   lastError: text("last_error"),
   ...ts,
-}, (t) => [index("outbox_due_idx").on(t.status, t.nextAttemptAt)]);
+}, (t) => [index("outbox_due_idx").on(t.status, t.nextAttemptAt),
+  uniqueIndex("outbox_delivery_uq").on(t.deliveryId),
+  uniqueIndex("outbox_dedupe_uq").on(t.dedupeKey)]);
 
 /* ---------------- Content, reviews, size charts (Phase 2b) ---------------- */
 export const cmsPages = mysqlTable("cms_pages", {
@@ -354,7 +375,7 @@ export const reviews = mysqlTable("reviews", {
   status: varchar("status",{length:16}).notNull().default("pending"), // pending | approved | rejected
   externalId: varchar("external_id",{length:128}), source: varchar("source",{length:16}).notNull().default("local"),
   isDemo: boolean("is_demo").notNull().default(false), ...ts,
-},(t)=>[index("reviews_product_idx").on(t.productId,t.status),index("reviews_status_idx").on(t.status,t.createdAt),index("reviews_external_idx").on(t.externalId)]);
+},(t)=>[index("reviews_product_idx").on(t.productId,t.status),index("reviews_status_idx").on(t.status,t.createdAt),uniqueIndex("reviews_external_uq").on(t.externalId)]);
 export const sizeCharts = mysqlTable("size_charts", {
   id: id(), title: varchar("title",{length:255}).notNull(),
   categoryId: varchar("category_id",{length:36}).references(()=>categories.id,{onDelete:"cascade"}),
@@ -382,7 +403,12 @@ export const checkoutLeads = mysqlTable("checkout_leads", {
   email: varchar("email",{length:255}), items: json("items"), subtotal: int("subtotal").notNull().default(0),
   status: varchar("status",{length:16}).notNull().default("open"), // open | converted | synced
   attribution: json("attribution"), ...ts,
-},(t)=>[index("checkout_leads_phone_idx").on(t.phone)]);
+  // Generated in migration 0007: phone while open/synced, else NULL —
+  // unique index enforces one active lead per phone.
+  activePhone: varchar("active_phone",{length:32}),
+},(t)=>[index("checkout_leads_phone_idx").on(t.phone),
+  uniqueIndex("checkout_leads_active_phone_uq").on(t.activePhone),
+  index("checkout_leads_status_idx").on(t.status,t.createdAt)]);
 
 export const schema = {
   user, session, account, verification, twoFactor, settings,

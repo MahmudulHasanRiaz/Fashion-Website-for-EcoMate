@@ -3,7 +3,7 @@ import { requireStaffPage } from "@/server/auth/session";
 import { desc, gte } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { orderItems, orders, products } from "@/server/db/schema";
-import { reportWindows, summariseOrders, topProducts } from "@/commerce/report";
+import { isRevenueStatus, reportWindows, summariseOrders, topProducts } from "@/commerce/report";
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { Card, PageHeader, btnGhost } from "@/components/admin/ui";
@@ -19,7 +19,7 @@ export default async function ReportsPage() {
   ]);
   const m = (v: number) => formatMoney(v, config.currency.symbol);
   const cards = [["Today", summariseOrders(rows, w.today)], ["Last 7 days", summariseOrders(rows, w.week)], ["Last 30 days", summariseOrders(rows, w.month)]] as const;
-  const monthOrderIds = new Set(rows.filter((o) => o.status !== "cancelled").map((o) => o.id));
+  const monthOrderIds = new Set(rows.filter((o) => isRevenueStatus(o.status)).map((o) => o.id));
   const top = topProducts(items.filter((i) => monthOrderIds.has(i.orderId)));
   const pending = rows.filter((o) => o.status === "pending").length;
   const out = lowStock.filter((p) => !p.inStock && p.status === "published").length;

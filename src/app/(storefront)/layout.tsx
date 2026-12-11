@@ -49,7 +49,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
           slug: c.slug, name: c.name, count: c.count,
           parentSlug: c.parentId ? (slugById.get(c.parentId) ?? null) : null,
         }))} />
-      <main>{children}</main>
+      <main className="pb-[calc(4.25rem+env(safe-area-inset-bottom))] md:pb-0">{children}</main>
       <Footer />
       <BottomNav />
       <CartDrawer />

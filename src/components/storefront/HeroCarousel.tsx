@@ -42,7 +42,7 @@ export function HeroCarousel({ slides, storeName, fallbackImages }: {
         }}
         className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {effective.map((slide, i) => (
-          <div key={slide.id} className="relative grid min-h-[54svh] w-full shrink-0 snap-center place-items-center overflow-hidden text-center md:min-h-[62svh]">
+          <div key={slide.id} className="relative grid min-h-[400px] w-full shrink-0 snap-center place-items-center overflow-hidden text-center sm:min-h-[440px] md:min-h-[62svh]">
             {slide.image ? (
               <>
                 <img src={slide.image} alt="" fetchPriority={i === 0 ? "high" : undefined}
@@ -52,13 +52,13 @@ export function HeroCarousel({ slides, storeName, fallbackImages }: {
               </>
             ) : (
               <div aria-hidden className="absolute inset-0"
-                style={{ background: "linear-gradient(135deg, var(--brand) 0%, color-mix(in srgb, var(--brand) 55%, var(--accent)) 55%, var(--accent) 130%)" }}>
+                style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--brand) 38%, #000000) 0%, color-mix(in srgb, var(--accent) 52%, #000000) 100%)" }}>
                 <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10" />
                 <div className="absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-black/15" />
                 <div className="absolute right-[18%] top-[22%] h-16 w-16 rounded-full border-2 border-white/25" />
               </div>
             )}
-            <div className="relative z-10 max-w-2xl px-6 py-14 text-white">
+            <div className="relative z-10 max-w-2xl px-5 py-10 text-white md:py-14">
               {i === 0
                 ? <h1 className="text-display font-bold drop-shadow-sm">{slide.title}</h1>
                 : <p className="text-display font-bold drop-shadow-sm">{slide.title}</p>}

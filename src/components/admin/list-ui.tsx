@@ -84,8 +84,8 @@ export function RowEditor({ title, meta, badge, actions, children, defaultOpen =
     <div className="rounded-xl border border-border bg-surface-raised">
       <div className="flex flex-wrap items-center gap-2 p-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{title}</p>
-          {meta ? <p className="truncate text-xs text-muted-foreground">{meta}</p> : null}
+          <p className="break-words text-sm font-semibold">{title}</p>
+          {meta ? <p className="break-words text-xs text-muted-foreground">{meta}</p> : null}
         </div>
         {badge}
         {actions}

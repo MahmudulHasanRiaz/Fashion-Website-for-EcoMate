@@ -53,10 +53,10 @@ export default async function HomePage() {
         </Link>
       ) : null}
 
-      <section aria-label="Why shop with us" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-label="Why shop with us" className="mt-4 grid grid-cols-2 gap-2 md:mt-6 md:gap-3 lg:grid-cols-4">
         {trust.map(({ Icon, title, body }) => (
-          <div key={title} className="flex items-start gap-3 rounded-xl border border-border bg-surface/60 p-3.5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-success-surface text-success">
+          <div key={title} className="flex items-start gap-2.5 rounded-xl border border-border bg-surface/60 p-3">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-success-surface text-success">
               <Icon size={18} aria-hidden />
             </span>
             <span className="min-w-0">
@@ -68,7 +68,7 @@ export default async function HomePage() {
       </section>
 
       {roots.length > 0 && (
-        <section className="mt-12">
+        <section className="mt-8 md:mt-12">
           <SectionHeading title="Shop by category" href="/shop" />
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
             {roots.map((c) => (
@@ -79,7 +79,7 @@ export default async function HomePage() {
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-(--motion-slow) group-hover:scale-105 motion-reduce:transform-none" />
                 ) : (
                   <span aria-hidden className="absolute inset-0"
-                    style={{ background: "linear-gradient(150deg, color-mix(in srgb, var(--brand) 70%, var(--accent)), var(--accent))" }} />
+                    style={{ background: "linear-gradient(150deg, color-mix(in srgb, var(--brand) 42%, #000000), color-mix(in srgb, var(--accent) 55%, #000000))" }} />
                 )}
                 <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
                 <span className="absolute inset-x-0 bottom-0 p-3 text-white">
@@ -93,7 +93,7 @@ export default async function HomePage() {
       )}
 
       {!hasProducts && (
-        <section className="mt-12">
+        <section className="mt-8 md:mt-12">
           <EmptyState title="No products yet"
             body={`${config.storeName} is getting ready. Message us and we will tell you when the first collection lands.`}
             actionHref="/contact" actionLabel="Contact us" />
@@ -101,14 +101,14 @@ export default async function HomePage() {
       )}
 
       {featured.items.length > 0 && (
-        <section className="mt-12">
+        <section className="mt-8 md:mt-12">
           <SectionHeading title="Featured" href="/shop?sort=featured" />
           <div className="mt-4"><ProductRail products={featured.items} label="Featured products" /></div>
         </section>
       )}
 
       {sections.map((sec) => (
-        <section key={sec.id} className="relative mt-12 overflow-hidden rounded-2xl bg-surface px-6 py-12 text-center">
+        <section key={sec.id} className="relative mt-8 overflow-hidden md:mt-12 rounded-2xl bg-surface px-6 py-12 text-center">
           {sec.image ? (
             <>
               <img src={sec.image} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
@@ -124,7 +124,7 @@ export default async function HomePage() {
       ))}
 
       {newest.items.length > 0 && (
-        <section className="mt-12">
+        <section className="mt-8 md:mt-12">
           <SectionHeading title="New in" href="/shop?sort=newest" />
           <div className={`mt-4 ${PRODUCT_GRID}`}>
             {newest.items.map((p) => <ProductCard key={p.id} product={p} />)}
@@ -133,7 +133,7 @@ export default async function HomePage() {
       )}
 
       {bestSellers.items.length > 0 && (
-        <section className="mt-12">
+        <section className="mt-8 md:mt-12">
           <SectionHeading title="Best sellers" href="/shop?sort=best-selling" />
           <div className="mt-4"><ProductRail products={bestSellers.items} label="Best selling products" /></div>
         </section>

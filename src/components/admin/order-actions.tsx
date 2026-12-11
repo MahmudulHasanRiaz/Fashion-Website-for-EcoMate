@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ORDER_STATUSES, ORDER_STATUS_LABELS } from "@/commerce/order-status";
+import { ORDER_STATUS_LABELS, allowedNextStatuses, type OrderStatus } from "@/commerce/order-status";
 import { updateOrderStatus, verifyManualPayment } from "@/server/admin/actions";
 import { ConfirmButton, Field, SearchableSelect, SubmitButton } from "./ui";
 
@@ -19,7 +19,7 @@ export function OrderStatusForm({ number, status }: { number: string; status: st
       <Field label="Order status">
         <SearchableSelect name="status" defaultValue={status} onValueChange={setSelected}
           placeholder="Select status"
-          options={ORDER_STATUSES.map((s) => ({ value: s, label: ORDER_STATUS_LABELS[s] }))} />
+          options={allowedNextStatuses(status).map((s: OrderStatus) => ({ value: s, label: ORDER_STATUS_LABELS[s] }))} />
       </Field>
       {destructive ? (
         <ConfirmButton label={`Update to ${ORDER_STATUS_LABELS[selected as keyof typeof ORDER_STATUS_LABELS]}`}

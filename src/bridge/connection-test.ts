@@ -28,12 +28,14 @@ export async function runConnectionTest(deps: ConnectionTestDeps): Promise<Conne
     detail: hasKeys ? "Generated and stored encrypted." : "Not generated yet — do Step 1 first.",
   });
 
-  const hasWebhook = Boolean(config?.webhookUrl);
+  const hasWebhook = Boolean(config?.webhookUrl && config.webhookTopics.includes("order.created"));
   checks.push({
     id: "webhook", label: "Webhook registered by EcoMate", ok: hasWebhook,
     detail: hasWebhook
-      ? `Orders are sent to EcoMate (${config!.webhookTopics.join(", ") || "order topics"}).`
-      : "EcoMate has not registered yet — finish Step 2 in EcoMate tenant admin, then refresh.",
+      ? `Orders are sent to EcoMate (${config!.webhookTopics.join(", ")}).`
+      : config?.webhookUrl
+        ? "A webhook URL is registered but order.created is not in its topics — orders will NOT reach EcoMate. Re-register from EcoMate."
+        : "EcoMate has not registered yet — finish Step 2 in EcoMate tenant admin, then refresh.",
   });
 
   checks.push(await checkApi(config, fetchFn, assertUrl, now));

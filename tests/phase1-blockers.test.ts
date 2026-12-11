@@ -121,6 +121,6 @@ describe("utf8mb4 migration (D1)", () => {
         `ALTER TABLE \`${t}\` ENGINE=InnoDB, CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`);
     const journal = JSON.parse(readFileSync(
       path.join(process.cwd(), "src/server/db/migrations/meta/_journal.json"), "utf8"));
-    expect(journal.entries.at(-1).tag).toBe("0006_utf8mb4");
+    expect(journal.entries.map((e: { tag: string }) => e.tag)).toContain("0006_utf8mb4");
   });
 });

@@ -69,8 +69,10 @@ export function checkoutLeadShape(lead: Row): Row {
     id: String(lead.id), name: lead.name ?? null, phone: lead.phone ?? null, email: lead.email ?? null,
     items: items.map((i) => ({ sku: String(i.sku ?? ""), quantity: Number(i.quantity ?? 1), price: poishaToPrice(Number(i.pricePoisha ?? i.price ?? 0)) })),
     subtotal: poishaToPrice(Number(lead.subtotal ?? 0)),
+    status: String(lead.status ?? "open"), // converted = shopper placed the order
     attribution: jsonObj(lead.attribution),
     created_at: new Date(lead.created_at as string).toISOString(),
+    updated_at: lead.updated_at ? new Date(lead.updated_at as string).toISOString() : null,
   };
 }
 

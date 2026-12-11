@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { normalizePhone } from "@/lib/phone";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
-const linkCls = "flex min-h-11 items-center rounded-md transition-colors duration-(--motion-fast) hover:text-brand hover:underline focus-visible:outline-2 focus-visible:outline-ring";
+const linkCls = "flex min-h-10 items-center rounded-md transition-colors duration-(--motion-fast) hover:text-brand hover:underline focus-visible:outline-2 focus-visible:outline-ring";
 
 async function enabledGatewayNames(): Promise<string[]> {
   try {
@@ -38,8 +38,8 @@ export async function Footer() {
     ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}` : null;
   const year = new Date().getFullYear();
   return (
-    <footer className="mt-16 border-t border-border bg-surface/50 pb-24 md:pb-0 print:hidden">
-      <div className="mx-auto grid max-w-7xl gap-x-8 gap-y-10 px-4 py-10 text-sm sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+    <footer className="mt-10 border-t border-border bg-surface/50 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:mt-16 md:pb-0 print:hidden">
+      <div className="mx-auto grid max-w-7xl gap-x-8 gap-y-6 px-4 py-7 text-sm sm:grid-cols-2 md:gap-y-10 md:py-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
         <div>
           <p className="font-display text-lg font-bold">{config.storeName}</p>
           <p className="mt-2 max-w-xs text-muted-foreground">

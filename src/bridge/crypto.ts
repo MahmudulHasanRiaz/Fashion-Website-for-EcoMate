@@ -30,13 +30,21 @@ export function bearerOk(header: string | null, expectedKey: string | null | und
   return given.length === want.length && timingSafeEqual(given, want);
 }
 export const generateBridgeSecret = () => randomBytes(32).toString("base64url");
-/** Price string "250.00" -> integer poisha. Never float money. */
+/** Price string "250.00" -> integer poisha. Never float money.
+ *  Strict: grouped ("1,250.00"), >2 decimals, negative or non-numeric input
+ *  throws RangeError so callers can answer 422 instead of storing mangled
+ *  or negative prices. */
 export function priceToPoisha(v: unknown): number {
-  if (typeof v === "number") return Math.round(v * 100);
-  const s = String(v ?? "0").trim(); const neg = s.startsWith("-");
-  const [whole = "0", frac = ""] = s.replace("-", "").split(".");
-  const poisha = parseInt(whole || "0", 10) * 100 + parseInt((frac + "00").slice(0, 2) || "0", 10);
-  return neg ? -poisha : poisha;
+  if (typeof v === "number") {
+    if (!Number.isFinite(v) || v < 0) throw new RangeError(`invalid price: ${v}`);
+    const poisha = Math.round(v * 100);
+    if (Math.abs(v * 100 - poisha) > 1e-6) throw new RangeError(`invalid price: ${v}`);
+    return poisha;
+  }
+  const s = typeof v === "string" ? v.trim() : "";
+  const m = /^(\d+)(?:\.(\d{1,2}))?$/.exec(s);
+  if (!m) throw new RangeError(`invalid price: ${String(v)}`);
+  return parseInt(m[1]!, 10) * 100 + parseInt((m[2] ?? "").padEnd(2, "0") || "0", 10);
 }
 export const poishaToPrice = (p: number) => (p / 100).toFixed(2);
 

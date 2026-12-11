@@ -153,7 +153,7 @@ function ManageView({ bridge, config, origin, logs, outbox, lastOk }: {
           </span></p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card title="Connection values">
           <div className="space-y-3">
             <CopyField label="Bridge endpoint URL" value={origin} />

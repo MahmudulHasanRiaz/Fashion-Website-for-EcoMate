@@ -15,7 +15,7 @@ import { buttonClasses, inputCls as sharedInputCls, labelCls } from "@/component
 
 export interface GatewayOption { id: string; name: string; accountNumber: string; accountType: string | null; instructions: string | null; }
 export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: ShippingConfig; codEnabled: boolean; gateways: GatewayOption[] }) {
-  const { items, subtotal, clear } = useCart();
+  const { items, subtotal, clear, reprice } = useCart();
   const router = useRouter();
   const [name, setName] = useState(""); const [phone, setPhone] = useState("");
   const [district, setDistrict] = useState(""); const [thana, setThana] = useState("");
@@ -25,6 +25,14 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   const [gatewayId, setGatewayId] = useState(gateways[0]?.id ?? "");
   const [txn, setTxn] = useState(""); const [sender, setSender] = useState("");
   const [coupon, setCoupon] = useState(""); const [discount, setDiscount] = useState(0);
+  const [appliedCoupon, setAppliedCoupon] = useState("");
+  const [cartNotice, setCartNotice] = useState("");
+  // Client-generated idempotency key per checkout attempt: a retry after a
+  // lost response replays the same order instead of duplicating it. Reset
+  // when the bag contents change (a genuinely new attempt).
+  const idempotencyKey = useRef("");
+  const bagSignature = items.map((i) => `${i.variantId}x${i.qty}`).join(",");
+  useEffect(() => { idempotencyKey.current = ""; }, [bagSignature]);
   const [couponMsg, setCouponMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -63,6 +71,43 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
       body: JSON.stringify({ name, phone, items: items.map((i) => ({ variantId: i.variantId, qty: i.qty })), attribution: captureAttribution() }) })
       .catch(() => {});
   }
+  // Revalidate prices/availability + coupon against the server on load and
+  // on every bag change; surface price changes instead of silently
+  // charging a different total than displayed.
+  const validatedFor = useRef("");
+  useEffect(() => {
+    if (items.length === 0) return;
+    const key = `${bagSignature}|${appliedCoupon}`;
+    if (validatedFor.current === key) return;
+    validatedFor.current = key;
+    let cancelled = false;
+    fetch("/api/cart/validate", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        items: items.map((i) => ({ variantId: i.variantId, qty: i.qty })),
+        couponCode: appliedCoupon || undefined,
+      }),
+    }).then((r) => r.json()).then((data: {
+      lines?: { variantId: string; price: number; available: boolean }[];
+      discount?: number; couponError?: string | null;
+    }) => {
+      if (cancelled || !data.lines) return;
+      const changed = data.lines.some((l) => {
+        const item = items.find((i) => i.variantId === l.variantId);
+        return item && (!l.available || l.price !== item.price);
+      });
+      if (changed) {
+        reprice(data.lines);
+        setCartNotice("Prices or availability changed since you added these items — your bag has been updated.");
+      }
+      if (appliedCoupon) {
+        setDiscount(data.discount ?? 0);
+        if (data.couponError) setCouponMsg({ kind: "error", text: data.couponError });
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bagSignature, appliedCoupon]);
   async function applyCoupon() {
     if (!coupon.trim() || couponBusy) return;
     setCouponBusy(true); setCouponMsg(null);
@@ -71,8 +116,9 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ code: coupon, subtotal }),
       });
-      if (!res.ok) { setDiscount(0); setCouponMsg({ kind: "error", text: res.error }); return; }
+      if (!res.ok) { setDiscount(0); setAppliedCoupon(""); setCouponMsg({ kind: "error", text: res.error }); return; }
       setDiscount(res.data.discount);
+      setAppliedCoupon(coupon.trim().toUpperCase());
       setCouponMsg({ kind: "success", text: `Coupon applied — you save ${formatMoney(res.data.discount)}` });
     } finally {
       setCouponBusy(false);
@@ -104,6 +150,8 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
     const first = firstErrorField(fieldErrors);
     if (first) { scrollToField(first); return; }
     setBusy(true); setError("");
+    if (!idempotencyKey.current)
+      idempotencyKey.current = crypto.randomUUID().replaceAll("-", "");
     try {
       const res = await fetchJson<{ number: string; accessToken?: string }>("/api/checkout", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -112,7 +160,10 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           shippingOptionId: shipping.mode === "options" ? optionId : undefined,
           paymentMethod: payment, manualGatewayId: payment === "manual" ? gatewayId : undefined,
           transactionId: payment === "manual" ? txn : undefined, senderNumber: payment === "manual" ? sender : undefined,
-          couponCode: discount > 0 ? coupon : undefined,
+          // Send the coupon whenever one was applied — even at ৳0 discount
+          // the usage must be counted.
+          couponCode: appliedCoupon || undefined,
+          idempotencyKey: idempotencyKey.current,
           items: items.map((i) => ({ variantId: i.variantId, qty: i.qty })), attribution: captureAttribution(),
         }),
       });
@@ -292,6 +343,9 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           <p role="status" className={`mt-2 text-sm font-medium ${couponMsg.kind === "success" ? "text-success" : "text-danger"}`}>
             {couponMsg.kind === "success" ? "✓ " : ""}{couponMsg.text}
           </p>
+        ) : null}
+        {cartNotice ? (
+          <p role="status" className="mt-3 rounded-md bg-warning-surface px-3 py-2 text-sm font-medium">{cartNotice}</p>
         ) : null}
         <dl className="mt-4 space-y-1.5 border-t border-border pt-4">
           <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-medium">{formatMoney(subtotal)}</dd></div>

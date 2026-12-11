@@ -44,7 +44,7 @@ export default async function OrderPage({ params, searchParams }: {
     : null;
   return (
     <div className="mx-auto max-w-xl px-4 py-8">
-      <PurchaseTrack orderNumber={order.number} status={order.status} totalPoisha={order.total} deliveryPoisha={order.deliveryCharge} coupon={order.couponCode} items={order.items.map((i) => ({ sku: i.sku, name: i.name, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
+      <PurchaseTrack orderNumber={order.number} status={order.status} totalPoisha={order.total} deliveryPoisha={order.deliveryCharge} coupon={order.couponCode} items={order.items.map((i) => ({ sku: i.sku, name: i.name, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} purchaseOwner={order.purchaseOwner} />
       <div className="rounded-2xl bg-surface p-6 text-center">
         <p className="text-sm font-semibold uppercase tracking-widest text-accent">{label}</p>
         <h1 className="mt-2 font-bold">

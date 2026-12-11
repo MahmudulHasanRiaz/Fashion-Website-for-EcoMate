@@ -12,12 +12,16 @@ import { normalizeFont } from "@/theme/fonts";
 import { encryptSecret } from "@/lib/crypto";
 import { storeUpload, testStorage, type StorageConfig } from "@/server/storage";
 import { sendStoreEmail, type SmtpConfig } from "@/server/mail";
-import { parseDistrictCharges, validateCoupon } from "@/lib/admin-list";
+import { parseDistrictCharges } from "@/lib/admin-list";
+import { validateCouponRule } from "@/commerce/coupon";
+import { slugify } from "@/lib/slug";
+import { transitionOrder, applyPaymentVerdict } from "@/server/orders/transition";
+import { refreshProductDenorm, refreshAllSearchText } from "@/server/catalog/denorm";
 
 export type { SmtpConfig };
 
 const now = () => new Date();
-const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || randomUUID().slice(0, 8);
+// slugify from @/lib/slug: stable hash for Bangla-only names.
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string, d = 0) => { const n = Number(f.get(k)); return Number.isFinite(n) ? Math.round(n) : d; };
 const taka = (f: FormData, k: string) => Math.round((Number(f.get(k)) || 0) * 100); // form taka -> poisha
@@ -40,14 +44,27 @@ export async function saveProduct(f: FormData) {
   const db = getDb(); const id = str(f, "id") || randomUUID();
   const name = str(f, "name"); const price = taka(f, "price");
   const compare = f.get("compareAtPrice") ? taka(f, "compareAtPrice") : null;
-  const sizes = str(f, "sizes").split(",").map((s) => s.trim()).filter(Boolean);
-  const colours = str(f, "colours").split(",").map((s) => s.trim()).filter(Boolean);
+  const dedupe = (xs: string[]) => [...new Map(xs.map((x) => [x.toLowerCase(), x])).values()];
+  const sizes = dedupe(str(f, "sizes").split(",").map((x) => x.trim()).filter(Boolean));
+  const colours = dedupe(str(f, "colours").split(",").map((x) => x.trim()).filter(Boolean));
   const stock = num(f, "stockQty");
+  if (!name) fail("/admin/products", "Product name is required.");
+  if (price < 0 || (compare !== null && compare < 0) || stock < 0)
+    fail("/admin/products", "Price and stock cannot be negative.");
+  if (compare !== null && compare > 0 && compare <= price)
+    fail("/admin/products", "Compare-at price must be higher than the price.");
+  const combos = (sizes.length ? sizes : [null]).flatMap((size) =>
+    (colours.length ? colours : [null]).map((colour) => ({ size, colour })));
+  if (combos.length > 100) fail("/admin/products", "Too many size/colour combinations (max 100).");
+  const statusRaw = str(f, "status");
+  if (statusRaw !== "published" && statusRaw !== "draft")
+    fail("/admin/products", "Status must be published or draft.");
   const values = {
-    name, slug: str(f, "slug") || slugify(name), sku: str(f, "sku") || slugify(name).toUpperCase(),
+    name, slug: str(f, "slug") ? slugify(str(f, "slug")) : slugify(name),
+    sku: str(f, "sku") || slugify(name).toUpperCase(),
     description: str(f, "description") || null,
     categoryId: str(f, "categoryId") || null, brandId: str(f, "brandId") || null,
-    status: str(f, "status") === "published" ? "published" : "draft", price, compareAtPrice: compare,
+    status: statusRaw, price, compareAtPrice: compare,
     inStock: stock > 0, isFeatured: f.get("isFeatured") === "on",
     seoTitle: str(f, "seoTitle") || null, seoDescription: str(f, "seoDescription") || null,
     searchText: [name, str(f, "sku")].join(" "), updatedAt: now(),
@@ -58,44 +75,79 @@ export async function saveProduct(f: FormData) {
   if (priceBlocked) values.status = "draft";
   const existing = await db.select().from(t.products).where(eq(t.products.id, id)).limit(1);
   if (existing.length && existing[0]!.source === "ecomate") redirect("/admin/products?error=synced-readonly");
-  if (existing.length) await db.update(t.products).set(values).where(eq(t.products.id, id));
-  else {
-    // Slug must be unique — suffix instead of crashing on duplicate names.
-    const clash = await db.select({ id: t.products.id }).from(t.products)
-      .where(eq(t.products.slug, values.slug)).limit(1);
-    if (clash.length) values.slug = `${values.slug}-${randomUUID().slice(0, 6)}`;
-    const skuClash = await db.select({ id: t.products.id }).from(t.products)
-      .where(eq(t.products.sku, values.sku)).limit(1);
-    if (skuClash.length) values.sku = `${values.sku}-${randomUUID().slice(0, 6).toUpperCase()}`;
-    await db.insert(t.products).values({ id, ...values, createdAt: now() });
+  // Slug/SKU clash on create AND edit: suffix slug, reject taken SKU.
+  const slugClash = await db.select({ id: t.products.id }).from(t.products)
+    .where(eq(t.products.slug, values.slug)).limit(1);
+  if (slugClash.length && slugClash[0]!.id !== id)
+    values.slug = `${values.slug}-${randomUUID().slice(0, 6)}`;
+  const skuClash = await db.select({ id: t.products.id }).from(t.products)
+    .where(eq(t.products.sku, values.sku)).limit(1);
+  if (skuClash.length && skuClash[0]!.id !== id) {
+    if (existing.length) fail("/admin/products", `SKU ${values.sku} is already used by another product.`);
+    values.sku = `${values.sku}-${randomUUID().slice(0, 6).toUpperCase()}`;
   }
-  // Variants rebuilt from size x colour grid (simple, predictable for staff)
-  await db.delete(t.variants).where(eq(t.variants.productId, id));
-  const combos = (sizes.length ? sizes : [null]).flatMap((size) => (colours.length ? colours : [null]).map((colour) => ({ size, colour })));
-  for (const [i, c] of combos.entries()) {
-    await db.insert(t.variants).values({
-      id: randomUUID(), productId: id, sku: `${values.sku}-${i + 1}`, size: c.size, colour: c.colour,
-      price, compareAtPrice: compare, stockQty: stock, stockStatus: stock > 0 ? "in_stock" : "out_of_stock",
-      createdAt: now(), updatedAt: now(),
-    });
-  }
-  await db.delete(t.productTags).where(eq(t.productTags.productId, id));
-  for (const tagId of f.getAll("tagIds").map(String).filter(Boolean))
-    await db.insert(t.productTags).values({ productId: id, tagId });
-  // Existing images the admin ticked for removal (edit form previews).
-  for (const mediaId of f.getAll("removeMediaIds").map(String).filter(Boolean)) {
-    await db.delete(t.media).where(and(eq(t.media.id, mediaId), eq(t.media.productId, id)));
-  }
-  const existingMedia = await db.select().from(t.media).where(eq(t.media.productId, id));
-  let nextSort = existingMedia.reduce((max, m) => Math.max(max, m.sortOrder + 1), 0);
   const files = f.getAll("image").filter((x): x is File => x instanceof File && x.size > 0);
-  for (const file of files) {
-    const url = await storeUpload(file);
-    await db.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
-  }
-  if (str(f, "imageUrl")) {
-    await db.insert(t.media).values({ id: randomUUID(), productId: id, url: str(f, "imageUrl"), alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
-  }
+  const uploaded: string[] = [];
+  for (const file of files) uploaded.push(await storeUpload(file));
+
+  await db.transaction(async (tx) => {
+    if (existing.length) await tx.update(t.products).set(values).where(eq(t.products.id, id));
+    else await tx.insert(t.products).values({ id, ...values, createdAt: now() });
+    // Variant UPSERT by (size, colour): existing variants keep id (carts
+    // stay valid) and their own price/stock unless the per-variant fields
+    // say otherwise; removed combos are deleted; new combos get form values.
+    const current = await tx.select().from(t.variants).where(eq(t.variants.productId, id));
+    const keyOf = (size: string | null, colour: string | null) =>
+      `${(size ?? "").toLowerCase()}|${(colour ?? "").toLowerCase()}`;
+    const byKey = new Map(current.map((v) => [keyOf(v.size, v.colour), v]));
+    const keep = new Set<string>();
+    for (const [i, c] of combos.entries()) {
+      const found = byKey.get(keyOf(c.size, c.colour));
+      if (found) {
+        keep.add(found.id);
+        const priceField = f.get(`variantPrice_${found.id}`);
+        const stockField = f.get(`variantStock_${found.id}`);
+        const vPrice = priceField !== null && String(priceField) !== ""
+          ? Math.round((Number(priceField) || 0) * 100) : found.price;
+        const vStock = stockField !== null && String(stockField) !== ""
+          ? Math.max(0, Math.round(Number(stockField) || 0)) : found.stockQty;
+        await tx.update(t.variants).set({
+          size: c.size, colour: c.colour, price: Math.max(0, vPrice),
+          compareAtPrice: compare, stockQty: vStock,
+          stockStatus: vStock > 0 ? "in_stock" : "out_of_stock",
+          stockTracked: true, updatedAt: now(),
+        }).where(eq(t.variants.id, found.id));
+      } else {
+        let vSku = `${values.sku}-${i + 1}`;
+        const clash = await tx.select({ id: t.variants.id }).from(t.variants)
+          .where(eq(t.variants.sku, vSku)).limit(1);
+        if (clash.length) vSku = `${vSku}-${randomUUID().slice(0, 6).toUpperCase()}`;
+        const vid = randomUUID(); keep.add(vid);
+        await tx.insert(t.variants).values({
+          id: vid, productId: id, sku: vSku, size: c.size, colour: c.colour,
+          price, compareAtPrice: compare, stockQty: stock,
+          stockStatus: stock > 0 ? "in_stock" : "out_of_stock",
+          stockTracked: true, createdAt: now(), updatedAt: now(),
+        });
+      }
+    }
+    for (const v of current)
+      if (!keep.has(v.id)) await tx.delete(t.variants).where(eq(t.variants.id, v.id));
+    await tx.delete(t.productTags).where(eq(t.productTags.productId, id));
+    for (const tagId of [...new Set(f.getAll("tagIds").map(String).filter(Boolean))])
+      await tx.insert(t.productTags).values({ productId: id, tagId });
+    for (const mediaId of f.getAll("removeMediaIds").map(String).filter(Boolean))
+      await tx.delete(t.media).where(and(eq(t.media.id, mediaId), eq(t.media.productId, id)));
+    const existingMedia = await tx.select().from(t.media).where(eq(t.media.productId, id));
+    let nextSort = existingMedia.reduce((max, m) => Math.max(max, m.sortOrder + 1), 0);
+    for (const url of uploaded)
+      await tx.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
+    if (str(f, "imageUrl"))
+      await tx.insert(t.media).values({ id: randomUUID(), productId: id, url: str(f, "imageUrl"), alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
+    await refreshProductDenorm(id, tx);
+  });
+  const { enqueueProductUpdated } = await import("@/bridge/outbound");
+  await enqueueProductUpdated(id, values.sku).catch(() => false);
   if (priceBlocked) {
     revalidatePath("/admin/products"); revalidatePath("/", "layout");
     redirect("/admin/products?error=price-needed");
@@ -107,7 +159,11 @@ export async function deleteProduct(f: FormData) {
   const existing = await db.select().from(t.products).where(eq(t.products.id, str(f, "id"))).limit(1);
   // EcoMate-synced products are managed in EcoMate (they stay sellable here).
   if (existing[0]?.source === "ecomate") fail("/admin/products", "synced-readonly");
-  await db.delete(t.products).where(eq(t.products.id, str(f, "id"))); done("/admin/products");
+  const sku = existing[0]?.sku;
+  await db.delete(t.products).where(eq(t.products.id, str(f, "id")));
+  const { enqueueProductUpdated } = await import("@/bridge/outbound");
+  await enqueueProductUpdated(str(f, "id"), sku).catch(() => false);
+  done("/admin/products");
 }
 export async function addDemoData(f: FormData) {
   await guard("owner");
@@ -169,6 +225,7 @@ export async function saveTaxonomy(f: FormData) {
     if (ex.length) await db.update(t.tags).set({ name, slug, updatedAt: now() }).where(eq(t.tags.id, id));
     else await db.insert(t.tags).values({ id, name, slug, createdAt: now(), updatedAt: now() });
   }
+  await refreshAllSearchText().catch(() => {});
   done("/admin/taxonomy");
 }
 export async function deleteTaxonomy(f: FormData) {
@@ -186,7 +243,8 @@ export async function deleteTaxonomy(f: FormData) {
 /* ---------- Orders ---------- */
 export async function updateOrderStatus(f: FormData) {
   await guard("staff");
-  await getDb().update(t.orders).set({ status: str(f, "status"), updatedAt: now() }).where(eq(t.orders.number, str(f, "number")));
+  const result = await transitionOrder(str(f, "number"), str(f, "status"), { source: "admin" });
+  if (!result.ok) fail(`/admin/orders/${str(f, "number")}`, result.error);
   done(`/admin/orders/${str(f, "number")}`);
 }
 export async function verifyManualPayment(f: FormData) {
@@ -196,10 +254,12 @@ export async function verifyManualPayment(f: FormData) {
   if (await loadRawSetting<boolean>("ecomate_connected")) {
     fail(`/admin/orders/${str(f, "number")}`, "verify-in-ecomate");
   }
-  const approved = str(f, "decision") === "approve";
-  await getDb().update(t.orders)
-    .set({ paymentStatus: approved ? "paid" : "rejected", updatedAt: now() })
-    .where(eq(t.orders.number, str(f, "number")));
+  const decision = str(f, "decision");
+  if (decision !== "approve" && decision !== "reject")
+    fail(`/admin/orders/${str(f, "number")}`, "Invalid payment decision.");
+  const result = await applyPaymentVerdict(
+    str(f, "number"), decision === "approve" ? "paid" : "rejected", "admin");
+  if (!result.ok) fail(`/admin/orders/${str(f, "number")}`, result.error);
   done(`/admin/orders/${str(f, "number")}`);
 }
 
@@ -250,14 +310,34 @@ export async function deleteContentBlock(f: FormData) {
 /* ---------- Marketing ---------- */
 export async function saveCoupon(f: FormData) {
   await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
-  const v = { code: str(f, "code").toUpperCase(), type: str(f, "type") || "percent",
-    value: str(f, "type") === "fixed" ? taka(f, "value") : num(f, "value"),
-    minSubtotal: taka(f, "minSubtotal"), maxDiscount: f.get("maxDiscount") ? taka(f, "maxDiscount") : null,
-    active: f.get("active") === "on", usageLimit: f.get("usageLimit") ? num(f, "usageLimit") : null, updatedAt: now() };
-  const invalid = validateCoupon(v);
-  if (invalid) fail("/admin/marketing", invalid);
   const ex = await db.select().from(t.coupons).where(eq(t.coupons.id, id)).limit(1);
-  if (ex.length) await db.update(t.coupons).set(v).where(eq(t.coupons.id, id));
+  const prev = ex[0];
+  // Only fields PRESENT in the form are written — editing one field (e.g.
+  // toggling Active) never wipes min/max/usage/dates set elsewhere.
+  const dateField = (k: string, fallback: Date | null) => {
+    if (!f.has(k)) return fallback;
+    const raw = str(f, k);
+    return raw ? new Date(raw) : null;
+  };
+  const v = {
+    code: str(f, "code").toUpperCase(),
+    type: f.has("type") ? str(f, "type") : (prev?.type ?? "percent"),
+    value: f.has("value")
+      ? ((f.has("type") ? str(f, "type") : prev?.type) === "fixed" ? taka(f, "value") : num(f, "value"))
+      : (prev?.value ?? 0),
+    minSubtotal: f.has("minSubtotal") ? taka(f, "minSubtotal") : (prev?.minSubtotal ?? 0),
+    maxDiscount: f.has("maxDiscount")
+      ? (str(f, "maxDiscount") ? taka(f, "maxDiscount") : null) : (prev?.maxDiscount ?? null),
+    active: f.has("active") || f.has("code") ? f.get("active") === "on" : (prev?.active ?? true),
+    startsAt: dateField("startsAt", prev?.startsAt ?? null),
+    endsAt: dateField("endsAt", prev?.endsAt ?? null),
+    usageLimit: f.has("usageLimit")
+      ? (str(f, "usageLimit") ? num(f, "usageLimit") : null) : (prev?.usageLimit ?? null),
+    updatedAt: now(),
+  };
+  const invalid = validateCouponRule(v);
+  if (invalid) fail("/admin/marketing", invalid);
+  if (prev) await db.update(t.coupons).set(v).where(eq(t.coupons.id, id));
   else await db.insert(t.coupons).values({ id, ...v, createdAt: now() });
   done("/admin/marketing");
 }
@@ -266,7 +346,13 @@ export async function deleteCoupon(f: FormData) {
 }
 export async function moderateReview(f: FormData) {
   await guard("staff");
-  await getDb().update(t.reviews).set({ status: str(f, "decision"), updatedAt: now() }).where(eq(t.reviews.id, str(f, "id")));
+  const decision = str(f, "decision");
+  if (!["approved", "rejected", "pending"].includes(decision))
+    fail("/admin/marketing", "Invalid review decision.");
+  await getDb().update(t.reviews).set({ status: decision, updatedAt: now() }).where(eq(t.reviews.id, str(f, "id")));
+  // Moderation syncs to EcoMate (versioned review.created payload).
+  const { enqueueReviewCreated } = await import("@/bridge/outbound");
+  await enqueueReviewCreated(str(f, "id")).catch(() => false);
   done("/admin/marketing");
 }
 export async function saveSizeChart(f: FormData) {

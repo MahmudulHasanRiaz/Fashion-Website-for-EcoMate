@@ -39,6 +39,14 @@ function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
           <input name="usageLimit" type="number" min="1" step="1" inputMode="numeric"
             defaultValue={coupon?.usageLimit ?? ""} className={inputCls} />
         </Field>
+        <Field label="Starts (optional)">
+          <input name="startsAt" type="datetime-local"
+            defaultValue={coupon?.startsAt ? new Date(coupon.startsAt).toISOString().slice(0, 16) : ""} className={inputCls} />
+        </Field>
+        <Field label="Ends (optional)">
+          <input name="endsAt" type="datetime-local"
+            defaultValue={coupon?.endsAt ? new Date(coupon.endsAt).toISOString().slice(0, 16) : ""} className={inputCls} />
+        </Field>
       </div>
       <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
         <input type="checkbox" name="active" defaultChecked={coupon?.active ?? true} className="h-5 w-5" /> Active
@@ -70,7 +78,7 @@ export default async function MarketingPage({ searchParams }: {
   const prodName = new Map(prods.map((p) => [p.id, p.name]));
   const catName = new Map(cats.map((c) => [c.id, c.name]));
   const couponSummary = (c: typeof cps[number]) =>
-    `${c.type === "percent" ? `${c.value}% off` : `৳${c.value / 100} off`}${c.minSubtotal ? ` · min ৳${c.minSubtotal / 100}` : ""} · used ${c.usedCount}${c.usageLimit ? `/${c.usageLimit}` : ""}`;
+    `${c.type === "percent" ? `${c.value}% off` : `৳${c.value / 100} off`}${c.minSubtotal ? ` · min ৳${c.minSubtotal / 100}` : ""}${c.maxDiscount ? ` · max ৳${c.maxDiscount / 100}` : ""} · used ${c.usedCount}${c.usageLimit ? `/${c.usageLimit}` : ""}${c.endsAt ? ` · ends ${new Date(c.endsAt).toLocaleDateString("en-GB")}` : ""}`;
   return (
     <div>
       <PageHeader title="Marketing" /><SavedBanner saved={saved} />

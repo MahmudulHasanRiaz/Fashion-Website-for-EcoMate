@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { getDb, isDbConfigured } from "@/server/db";
 import { settings as settingsTable } from "@/server/db/schema";
 import { DEFAULT_SETTINGS } from "./defaults";
-import { DEFAULT_SHIPPING, type ShippingConfig } from "@/commerce/shipping";
+import { DEFAULT_SHIPPING, validateCurrency, validateShippingConfig, type ShippingConfig } from "@/commerce/shipping";
 import { normalizeFont, type FontId } from "@/theme/fonts";
 
 export interface ThemeSettings { brandColor: string; accentColor: string; mode: "light" | "dark" | "system"; productImageRatio: string; font: FontId; logo: string; favicon: string }
@@ -37,9 +37,11 @@ export async function loadStoreConfig(): Promise<StoreConfig> {
     return {
       storeName: get("store_name", FALLBACK.storeName),
       storeEmail: get("store_email", ""), storePhone: get("store_phone", ""), storeAddress: get("store_address", ""),
-      currency: get("currency", FALLBACK.currency),
+      currency: validateCurrency(get("currency", FALLBACK.currency)) ?? FALLBACK.currency,
       theme: (() => { const t = { ...FALLBACK.theme, ...get("theme", {}) }; return { ...t, font: normalizeFont(t.font) }; })(),
-      shipping: { ...DEFAULT_SHIPPING, ...get("shipping", {}) },
+      // Malformed stored shipping (legacy/bad push) falls back to defaults
+      // instead of crashing checkout.
+      shipping: validateShippingConfig({ ...DEFAULT_SHIPPING, ...get("shipping", {}) }) ?? DEFAULT_SHIPPING,
       codEnabled: get("cod_enabled", true),
       ecomateConnected: get("ecomate_connected", false),
       seo: { ...FALLBACK.seo, ...get("seo", {}) },

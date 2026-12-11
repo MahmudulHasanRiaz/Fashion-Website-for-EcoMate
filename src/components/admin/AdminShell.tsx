@@ -49,8 +49,9 @@ export function AdminShell({ children, notice, user }: {
 
   const identity = user ? (
     <div className="min-w-0">
-      <p className="truncate text-sm font-semibold">{user.name}</p>
-      <p className="truncate text-xs text-muted-foreground">{user.email} · {user.role}</p>
+      <p className="truncate text-sm font-semibold" title={user.name}>{user.name}</p>
+      <p className="break-all text-xs text-muted-foreground" title={user.email}>{user.email}</p>
+      <p className="text-xs capitalize text-muted-foreground">{user.role}</p>
     </div>
   ) : null;
 
@@ -72,7 +73,7 @@ export function AdminShell({ children, notice, user }: {
           <Link href="/" title="View store" className="flex min-h-11 items-center justify-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring lg:justify-start">
             <ExternalLink size={17} /><span className="hidden lg:inline">View store</span>
           </Link>
-          <div className="flex min-h-11 items-center justify-center gap-1 px-1 text-sm font-medium lg:justify-start">
+          <div className="flex min-h-11 items-center justify-center gap-2.5 px-2 text-sm font-medium lg:justify-start">
             <ThemeToggle /><span className="hidden lg:inline">Appearance</span>
           </div>
           <button type="button" onClick={signOut} disabled={signingOut}
@@ -84,7 +85,7 @@ export function AdminShell({ children, notice, user }: {
       </aside>
       <div className="min-w-0 flex-1">
         {notice ? <p className="bg-warning-surface px-4 py-2 text-center text-sm font-medium print:hidden">{notice}</p> : null}
-        <main className="mx-auto max-w-6xl p-4 pb-24 md:p-6 md:pb-6 print:max-w-none print:p-0">{children}</main>
+        <main className="mx-auto max-w-6xl p-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:p-4 md:p-6 md:pb-6 print:max-w-none print:p-0">{children}</main>
       </div>
       {/* Mobile: 4 primary sections + More sheet with the remaining 7,
           view-store, identity and sign-out — every section reachable. */}

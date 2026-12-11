@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const ip = clientIp(req);
   const session = await getSession().catch(() => null);
   try {
-    const result = await placeOrder(body, ip, session?.user?.id ?? null);
+    const result = await placeOrder(body, ip, session?.user?.id ?? null, req.headers.get("user-agent"));
     if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
     return Response.json({ number: result.number, total: result.total, accessToken: createOrderAccessToken(result.number, body.phone) });
   } catch (e) {

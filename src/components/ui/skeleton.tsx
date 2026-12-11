@@ -25,3 +25,50 @@ export function PageSkeleton({ label = "Loading" }: { label?: string }) {
     </div>
   );
 }
+export function HomeSkeleton() {
+  return (
+    <div role="status" aria-label="Loading home" className="mx-auto max-w-7xl px-4 py-4">
+      <Skeleton className="min-h-[400px] w-full rounded-2xl sm:min-h-[440px] md:min-h-[62svh]" />
+      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
+      </div>
+      <Skeleton className="mt-12 h-8 w-56" />
+      <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i}><Skeleton className="product-image w-full" /><Skeleton className="mt-3 h-4 w-3/4" /></div>
+        ))}
+      </div>
+    </div>
+  );
+}
+export function ProductDetailSkeleton() {
+  return (
+    <div role="status" aria-label="Loading product" className="mx-auto grid max-w-7xl gap-8 px-4 py-8 lg:grid-cols-2">
+      <Skeleton className="product-image w-full rounded-2xl" />
+      <div>
+        <Skeleton className="h-9 w-3/4" /><Skeleton className="mt-3 h-6 w-32" />
+        <Skeleton className="mt-6 h-11 w-full" /><Skeleton className="mt-3 h-11 w-full" />
+        <Skeleton className="mt-6 h-4 w-full max-w-md" /><Skeleton className="mt-2 h-4 w-full max-w-sm" />
+      </div>
+    </div>
+  );
+}
+export function FormSkeleton({ label = "Loading" }: { label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="mx-auto max-w-3xl px-4 py-8">
+      <Skeleton className="h-9 w-48" />
+      {Array.from({ length: 5 }).map((_, i) => (
+        <div key={i} className="mt-5"><Skeleton className="h-4 w-32" /><Skeleton className="mt-2 h-11 w-full" /></div>
+      ))}
+      <Skeleton className="mt-6 h-11 w-40 rounded-full" />
+    </div>
+  );
+}
+export function ListSkeleton({ label = "Loading" }: { label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="mx-auto max-w-4xl px-4 py-8">
+      <Skeleton className="h-9 w-48" />
+      {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="mt-4 h-24 rounded-xl" />)}
+    </div>
+  );
+}

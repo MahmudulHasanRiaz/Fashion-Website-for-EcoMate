@@ -23,6 +23,9 @@ export default async function OrderDetailPage({ params, searchParams }: { params
     </Link>
     <PageHeader title={`Order #${o.number}`}><Link href={`/admin/orders/${o.number}/invoice`} className={btnGhost}>Print invoice</Link></PageHeader>
     <SavedBanner saved={saved} />
+    {error && error !== "verify-in-ecomate" && (
+      <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">{error}</p>
+    )}
     {error === "verify-in-ecomate" && (
       <p role="alert" className="mb-4 rounded-md border border-warning bg-warning-surface px-3 py-2 text-sm font-medium">
         EcoMate is connected — verify this payment in EcoMate. The status syncs back here.
@@ -54,6 +57,12 @@ export default async function OrderDetailPage({ params, searchParams }: { params
             <p className="capitalize">Status: {o.paymentStatus.replaceAll("_", " ")}</p>
             {o.transactionId && <p>Transaction ID: {o.transactionId}</p>}
             {o.senderNumber && <p>Sender: {o.senderNumber}</p>}
+            {o.paymentMethod === "manual" && (
+              <p className="font-semibold">Expected amount: {m(o.total)}</p>
+            )}
+            {o.paymentVerifiedAt && (
+              <p className="text-muted-foreground">Verified: {new Date(o.paymentVerifiedAt).toLocaleString("en-GB")}</p>
+            )}
           </div>
           {o.paymentMethod === "manual" && o.paymentStatus === "pending_verification" && !config.ecomateConnected && (
             <PaymentVerifyForm number={o.number} />

@@ -13,6 +13,7 @@ export interface ProductFormData {
   categoryId: string; brandId: string; status: string; price: number; compareAtPrice: number | null;
   sizes: string; colours: string; stockQty: number; isFeatured: boolean; tagIds: string[];
   seoTitle: string; seoDescription: string; source?: string;
+  variants?: { id: string; size: string | null; colour: string | null; price: number; stockQty: number }[];
 }
 const splitList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
@@ -66,8 +67,9 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
             </Card>
             <Card title="Variants & stock">
               <p className="mb-3 text-sm text-muted-foreground">
-                Every size × colour combination becomes a variant with the same price and stock
-                quantity. Leave sizes or colours empty if the product has none.
+                Every size × colour combination becomes a variant. Existing variants keep
+                their own price and stock below — saving never resets them. Leave sizes or
+                colours empty if the product has none.
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Sizes (comma separated)"><input name="sizes" value={sizes} onChange={(e) => setSizes(e.target.value)} placeholder="S, M, L, XL" className={inputCls} /></Field>
@@ -88,6 +90,24 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                   <input type="checkbox" name="isFeatured" defaultChecked={data.isFeatured} className="h-5 w-5" /> Featured
                 </label>
               </div>
+              {(data.variants?.length ?? 0) > 0 && (
+                <div className="mt-3 grid gap-2">
+                  <p className="text-sm font-semibold">Per-variant price &amp; stock</p>
+                  {data.variants!.map((v) => (
+                    <div key={v.id} className="grid grid-cols-[1fr_110px_110px] items-end gap-2">
+                      <span className="pb-2.5 text-sm">{[v.size, v.colour].filter(Boolean).join(" / ") || "Default"}</span>
+                      <Field label="Price (৳)">
+                        <input name={`variantPrice_${v.id}`} type="number" min="0" step="0.01" inputMode="decimal"
+                          defaultValue={v.price / 100} className={inputCls} />
+                      </Field>
+                      <Field label="Stock">
+                        <input name={`variantStock_${v.id}`} type="number" min="0" step="1" inputMode="numeric"
+                          defaultValue={v.stockQty} className={inputCls} />
+                      </Field>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="mt-3 rounded-lg bg-surface p-3" aria-live="polite">
                 <p className="text-sm font-semibold">{combos.length} variant{combos.length === 1 ? "" : "s"} will be saved</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">

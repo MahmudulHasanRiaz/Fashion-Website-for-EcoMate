@@ -33,7 +33,7 @@ export async function saveBridgeConfig(c: BridgeConfig): Promise<void> {
   const stored: StoredBridge = { storeId: c.storeId, bridgeKeyEnc: encryptSecret(c.bridgeKey), webhookSecretEnc: encryptSecret(c.webhookSecret),
     webhookUrl: c.webhookUrl, webhookTopics: c.webhookTopics, ecomateApiBase: c.ecomateApiBase, storeKey: c.storeKey, connectedAt: c.connectedAt };
   await saveSetting("bridge_config", stored);
-  await saveSetting("ecomate_connected", Boolean(c.webhookUrl));
+  await saveSetting("ecomate_connected", Boolean(c.webhookUrl && c.webhookTopics.length > 0));
 }
 export const newStoreId = () => `bridge-store-${randomUUID().slice(0, 8)}`;
 

@@ -8,6 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { onboardingSteps } from "@/lib/admin-list";
 import { LEGAL_SLUGS } from "@/features/content/legal-pages";
 import { ORDER_STATUS_LABELS } from "@/commerce/order-status";
+import { dhakaDayStart, REVENUE_EXCLUDED_STATUSES } from "@/commerce/report";
 import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
 import { requireStaff } from "@/server/auth/session";
 import { Badge, Card, PageHeader } from "@/components/admin/ui";
@@ -24,7 +25,8 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   if (isDbConfigured()) {
     const db = getDb();
     const pick = (r: unknown) => (r as Record<string, unknown>[])[0] ?? {};
-    const [a] = await db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(total),0) AS s FROM orders WHERE DATE(created_at) = CURDATE() AND status NOT IN ('cancelled','returned')`);
+    const [a] = await db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(total),0) AS s FROM orders
+      WHERE created_at >= ${dhakaDayStart()} AND status NOT IN (${sql.join(REVENUE_EXCLUDED_STATUSES.map((x) => sql`${x}`), sql`, `)})`);
     const [b] = await db.execute(sql`SELECT COUNT(*) AS c FROM orders WHERE status = 'pending'`);
     const [c] = await db.execute(sql`SELECT COUNT(*) AS c FROM products WHERE status='published'`);
     const [d] = await db.execute(sql`SELECT COUNT(*) AS c FROM reviews WHERE status='pending'`);

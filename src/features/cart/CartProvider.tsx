@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { CheckCircle2, X } from "lucide-react";
 import { addItem, cartSubtotal, setQty, type CartItem } from "@/commerce/cart";
 import { formatMoney } from "@/lib/money";
@@ -11,6 +12,7 @@ interface CartCtx {
   /** Free-delivery threshold in poisha (0 = disabled), from store settings. */
   freeDeliveryMin: number;
   add: (item: CartItem, fromEl?: HTMLElement | null) => void;
+  reprice: (lines: { variantId: string; price: number; available: boolean }[]) => void;
   updateQty: (variantId: string, qty: number) => void;
   remove: (variantId: string) => void; clear: () => void;
   setDrawerOpen: (open: boolean) => void;
@@ -44,8 +46,19 @@ function flyToBag(fromEl?: HTMLElement | null) {
 export function CartProvider({ children, freeDeliveryMin = 0 }: { children: React.ReactNode; freeDeliveryMin?: number }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [justAdded, setJustAdded] = useState<CartItem | null>(null);
+  const pathname = usePathname();
+  // Drawer/confirmation are scoped to the route they opened on, so they
+  // never survive navigation (Start shopping -> /shop etc.).
+  const [drawerPath, setDrawerPath] = useState<string | null>(null);
+  const drawerOpen = drawerPath !== null && drawerPath === pathname;
+  const setDrawerOpen = useCallback((open: boolean) => {
+    setDrawerPath(open ? pathname : null);
+  }, [pathname]);
+  const [justAddedState, setJustAddedState] = useState<{ item: CartItem; path: string } | null>(null);
+  const justAdded = justAddedState && justAddedState.path === pathname ? justAddedState.item : null;
+  const setJustAdded = useCallback((item: CartItem | null) => {
+    setJustAddedState(item ? { item, path: pathname } : null);
+  }, [pathname]);
   useEffect(() => { const t = requestAnimationFrame(() => { setItems(load("cart", [])); setWishlist(load("wishlist", [])); }); return () => cancelAnimationFrame(t); }, []);
   useEffect(() => { localStorage.setItem("cart", JSON.stringify(items)); }, [items]);
   useEffect(() => { localStorage.setItem("wishlist", JSON.stringify(wishlist)); }, [wishlist]);
@@ -56,22 +69,27 @@ export function CartProvider({ children, freeDeliveryMin = 0 }: { children: Reac
     setItems((prev) => addItem(prev, item));
     flyToBag(fromEl);
     setJustAdded(item);
-  }, []);
+  }, [setJustAdded]);
   useEffect(() => {
     if (!justAdded) return;
     const t = setTimeout(() => setJustAdded(null), 4500);
     return () => clearTimeout(t);
-  }, [justAdded]);
+  }, [justAdded, setJustAdded]);
   const value = useMemo<CartCtx>(() => ({
     items, count: items.reduce((n, i) => n + i.qty, 0), subtotal: cartSubtotal(items), drawerOpen, freeDeliveryMin,
     add,
-    updateQty: (v, q) => setItems((prev) => setQty(prev, v, q)),
+    updateQty: (v, q) => setItems((prev) => setQty(prev, v, Math.min(99, q))),
+    reprice: (lines) => setItems((prev) => prev.flatMap((i) => {
+      const line = lines.find((l) => l.variantId === i.variantId);
+      if (!line) return [i];
+      return line.available ? [{ ...i, price: line.price as CartItem["price"] }] : [];
+    })),
     remove: (v) => setItems((prev) => prev.filter((i) => i.variantId !== v)),
     clear: () => setItems([]),
     setDrawerOpen,
     wishlist,
     toggleWishlist: (pid) => setWishlist((prev) => (prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid])),
-  }), [items, drawerOpen, add, wishlist, freeDeliveryMin]);
+  }), [items, drawerOpen, add, wishlist, freeDeliveryMin, setDrawerOpen]);
   return (
     <Ctx.Provider value={value}>
       {children}

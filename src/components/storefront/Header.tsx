@@ -89,12 +89,12 @@ export function Header({ storeName, categories }: { storeName: string; categorie
         <div className="fixed inset-0 z-(--z-drawer) lg:hidden">
           <button aria-label="Close menu" tabIndex={-1} className="animate-fade absolute inset-0 bg-black/55" onClick={() => setMenuOpen(false)} />
           <div ref={menuRef} role="dialog" aria-modal="true" aria-label="Menu"
-            className="animate-fade absolute inset-y-0 left-0 flex w-[86vw] max-w-sm flex-col overflow-y-auto bg-background shadow-lg">
-            <div className="flex items-center justify-between border-b border-border p-4">
-              <p className="min-w-0 truncate font-bold">{storeName}</p>
-              <button data-autofocus aria-label="Close menu" onClick={() => setMenuOpen(false)} className={iconButtonCls}><X size={19} /></button>
+            className="animate-fade absolute inset-y-0 left-0 flex w-[min(86vw,22rem)] max-w-full flex-col overflow-x-hidden overflow-y-auto bg-background shadow-lg">
+            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
+              <p className="min-w-0 flex-1 truncate font-bold">{storeName}</p>
+              <button data-autofocus aria-label="Close menu" onClick={() => setMenuOpen(false)} className={`${iconButtonCls} shrink-0`}><X size={19} /></button>
             </div>
-            <form method="get" action="/search" role="search" className="border-b border-border p-4">
+            <form method="get" action="/search" role="search" className="border-b border-border px-4 py-3">
               <label htmlFor="menu-search" className="sr-only">Search products</label>
               <div className="relative">
                 <Search size={17} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />

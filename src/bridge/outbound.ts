@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { signContactCheck, signDelivery } from "./crypto";
 import { loadBridgeConfig } from "./config";
-import { bridgeLog, orderShape } from "./handler";
+import { bridgeLog, orderShape, productShape } from "./handler";
 import { assertPublicUrl } from "@/server/ssrf";
 import { checkoutLeadShape, reviewShape, shouldEnqueueBridgeWebhook } from "./extensions";
 
@@ -25,36 +25,102 @@ type Row = Record<string, unknown>;
 const rows = async (q: ReturnType<typeof sql>): Promise<Row[]> => { const [r] = await getDb().execute(q); return r as unknown as Row[]; };
 
 export async function enqueueOrderWebhook(topic: "order.created" | "order.updated", orderNumber: string) {
+  const config = await loadBridgeConfig();
+  if (!shouldEnqueueBridgeWebhook(config?.webhookUrl)) return false;
   const now = new Date();
-  await getDb().execute(sql`INSERT INTO outbox (type,payload,status,attempts,next_attempt_at,created_at,updated_at)
-    VALUES (${topic},${JSON.stringify({ number: orderNumber })},'pending',0,${now},${now},${now})`);
+  await getDb().execute(sql`INSERT INTO outbox (type,payload,status,attempts,delivery_id,next_attempt_at,created_at,updated_at)
+    VALUES (${topic},${JSON.stringify({ number: orderNumber })},'pending',0,${randomUUID()},${now},${now},${now})`);
+  drainOutbox().catch(() => {});
+  return true;
+}
+
+/** product.updated, coalesced: one active row per product (dedupe_key),
+ *  payload resolved to current state at drain time. */
+export async function enqueueProductUpdated(productId: string, sku?: string): Promise<boolean> {
+  const config = await loadBridgeConfig();
+  if (!shouldEnqueueBridgeWebhook(config?.webhookUrl)) return false;
+  const now = new Date();
+  try {
+    await getDb().execute(sql`INSERT INTO outbox (type,payload,status,attempts,delivery_id,dedupe_key,next_attempt_at,created_at,updated_at)
+      VALUES ('product.updated',${JSON.stringify({ productId, sku: sku ?? null })},'pending',0,${randomUUID()},
+        ${`product.updated:${productId}`},${now},${now},${now})`);
+  } catch (e) {
+    if (!/duplicate entry/i.test(e instanceof Error ? e.message : "")) throw e;
+    return false; // already queued — drain sends current state anyway
+  }
+  drainOutbox().catch(() => {});
+  return true;
 }
 
 /** Enqueue checkout.lead / review.created when connected; standalone = local only.
  *  Deduped per entity id: an existing pending/sent row for the same id wins,
  *  and the payload carries the entity id so EcoMate can dedupe retries. */
-async function enqueueEntityWebhook(topic: "checkout.lead" | "review.created", key: "leadId" | "reviewId", id: string): Promise<boolean> {
+/** Versioned enqueue: dedupe_key carries the entity version (updated_at /
+ *  status), so material changes re-send while identical retries coalesce.
+ *  The unique dedupe_key makes the check race-safe (no select-then-insert). */
+async function enqueueEntityWebhook(
+  topic: "checkout.lead" | "review.created", key: "leadId" | "reviewId", id: string, version: string,
+): Promise<boolean> {
   const config = await loadBridgeConfig();
   if (!shouldEnqueueBridgeWebhook(config?.webhookUrl)) return false;
-  const existing = await rows(sql`SELECT id FROM outbox WHERE type=${topic}
-    AND JSON_UNQUOTE(JSON_EXTRACT(payload, ${"$." + key})) = ${id} AND status IN ('pending','sending','sent') LIMIT 1`);
-  if (existing.length) return false;
   const now = new Date();
-  await getDb().execute(sql`INSERT INTO outbox (type,payload,status,attempts,next_attempt_at,created_at,updated_at)
-    VALUES (${topic},${JSON.stringify({ [key]: id })},'pending',0,${now},${now},${now})`);
+  try {
+    await getDb().execute(sql`INSERT INTO outbox (type,payload,status,attempts,delivery_id,dedupe_key,next_attempt_at,created_at,updated_at)
+      VALUES (${topic},${JSON.stringify({ [key]: id })},'pending',0,${randomUUID()},
+        ${`${topic}:${id}:${version}`.slice(0, 191)},${now},${now},${now})`);
+  } catch (e) {
+    if (!/duplicate entry/i.test(e instanceof Error ? e.message : "")) throw e;
+    return false;
+  }
   drainOutbox().catch(() => {}); // immediate attempt; cron retries on failure
   return true;
 }
-export const enqueueCheckoutLead = (leadId: string) => enqueueEntityWebhook("checkout.lead", "leadId", leadId);
-export const enqueueReviewCreated = (reviewId: string) => enqueueEntityWebhook("review.created", "reviewId", reviewId);
+export async function enqueueCheckoutLead(leadId: string, converted = false): Promise<boolean> {
+  const lead = (await rows(sql`SELECT updated_at, status FROM checkout_leads WHERE id=${leadId} LIMIT 1`))[0];
+  const version = converted ? "converted"
+    : lead?.updated_at ? String(new Date(lead.updated_at as string).getTime()) : "1";
+  return enqueueEntityWebhook("checkout.lead", "leadId", leadId, version);
+}
+export async function enqueueReviewCreated(reviewId: string): Promise<boolean> {
+  const review = (await rows(sql`SELECT updated_at, status FROM reviews WHERE id=${reviewId} LIMIT 1`))[0];
+  const version = review
+    ? `${String(review.status)}:${review.updated_at ? new Date(review.updated_at as string).getTime() : 0}` : "1";
+  return enqueueEntityWebhook("review.created", "reviewId", reviewId, version);
+}
 
-export async function deliverWebhook(topic: string, payload: unknown, fetchFn: typeof fetch = fetch): Promise<{ ok: boolean; error?: string }> {
+/** On (re)registration: enqueue orders/leads that never reached EcoMate
+ *  (placed while standalone/disconnected, or dead-lettered). */
+export async function backfillBridgeSync(): Promise<{ orders: number; leads: number }> {
+  const config = await loadBridgeConfig();
+  if (!shouldEnqueueBridgeWebhook(config?.webhookUrl)) return { orders: 0, leads: 0 };
+  const now = new Date();
+  const unsynced = await rows(sql`SELECT number FROM orders
+    WHERE sync_state IN ('local','failed') ORDER BY created_at LIMIT 500`);
+  let orders = 0;
+  for (const o of unsynced) {
+    const active = await rows(sql`SELECT id FROM outbox WHERE type='order.created'
+      AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.number')) = ${String(o.number)}
+      AND status IN ('pending','sending') LIMIT 1`);
+    if (active.length) continue;
+    await getDb().execute(sql`INSERT INTO outbox (type,payload,status,attempts,delivery_id,next_attempt_at,created_at,updated_at)
+      VALUES ('order.created',${JSON.stringify({ number: String(o.number) })},'pending',0,${randomUUID()},${now},${now},${now})`);
+    await getDb().execute(sql`UPDATE orders SET sync_state='pending', updated_at=${now} WHERE number=${String(o.number)}`);
+    orders++;
+  }
+  const leads = await rows(sql`SELECT id FROM checkout_leads WHERE status='open' ORDER BY created_at LIMIT 500`);
+  let leadCount = 0;
+  for (const l of leads) if (await enqueueCheckoutLead(String(l.id)).catch(() => false)) leadCount++;
+  if (orders) drainOutbox().catch(() => {});
+  return { orders, leads: leadCount };
+}
+
+export async function deliverWebhook(topic: string, payload: unknown, fetchFn: typeof fetch = fetch, deliveryId: string = randomUUID()): Promise<{ ok: boolean; error?: string }> {
   const config = await loadBridgeConfig();
   if (!config?.webhookUrl) return { ok: false, error: "webhook not registered" };
   if (!config.webhookSecret) return { ok: false, error: "no-secret-configured" };
   const rawBody = JSON.stringify(payload);
   if (Buffer.byteLength(rawBody) > 256 * 1024) return { ok: false, error: "payload too large" };
-  const deliveryId = randomUUID(); const ts = Math.floor(Date.now() / 1000);
+  const ts = Math.floor(Date.now() / 1000); // deliveryId is stable per outbox row (retry dedupe)
   try {
     await assertPublicUrl(config.webhookUrl);
     const res = await fetchFn(config.webhookUrl, {
@@ -76,6 +142,10 @@ export async function deliverWebhook(topic: string, payload: unknown, fetchFn: t
 
 /** Drain due outbox rows. Claimed by status flip (lease in updated_at); retries with backoff, DEAD after OUTBOX_MAX_ATTEMPTS. */
 export async function drainOutbox(fetchFn: typeof fetch = fetch, limit = 20): Promise<{ sent: number; failed: number; dead: number }> {
+  // Pause (never burn attempts) while no webhook is registered — rows wait
+  // for reconnect/backfill instead of dead-lettering during a disconnect.
+  const config = await loadBridgeConfig().catch(() => null);
+  if (!config?.webhookUrl) return { sent: 0, failed: 0, dead: 0 };
   // Reclaim crashed claims: a process that died mid-delivery leaves the
   // row in `sending`; after the lease it goes back to pending.
   await getDb().execute(sql`UPDATE outbox SET status='pending', next_attempt_at=${new Date()}, last_error='reclaimed after interrupted delivery'
@@ -98,21 +168,29 @@ export async function drainOutbox(fetchFn: typeof fetch = fetch, limit = 20): Pr
       if (!lead) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='lead missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); dead++; continue; }
       body = checkoutLeadShape(lead);
     }
+    if (row.type === "product.updated" && payload?.productId) {
+      const product = (await rows(sql`SELECT * FROM products WHERE id=${String(payload.productId)} LIMIT 1`))[0];
+      body = product ? await productShape(product)
+        : { id: String(payload.productId), sku: payload.sku ?? null, deleted: true };
+    }
     if (row.type === "review.created" && payload?.reviewId) {
       const review = (await rows(sql`SELECT r.*, p.sku AS product_sku FROM reviews r JOIN products p ON p.id=r.product_id WHERE r.id=${String(payload.reviewId)} LIMIT 1`))[0];
       if (!review) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='review missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); dead++; continue; }
       body = reviewShape(review, String(review.product_sku));
     }
-    const result = await deliverWebhook(String(row.type), body, fetchFn);
+    const result = await deliverWebhook(String(row.type), body, fetchFn,
+      row.delivery_id ? String(row.delivery_id) : randomUUID());
     const attempts = Number(row.attempts) + 1;
     if (result.ok) {
-      await getDb().execute(sql`UPDATE outbox SET status='sent', attempts=${attempts}, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
+      await getDb().execute(sql`UPDATE outbox SET status='sent', attempts=${attempts}, dedupe_key=NULL, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
+      await getDb().execute(sql`INSERT INTO settings (\`key\`, value, updated_at) VALUES ('bridge_last_delivery_ok', ${JSON.stringify(new Date().toISOString())}, ${new Date()})
+        ON DUPLICATE KEY UPDATE value=VALUES(value), updated_at=VALUES(updated_at)`).catch(() => {});
       if (payload?.number) await getDb().execute(sql`UPDATE orders SET sync_state='synced', updated_at=${new Date()} WHERE number=${String(payload.number)}`);
       if (payload?.leadId) await getDb().execute(sql`UPDATE checkout_leads SET status='synced', updated_at=${new Date()} WHERE id=${String(payload.leadId)} AND status='open'`);
       await bridgeLog("outbound", String(row.type), "ok", String(payload?.number ?? ""));
       sent++;
     } else if (attempts >= OUTBOX_MAX_ATTEMPTS) {
-      await getDb().execute(sql`UPDATE outbox SET status='dead', attempts=${attempts}, last_error=${result.error ?? "failed"}, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
+      await getDb().execute(sql`UPDATE outbox SET status='dead', attempts=${attempts}, dedupe_key=NULL, last_error=${result.error ?? "failed"}, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
       if (payload?.number) await getDb().execute(sql`UPDATE orders SET sync_state='failed', updated_at=${new Date()} WHERE number=${String(payload.number)}`);
       await bridgeLog("outbound", String(row.type), "error", result.error);
       dead++;
