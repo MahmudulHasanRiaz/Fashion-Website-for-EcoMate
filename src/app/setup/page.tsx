@@ -3,13 +3,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 export default function SetupPage() {
   const router = useRouter();
-  const [state, setState] = useState<"loading" | "ready" | "done" | "nodb">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "done" | "nodb" | "error">("loading");
   const [storeName, setStoreName] = useState(""); const [name, setName] = useState("");
   const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => {
     fetch("/api/setup").then((r) => r.json()).then((d) => {
       if (!d.configured) setState("nodb");
+      else if (d.error) { setError(d.error); setState("error"); }
       else setState(d.needsSetup ? "ready" : "done");
     }).catch(() => setState("nodb"));
   }, []);
@@ -28,7 +29,8 @@ export default function SetupPage() {
       <div className="w-full max-w-md rounded-2xl border border-border p-6">
         <h1 className="text-xl font-bold">Set up your store</h1>
         {state === "loading" && <p className="mt-3 text-sm text-muted-foreground">Checking...</p>}
-        {state === "nodb" && <p className="mt-3 text-sm text-muted-foreground">Database is not configured yet. Set DATABASE_URL, run migrations, then reload this page. See docs/getting-started.md.</p>}
+        {state === "nodb" && <p className="mt-3 text-sm text-muted-foreground">Database is not configured yet. Set DATABASE_URL in your hosting panel, redeploy, then reload this page — tables are created automatically. See docs/getting-started.md.</p>}
+        {state === "error" && <p className="mt-3 text-sm text-muted-foreground">{error || "Database setup failed."} Fix the database settings, redeploy if needed, then reload this page.</p>}
         {state === "done" && <p className="mt-3 text-sm text-muted-foreground">Setup is already complete. <a href="/admin/login" className="font-medium underline">Sign in to admin</a></p>}
         {state === "ready" && (
           <form onSubmit={submit} className="mt-5 space-y-4">

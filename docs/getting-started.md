@@ -65,13 +65,19 @@ produces a self-contained server.
      Also set `PORT` if your host assigns one (the standalone server reads
      `PORT`, default 3000) and `HOSTNAME=0.0.0.0` if the host requires it.
 5. Create the MySQL database and user in the hosting panel, then put the
-   credentials into `DATABASE_URL`.
-6. Run migrations (see "Database migrations" below). If the host gives you
-   SSH/terminal access, run them from a checkout of the repo; otherwise run
-   them from your computer with `DATABASE_URL` pointing at the host's MySQL
-   (only if the host allows remote MySQL connections — many shared hosts do
-   not; in that case use the panel terminal).
-7. Start/restart the Node.js app from the panel.
+   credentials into `DATABASE_URL`. On most shared hosts (Hostinger
+   included) the host part is `localhost`:
+   `mysql://db_user:db_password@localhost:3306/db_name`.
+   If the password contains characters like `;`, `!`, `@` or `#`, either
+   URL-encode them (`;` → `%3B`, `!` → `%21`) or use a letters-and-numbers
+   password.
+6. Start/restart the Node.js app from the panel, then open
+   `https://yourstore.com/setup`. **No terminal needed:** database tables
+   are created automatically on first visit (bundled migrations run once;
+   later deploys apply only new migrations the same way). Until setup is
+   complete the homepage shows a "set up your store" screen instead of an
+   error. `npm run db:migrate:prod` still exists for VPS/SSH setups where
+   you prefer running migrations manually.
 
 ### A2. Build on the server
 
@@ -133,7 +139,9 @@ also press **Retry failed now** on **Admin → EcoMate**.
 
 ### First-run setup wizard
 
-With the app running and migrations applied, open `https://yourstore.com/setup`.
+With the app running, open `https://yourstore.com/setup`. Migrations run
+automatically before the form appears — on shared hosting you never need
+terminal access for first-run setup.
 The wizard asks for:
 
 - store name,

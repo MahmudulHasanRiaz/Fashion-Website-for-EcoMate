@@ -41,6 +41,13 @@ const nextConfig: NextConfig = {
   // Turbopack's loopback loader connection, and workerThreads is disabled on
   // Node 24. Webpack build needs neither.
   output: "standalone",
+  // Auto-migration reads these at runtime; make sure the standalone output
+  // carries them (shared hosting has no terminal for db:migrate:prod).
+  outputFileTracingIncludes: {
+    "/api/setup": ["./src/server/db/migrations/**/*"],
+    "/setup": ["./src/server/db/migrations/**/*"],
+    "/": ["./src/server/db/migrations/**/*"],
+  },
   poweredByHeader: false,
   compress: true,
   async headers() {

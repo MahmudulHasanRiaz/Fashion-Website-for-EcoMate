@@ -1,11 +1,36 @@
+import Link from "next/link";
 import { Header } from "@/components/storefront/Header";
 import { BottomNav } from "@/components/storefront/BottomNav";
 import { Footer } from "@/components/storefront/Footer";
 import { CartProvider } from "@/features/cart/CartProvider";
 import { CartDrawer } from "@/components/storefront/CartDrawer";
 import { loadStoreConfig } from "@/server/settings/load";
+import { getSetupState } from "@/server/db/migrate";
 export const dynamic = "force-dynamic";
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
+  // First run on shared hosting: auto-migrate, and until the owner account
+  // exists show a clean setup screen instead of a 500 from missing tables.
+  // After setup this check is cached in-process (see getSetupState).
+  const { state, error } = await getSetupState();
+  if (state === "needs-setup" || state === "error") {
+    return (
+      <main className="grid min-h-screen place-items-center px-4">
+        <div className="w-full max-w-md rounded-2xl border border-border p-6 text-center">
+          <h1 className="text-xl font-bold">Almost there</h1>
+          <p className="mt-3 text-sm text-muted-foreground">
+            {state === "error"
+              ? (error ?? "Database setup failed. Check DATABASE_URL, then reload.")
+              : "This store has not been set up yet. Create the owner account to open the shop."}
+          </p>
+          {state === "needs-setup" && (
+            <Link href="/setup" className="mt-5 inline-block rounded-full bg-brand px-7 py-3 text-sm font-semibold text-brand-foreground">
+              Set up your store
+            </Link>
+          )}
+        </div>
+      </main>
+    );
+  }
   const config = await loadStoreConfig();
   return (
     <CartProvider>
