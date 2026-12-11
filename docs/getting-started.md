@@ -30,9 +30,15 @@ secrets.
 | `APP_SECRET` | Yes | Encrypts secrets stored in the database (bridge key, webhook secret, R2/SMTP credentials). If you lose or change it, those stored secrets can no longer be decrypted and must be re-entered. |
 | `CRON_SECRET` | Yes | Protects the outbox cron endpoint (below). Long random value. |
 | `NEXT_PUBLIC_SITE_URL` | Recommended | Public site URL used for canonical/SEO links. |
-| `META_CAPI_TOKEN` | Optional | Meta Conversions API token for server-side tracking in standalone mode. |
+| `META_CAPI_TOKEN` | Optional | Meta Conversions API token for the server-side Meta mirror: pre-purchase events in both modes, Purchase only in standalone. TikTok/GA4 are browser-only (no server mirror). |
+| `TRUST_PROXY` | Behind a proxy | `true` only when a trusted proxy fronts the app (see proxy notes below); otherwise rate limits/blocked-IP checks cannot see real client IPs and `/api/health` warns. |
+| `APP_VERSION` | Optional | Version stamp for `/api/health`/admin, set by release builds; defaults to `package.json` (0.2.0). |
 
-Generate secrets with e.g. `openssl rand -base64 32`.
+Generate each secret with e.g. `openssl rand -base64 32`. Boot validation
+enforces: every secret 32+ characters, all three secrets different,
+`BETTER_AUTH_URL` https in production, boolean envs exactly `true`/`false`,
+and `ALLOW_PRIVATE_OUTBOUND` is forbidden in production. Warnings (admin
+health) flag a remote `DATABASE_URL` without TLS and localhost public URLs.
 
 ## Option A — Shared hosting (recommended first deployment)
 
@@ -46,7 +52,7 @@ produces a self-contained server.
 
 1. On your computer (or CI), run:
    ```bash
-   npm install
+   npm ci
    npm run build
    ```
 2. Assemble the deploy folder:
@@ -60,7 +66,7 @@ produces a self-contained server.
 4. In the hosting panel, create a Node.js application:
    - **Application root:** the uploaded folder.
    - **Startup file:** `server.js`.
-   - **Node version:** 26 or newer.
+   - **Node version:** 24 or newer (26 where available; some hosts cap at 24, which is supported).
    - **Environment variables:** set everything from the table above.
      Also set `PORT` if your host assigns one (the standalone server reads
      `PORT`, default 3000) and `HOSTNAME=0.0.0.0` if the host requires it.
@@ -90,7 +96,7 @@ produces a self-contained server.
 If the host provides SSH and enough memory (builds can need ~1–2 GB RAM):
 
 ```bash
-npm install
+npm ci
 npm run build
 npm run db:migrate:prod
 npm start          # next start; or use the panel's start button
@@ -108,9 +114,13 @@ On low-memory shared plans this often fails or is very slow — prefer A1.
   `X-Forwarded-Proto` headers.
 - Do not serve the app folder as static files; only the proxy should reach it.
 - Because a proxy sits in front, set `TRUST_PROXY=true` so rate limiting,
-  blocked-IP checks and tracking use the real client IP from
-  `X-Forwarded-For`. Leave it `false` (default) only when Node is exposed
-  directly — the header is spoofable without a trusted proxy.
+  blocked-IP checks and tracking use the real client IP. The app reads
+  `CF-Connecting-IP` (Cloudflare) or the trusted hop of `X-Forwarded-For`
+  (`TRUSTED_PROXY_HOPS`, default 1 = the entry your proxy appended; the
+  first entry is client-controlled and never trusted). Leave it `false`
+  (default) only when Node is exposed directly. If forwarded headers
+  arrive while `TRUST_PROXY` is off, the admin dashboard and
+  `/api/health` warn you — fix it, or limits/blocked-IP checks are blind.
 - Enable the free SSL certificate for the domain and force HTTPS redirects.
   Set `BETTER_AUTH_URL` and `NEXT_PUBLIC_SITE_URL` to the final `https://`
   URL — auth cookies and bridge URLs depend on it.
@@ -126,11 +136,14 @@ There is no Redis and no background worker process. Order webhooks to EcoMate
 protected cron endpoint is called:
 
 ```
-GET https://yourstore.com/api/cron/outbox?secret=<CRON_SECRET>
+GET https://yourstore.com/api/cron/outbox
+Authorization: Bearer <CRON_SECRET>
 ```
 
-or with an `Authorization: Bearer <CRON_SECRET>` header (preferred, keeps the
-secret out of logs). It returns a JSON summary of what was drained.
+The secret is accepted **only** in the `Authorization` header — never in the
+URL (URLs leak into logs; a `?secret=` call returns 401). It returns a JSON
+summary of what was drained and pruned (retention: bridge logs, sent/dead
+outbox rows, expired sessions/leads are cleaned up by the same cron call).
 
 Set up a cron job in your hosting panel to call it **every minute** (every
 5 minutes is acceptable; order sync to EcoMate is delayed by that interval):
@@ -139,8 +152,10 @@ Set up a cron job in your hosting panel to call it **every minute** (every
 curl -fsS -H "Authorization: Bearer <CRON_SECRET>" https://yourstore.com/api/cron/outbox
 ```
 
-If your panel only supports URL-based cron, use the `Authorization: Bearer` header form. A wrong
-or missing secret returns `401`. Failed deliveries retry with backoff; you can
+If your panel only supports URL-based cron with no headers, use a cron
+service that can send headers, or call the endpoint from a small script
+with `curl -H`. Do not put the secret in the URL. A wrong or missing
+secret returns `401`. Failed deliveries retry with backoff; you can
 also press **Retry failed now** on **Admin → EcoMate**.
 
 ### First-run setup wizard
@@ -171,10 +186,10 @@ immediately after first deploy — do not leave a fresh store unclaimed. Then, i
 
 On a VPS you control the whole stack:
 
-1. Install Node.js 26+ and MySQL 8 / MariaDB, or run MySQL in Docker.
+1. Install Node.js 24+ (26 recommended) and MySQL 8 / MariaDB, or run MySQL in Docker.
 2. Clone/upload the project, set environment variables, then:
    ```bash
-   npm install
+   npm ci
    npm run build
    npm run db:migrate:prod
    ```
@@ -193,10 +208,28 @@ On a VPS you control the whole stack:
    ```
 6. Back up the database and `public/uploads/` on a schedule.
 
+## Sizing and limits (shared hosting)
+
+- **Workers:** run ONE Node process. Rate limits and caches are in-memory
+  per process; the DB connection pool is **10 connections per process**.
+  More workers multiply both and can exceed shared-hosting MySQL
+  connection caps (check your plan's cap before adding workers).
+- **Memory:** builds need ~1–2 GB RAM (build locally/CI, upload the
+  standalone bundle). Runtime fits small plans; if the panel allows,
+  `NODE_OPTIONS=--max-old-space-size=512` keeps the heap bounded.
+- **Disk:** uploads (`public/uploads/` or R2), database growth (orders,
+  audit log kept 12 months, bridge/outbox logs pruned by cron), and one
+  retained previous release folder for rollback. Check disk monthly.
+- **Restarts:** panel restarts are safe — outbox deliveries are claimed
+  with a lease and reclaimed after an interrupted drain; cron is the
+  delivery guarantee, the immediate post-checkout attempt is best-effort.
+- **Version:** the running version shows on the admin dashboard and at
+  `/api/health` (`version` field). Note it before updating.
+
 ## Local development
 
 ```bash
-npm install
+npm ci
 cp .env.example .env.local     # fill in DATABASE_URL + secrets
 docker compose up -d           # local MySQL 8.4 (database: fashion_store)
 npm run db:migrate:prod
@@ -217,16 +250,21 @@ Other scripts: `lint`, `typecheck`, `test` (Vitest), `test:e2e` (Playwright),
 
 ## Database migrations
 
-Schema changes ship as Drizzle migrations in `src/server/db/migrations/`.
-Apply them with:
+Schema changes ship as Drizzle migrations in `src/server/db/migrations/`,
+bundled into the standalone build. They **apply automatically on the first
+request** after install/update, under a database advisory lock — no
+terminal needed on shared hosting, and a failed migration shows a
+"database migration failed" screen instead of running on a broken schema
+(repair: [updating.md](updating.md#if-a-migration-fails-half-way)). From a
+full checkout you may run them manually instead, before starting the new
+version:
 
 ```bash
-npm run db:migrate:prod
+npm run db:migrate:prod   # needs DATABASE_URL; applied ones are skipped
 ```
 
-Run this on first install and after every update, before starting the new
-version. It needs `DATABASE_URL` set in the environment. Migrations are
-forward-only; take a database backup first (see [updating.md](updating.md)).
+Migrations are forward-only; take a database backup before updating
+(see [updating.md](updating.md)).
 
 ## Removing demo data
 

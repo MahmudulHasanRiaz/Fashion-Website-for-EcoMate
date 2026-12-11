@@ -137,13 +137,19 @@ rejected).
   seconds) and `purchase_owner` (starter|ecomate, stamped at placement)
   for Purchase attribution/suppression.
 
-## Inbound request signing (recommendation, starter already verifies)
-Bridge v1 inbound (EcoMate -> starter) is bearer-key only. The starter now
-also verifies an optional HMAC signature when EcoMate sends one, using the
-exact outbound-webhook scheme: headers `x-ecomate-signature` (hex
-HMAC-SHA256 over `{deliveryId}.{timestamp}.{rawBody}` with the webhook
-secret), `x-ecomate-delivery-id`, `x-ecomate-timestamp` (unix seconds,
-5-minute replay window). Bearer-only requests remain accepted for protocol
-compatibility; a present-but-invalid or stale signature is rejected 401
-even with a valid bearer key. Recommendation: EcoMate signs every inbound
-bridge call this way, then a future protocol revision can make it mandatory.
+## Inbound request signing (HMAC grace -> enforcement)
+Bridge v1 inbound (EcoMate -> starter) requires the bearer key, and the
+webhook secret is always configured (generated together with the key).
+EcoMate should sign every mutating inbound call with the outbound-webhook
+scheme: headers `x-ecomate-signature` (hex HMAC-SHA256 over
+`{deliveryId}.{timestamp}.{rawBody}` with the webhook secret),
+`x-ecomate-delivery-id`, `x-ecomate-timestamp` (unix seconds, 5-minute
+replay window; delivery ids are deduped). A present-but-invalid or stale
+signature is rejected 401 even with a valid bearer.
+
+Grace period: unsigned mutating calls are currently accepted and logged
+(`auth.unsigned` in the bridge log); the manifest advertises
+`inboundHmac: { required, grace, scheme, replayWindowSec }` and
+`/api/health` notes the state. Once EcoMate signs inbound calls, the
+merchant sets `BRIDGE_REQUIRE_HMAC=true` and unsigned mutating calls are
+rejected 401. Manifest/health reads stay bearer-only.

@@ -8,20 +8,26 @@ import { OrderStatusForm, PaymentVerifyForm } from "@/components/admin/order-act
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { Card, PageHeader, SavedBanner, btnGhost } from "@/components/admin/ui";
+import { requireStaff } from "@/server/auth/session";
+import { maskPhone } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Order" };
 export default async function OrderDetailPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ saved?: string; error?: string }> }) {
   const { number } = await params; const { saved, error } = await searchParams; const db = getDb();
   const rows = await db.select().from(orders).where(eq(orders.number, number)).limit(1);
   const o = rows[0]; if (!o) notFound();
-  const [items, config] = await Promise.all([db.select().from(orderItems).where(eq(orderItems.orderId, o.id)), loadStoreConfig()]);
+  const [items, config, me] = await Promise.all([
+    db.select().from(orderItems).where(eq(orderItems.orderId, o.id)), loadStoreConfig(),
+    requireStaff().catch(() => null),
+  ]);
+  const isStaffOnly = (me as { role?: string } | null)?.role === "staff";
   const m = (v: number) => formatMoney(v, config.currency.symbol);
   return <div>
     <Link href="/admin/orders"
       className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
       <ArrowLeft size={16} aria-hidden /> Back to orders
     </Link>
-    <PageHeader title={`Order #${o.number}`}><Link href={`/admin/orders/${o.number}/invoice`} className={btnGhost}>Print invoice</Link></PageHeader>
+    <PageHeader title={`Order #${o.number}`}>{!isStaffOnly && <Link href={`/admin/orders/${o.number}/invoice`} className={btnGhost}>Print invoice</Link>}</PageHeader>
     <SavedBanner saved={saved} />
     {error && error !== "verify-in-ecomate" && (
       <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">{error}</p>
@@ -42,8 +48,13 @@ export default async function OrderDetailPage({ params, searchParams }: { params
             <div className="flex justify-between font-bold"><span>Total</span><span>{m(o.total)}</span></div>
           </div></div></Card>
         <Card title="Customer"><div className="grid gap-1 text-sm">
-          <p className="font-semibold">{o.customerName}</p><p><a href={`tel:${o.phone}`} className="font-medium hover:underline">{o.phone}</a>{o.email ? <> · <a href={`mailto:${o.email}`} className="hover:underline">{o.email}</a></> : ""}</p>
-          <p className="text-muted-foreground">{[o.addressLine, o.thana, o.district].filter(Boolean).join(", ")}</p>
+          <p className="font-semibold">{o.customerName}</p>
+          {isStaffOnly ? (
+            <p>{maskPhone(o.phone)} <span className="text-muted-foreground">(full contact details are Manager-only)</span></p>
+          ) : (
+            <p><a href={`tel:${o.phone}`} className="font-medium hover:underline">{o.phone}</a>{o.email ? <> · <a href={`mailto:${o.email}`} className="hover:underline">{o.email}</a></> : ""}</p>
+          )}
+          <p className="text-muted-foreground">{[isStaffOnly ? null : o.addressLine, o.thana, o.district].filter(Boolean).join(", ")}</p>
           {o.note && <p>Note: {o.note}</p>}</div></Card>
       </div>
       <div className="grid content-start gap-4">

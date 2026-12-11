@@ -41,6 +41,7 @@ export function SecretField({ label, kind, hint }: { label: string; kind: Bridge
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [password, setPassword] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function mask() { setValue(null); if (timer.current) clearTimeout(timer.current); }
@@ -49,7 +50,7 @@ export function SecretField({ label, kind, hint }: { label: string; kind: Bridge
   async function fetchSecret(purpose: "reveal" | "copy"): Promise<string | null> {
     setBusy(true); setError(null);
     try {
-      const r = await revealBridgeSecret(kind, purpose);
+      const r = await revealBridgeSecret(kind, purpose, password);
       if ("error" in r) { setError(r.error); return null; }
       return r.value;
     } catch { setError("Could not fetch the secret. Try again."); return null; }
@@ -83,6 +84,14 @@ export function SecretField({ label, kind, hint }: { label: string; kind: Bridge
           {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}
         </button>
       </div>
+      {!value && (
+        <label className="mt-2 block text-xs font-medium">
+          Confirm your password to reveal
+          <input type="password" autoComplete="current-password" value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="mt-1 block min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm" />
+        </label>
+      )}
       {error && <p className="mt-1 text-xs font-medium text-danger">{error}</p>}
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>

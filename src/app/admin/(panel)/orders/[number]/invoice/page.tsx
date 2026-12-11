@@ -5,9 +5,11 @@ import { orderItems, orders } from "@/server/db/schema";
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { PrintButton } from "@/components/admin/PrintButton";
+import { requireStaffPage } from "@/server/auth/session";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoice" };
 export default async function InvoicePage({ params }: { params: Promise<{ number: string }> }) {
+  await requireStaffPage("manager"); // invoice carries full PII (role matrix)
   const { number } = await params; const db = getDb();
   const rows = await db.select().from(orders).where(eq(orders.number, number)).limit(1);
   const o = rows[0]; if (!o) notFound();

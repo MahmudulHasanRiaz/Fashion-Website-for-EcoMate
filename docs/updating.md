@@ -12,14 +12,21 @@ the theme and admin settings, updates should apply without conflicts.
 2. **Back up the database.** On shared hosting use the panel's backup/phpMyAdmin
    export; on a VPS:
    ```bash
-   mysqldump -u <user> -p <database> > backup-$(date +%F).sql
+   mysqldump --single-transaction --routines --events -u <user> -p <database> > backup-$(date +%F).sql
    ```
 3. **Back up uploads.** If you use local storage, copy `public/uploads/`
    (and `public/demo/` if still present). If you use R2/S3 storage, your media
    is already outside the app folder — still confirm the bucket is intact.
 4. **Back up your configuration:** environment variables (hosting panel values
    or `.env.local`) and any files you changed (theme customisations). Note
-   your current version so you can roll back.
+   your current version (admin dashboard / `/api/health`) so you can roll
+   back. Keep a recovery kit somewhere safe and offline: the env values
+   (especially `APP_SECRET` — without it, stored bridge/R2/SMTP secrets
+   cannot be decrypted), where backups live, and how to restore them.
+   Test a restore into a scratch database at least once; an untested
+   backup is a hope, not a backup. Schedule backups (daily DB + uploads,
+   keep at least 7 daily + 4 weekly, one copy off the hosting account)
+   and encrypt archives that leave the server.
 5. Pick a low-traffic time. The store is briefly unavailable during restart;
    orders cannot be placed while the app is down, but no data is lost.
 
@@ -33,7 +40,7 @@ the theme and admin settings, updates should apply without conflicts.
 
 1. Build the new version on your computer or CI:
    ```bash
-   npm install
+   npm ci
    npm run build
    ```
 2. Assemble the deploy folder as in
@@ -44,20 +51,19 @@ the theme and admin settings, updates should apply without conflicts.
    restore it from backup afterwards.
 3. Upload the new bundle over the old app folder (or to a new folder and point
    the Node.js app at it — this makes rollback trivial).
-4. Run database migrations against the production database:
-   ```bash
-   npm run db:migrate:prod
-   ```
-   (from a repo checkout with `DATABASE_URL` set — via the panel terminal/SSH,
-   or remotely if your host allows remote MySQL).
-5. Restart the Node.js app in the hosting panel.
-6. Verify (checklist below).
+4. Restart the Node.js app in the hosting panel. **Migrations run
+   automatically** on the first request after restart (the standalone
+   bundle carries them; a bundle-only customer has no `scripts/` to run
+   and needs none). `npm run db:migrate:prod` exists only for VPS/SSH
+   checkouts where you prefer migrating manually before starting.
+5. Verify (checklist below), including `/api/health` showing the new
+   version and `database: ok`.
 
 ### VPS / build on server
 
 ```bash
 git pull                 # or unpack the new release over the old code
-npm install
+npm ci
 npm run build
 npm run db:migrate:prod
 # restart the process, e.g.:
@@ -70,14 +76,40 @@ to `server.js` after each build (again, preserving `public/uploads/`).
 
 ### Migrations
 
-- Migrations are Drizzle SQL files in `src/server/db/migrations/`, applied in
-  order by `npm run db:migrate:prod`. Already-applied migrations are skipped, so
-  running it when nothing changed is harmless.
-- Always migrate **before** starting the new version, and always after taking
-  the database backup. Migrations are forward-only — there is no automatic
-  "down" migration, which is why the backup matters.
-- If a migration fails, do not start the new version. Restore the database
-  backup, put the old code back, restart, and investigate the error first.
+- Migrations are Drizzle SQL files in `src/server/db/migrations/`, applied
+  in order automatically on first request (advisory-locked, so two
+  processes never migrate at once), or manually via
+  `npm run db:migrate:prod` from a full checkout. Already-applied
+  migrations are skipped.
+- Always take the database backup **before** updating. Migrations are
+  forward-only — there is no automatic "down" migration.
+- If a migration fails, the store shows a migration error instead of
+  running on a broken schema. Fix the cause and reload, or restore the
+  backup + previous bundle (see "If a migration fails half-way" below).
+- CSV export (Admin → Reports) is a reporting extract, **not** a backup:
+  it omits order items, addresses and settings. Only the database dump
+  + uploads + env recovery kit can restore the store.
+
+## Backup and restore drill
+
+A backup is only real once a restore has been tested. At least once (and
+after any host change), rehearse:
+
+1. Take a consistent database dump (`mysqldump --single-transaction
+   --routines --events ...`, or the panel backup) and copy `public/uploads/`
+   at the same moment — the pair is your consistency point. Note the app
+   version (`/api/health`) and keep the env recovery kit (especially
+   `APP_SECRET`) with it, encrypted and off the hosting account.
+2. Restore the dump into a **scratch database** (never over the live one),
+   point a throwaway copy of the app at it with the same env values, and
+   start it.
+3. Verify: `/api/health` shows `database: ok` and the expected version,
+   admin sign-in works, a known order/product is present, uploaded images
+   load, and stored secrets still decrypt (EcoMate/SMTP settings open
+   without error). Then delete the scratch copy.
+4. Schedule the real thing: daily database + uploads, keep at least 7 daily
+   + 4 weekly copies, one copy off the hosting account, archives encrypted.
+   CSV exports are reporting extracts, **not** a backup (see Migrations).
 
 ## Verify after updating
 
@@ -86,6 +118,8 @@ to `server.js` after each build (again, preserving `public/uploads/`).
 - [ ] Place a test order (COD) end to end.
 - [ ] If EcoMate-connected: **Admin → EcoMate** checklist is still all ticked,
       and the test order arrives in EcoMate within one cron interval.
+- [ ] `GET /api/health` shows the new `version`, `database: ok`, a recent
+      `lastCronAt`, and no growing outbox `pending`/`dead` counts or warnings.
 - [ ] Outbox cron still runs (webhook log shows recent activity; no growing
       failed count).
 - [ ] Theme/branding still correct (colour, logo, favicon, image ratio).
@@ -105,7 +139,8 @@ If the new version misbehaves:
 5. Restart and re-verify with the checklist above.
 
 Because of this, the safest pattern on shared hosting is: upload each release
-to a **new folder**, migrate, switch the Node app to the new folder, verify,
+to a **new folder**, switch the Node app to it (migrations auto-apply on
+first request), verify,
 and keep the previous folder until you are confident. Delete old folders only
 after the new version has run cleanly for a while.
 

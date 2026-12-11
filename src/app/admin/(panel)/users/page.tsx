@@ -2,7 +2,9 @@ import { requireStaffPage } from "@/server/auth/session";
 import { and, asc, count, eq, inArray, like, or, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { session, user } from "@/server/db/schema";
-import { createStaff, revokeSessions, updateStaff } from "@/server/admin/actions";
+import { createStaff, revokeSessions, saveSecuritySettings, updateStaff } from "@/server/admin/actions";
+import { StepUpField } from "@/components/admin/step-up-field";
+import { loadRawSetting } from "@/server/settings/load";
 import { requireStaff } from "@/server/auth/session";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
@@ -23,6 +25,7 @@ export default async function UsersPage({ searchParams }: {
     role ? eq(user.role, role) : undefined,
   ].filter(Boolean);
   const where = and(...conds);
+  const security = await loadRawSetting<{ requireOwner2fa?: boolean }>("security").catch(() => null);
   const [totalRows, me] = await Promise.all([
     db.select({ c: count() }).from(user).where(where),
     requireStaff(),
@@ -116,16 +119,31 @@ export default async function UsersPage({ searchParams }: {
               <Field label="Name" required><input autoComplete="name" name="name" required className={inputCls} /></Field>
               <Field label="Email" required><input autoComplete="email" name="email" type="email" required className={inputCls} /></Field>
               <Field label="Temporary password" required hint="Share it securely; they should change it after first sign-in.">
-                <input autoComplete="new-password" name="password" type="password" required minLength={8} className={inputCls} />
+                <input autoComplete="new-password" name="password" type="password" required minLength={10} className={inputCls} />
               </Field>
               <Field label="Role"><select name="role" className={inputCls}>
                 <option value="staff">Staff</option><option value="manager">Manager</option><option value="owner">Owner</option></select></Field>
             </div>
+            <StepUpField />
             <div><SubmitButton admin>Create staff</SubmitButton></div>
           </form>
         </Card>
         <Card title="My security">
+          {!(me as { twoFactorEnabled?: boolean } | null)?.twoFactorEnabled && (
+            <p role="alert" className="mb-3 rounded-md border border-warning bg-warning-surface px-3 py-2 text-sm font-medium">
+              Owner account without two-factor authentication: enable 2FA below.
+              A stolen password alone should never control payments and secrets.
+            </p>
+          )}
           <TwoFactorPanel enabled={Boolean((me as { twoFactorEnabled?: boolean } | null)?.twoFactorEnabled)} />
+          <form action={saveSecuritySettings} className="mt-4 grid gap-3 border-t border-border pt-4">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" name="requireOwner2fa" defaultChecked={Boolean(security?.requireOwner2fa)} className="h-5 w-5" />
+              Require 2FA for Owner sensitive actions (secret reveal, key regeneration, staff creation, storage/SMTP changes)
+            </label>
+            <StepUpField />
+            <div><SubmitButton admin variant="outline">Save security policy</SubmitButton></div>
+          </form>
           <form action={revokeSessions} className="mt-4 border-t border-border pt-4">
             <ConfirmButton label="Revoke all my sessions" confirmLabel="Confirm revoke"
               title="Sign yourself out everywhere?"

@@ -6,6 +6,7 @@ import { getDb, isDbConfigured } from "@/server/db";
 import { loadStoreConfig } from "@/server/settings/load";
 import { loadBridgeConfig, manifest, type BridgeConfig } from "@/bridge/config";
 import { Card, ConfirmButton, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { StepUpField } from "@/components/admin/step-up-field";
 import { CopyField, SecretField, TestConnection, WaitingRefresh } from "@/components/admin/connection-ui";
 import { disconnectBridge, generateBridgeKeys, retryOutbox, saveBridgeConnection } from "@/server/admin/bridge-actions";
 export const dynamic = "force-dynamic";
@@ -201,12 +202,18 @@ function ManageView({ bridge, config, origin, logs, outbox, lastOk }: {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p><span className="font-medium">Regenerate keys</span>
               <span className="block text-muted-foreground">Breaks the connection until the new values are pasted into EcoMate.</span></p>
-            <form action={generateBridgeKeys}><ConfirmButton label="Regenerate keys" confirmLabel="Confirm regenerate" /></form>
+            <form action={generateBridgeKeys} className="grid gap-2">
+              <StepUpField />
+              <ConfirmButton label="Regenerate keys" confirmLabel="Confirm regenerate" />
+            </form>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <p><span className="font-medium">Disconnect</span>
               <span className="block text-muted-foreground">Back to standalone mode. Products and orders stay; sync and EcoMate Purchase tracking stop.</span></p>
-            <form action={disconnectBridge}><ConfirmButton label="Disconnect" confirmLabel="Confirm disconnect" /></form>
+            <form action={disconnectBridge} className="grid gap-2">
+              <StepUpField />
+              <ConfirmButton label="Disconnect" confirmLabel="Confirm disconnect" />
+            </form>
           </div>
         </div>
       </Card>

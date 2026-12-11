@@ -17,9 +17,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const p = await getProduct(slug).catch(() => null);
   return p ? { title: p.name, description: p.description ?? undefined } : { title: "Product" };
 }
-export default async function ProductPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ review?: string }> }) {
+export default async function ProductPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ review?: string; msg?: string }> }) {
   const { slug } = await params;
-  const { review } = await searchParams;
+  const { review, msg } = await searchParams;
   const product = await getProduct(slug);
   if (!product) notFound();
   const [related, reviews, chart, config] = await Promise.all([
@@ -36,6 +36,7 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     <div className="mx-auto max-w-7xl px-4 py-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replaceAll("<", "\\u003c") }} />
       {review === "submitted" ? <FeedbackBanner show message="Thank you. Your review was submitted and will appear after moderation." /> : null}
+      {review === "error" ? <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">{msg?.slice(0, 160) || "Your review could not be submitted."}</p> : null}
       <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center text-sm text-muted-foreground">
         <Link href="/" className="flex min-h-11 items-center hover:underline">Home</Link>
         <span aria-hidden className="mx-1">/</span>

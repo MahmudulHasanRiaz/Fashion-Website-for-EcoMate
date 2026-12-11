@@ -13,6 +13,9 @@ import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
 import { requireStaff } from "@/server/auth/session";
 import { Badge, Card, PageHeader } from "@/components/admin/ui";
 import { buttonClasses } from "@/components/ui/classes";
+import { headers } from "next/headers";
+import { TRUST_PROXY_WARNING, forwardedHeadersUntrusted } from "@/server/rate-limit";
+import { APP_VERSION } from "@/server/version";
 export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
 export default async function AdminDashboard({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
@@ -48,6 +51,11 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     recentOrders = ro; recentProducts = rp;
   }
   const staff = await requireStaff().catch(() => null);
+  const reqHeaders = await headers().catch(() => null);
+  const proxyWarning = reqHeaders
+    ? forwardedHeadersUntrusted({ headers: reqHeaders } as Request) : false;
+  const ownerNeeds2fa = (staff as { role?: string } | null)?.role === "owner" &&
+    !(staff as { twoFactorEnabled?: boolean } | null)?.twoFactorEnabled;
   const isOwner = (staff as { role?: string } | null)?.role === "owner";
   const deliveryConfigured = config.shipping.defaultCharge > 0
     || Object.keys(config.shipping.districtCharges).length > 0
@@ -73,6 +81,15 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   return (
     <div>
       <PageHeader title="Dashboard" />
+      <p className="mb-3 text-xs text-muted-foreground">Store software version {APP_VERSION}</p>
+      {proxyWarning && (
+        <p role="alert" className="mb-4 rounded-md border border-warning bg-warning-surface px-3 py-2 text-sm font-medium">{TRUST_PROXY_WARNING}</p>
+      )}
+      {ownerNeeds2fa && (
+        <p role="alert" className="mb-4 rounded-md border border-warning bg-warning-surface px-3 py-2 text-sm font-medium">
+          Your Owner account has no two-factor authentication. <Link href="/admin/users" className="font-bold underline">Enable 2FA</Link> to protect payments and secrets.
+        </p>
+      )}
       <DemoBanner demo={demo} />
       {doneCount < steps.length && (
         <section className="mb-5 rounded-xl border border-border bg-surface-raised p-5 shadow-sm" aria-label="Store setup checklist">

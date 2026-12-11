@@ -8,6 +8,8 @@ import { formatMoney } from "@/lib/money";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { Badge, EmptyState, Field, PageHeader, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
+import { requireStaff } from "@/server/auth/session";
+import { maskPhone } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Orders" };
 
@@ -32,6 +34,9 @@ export default async function OrdersPage({ searchParams }: {
   ].filter(Boolean);
   const where = conds.length ? and(...conds) : undefined;
   const db = getDb();
+  const me = await requireStaff().catch(() => null);
+  const isStaffOnly = (me as { role?: string } | null)?.role === "staff";
+  const phoneOf = (phone: string) => (isStaffOnly ? maskPhone(phone) : phone);
   const [totalRows, config] = await Promise.all([
     db.select({ c: count() }).from(orders).where(where),
     loadStoreConfig(),
@@ -91,7 +96,7 @@ export default async function OrdersPage({ searchParams }: {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <Link href={`/admin/orders/${o.number}`} className="font-semibold hover:underline">#{o.number}</Link>
-                    <p className="truncate text-xs text-muted-foreground">{o.customerName} · {o.phone}</p>
+                    <p className="truncate text-xs text-muted-foreground">{o.customerName} · {phoneOf(o.phone)}</p>
                     <p className="text-xs text-muted-foreground">{o.createdAt.toLocaleString("en-GB")}</p>
                   </div>
                   <p className="shrink-0 font-bold">{formatMoney(o.total, config.currency.symbol)}</p>
@@ -115,7 +120,7 @@ export default async function OrdersPage({ searchParams }: {
                 <tr key={o.id} className="border-b border-border last:border-0">
                   <td className="p-3"><Link href={`/admin/orders/${o.number}`} className="font-semibold hover:underline">#{o.number}</Link>
                     <span className="block text-xs text-muted-foreground">{o.createdAt.toLocaleString("en-GB")}</span></td>
-                  <td className="p-3">{o.customerName}<span className="block text-xs text-muted-foreground">{o.phone}</span></td>
+                  <td className="p-3">{o.customerName}<span className="block text-xs text-muted-foreground">{phoneOf(o.phone)}</span></td>
                   <td className="p-3">{formatMoney(o.total, config.currency.symbol)}</td>
                   <td className="p-3 capitalize">{paymentText(o)}</td>
                   <td className="p-3">{statusBadge(o)}</td>

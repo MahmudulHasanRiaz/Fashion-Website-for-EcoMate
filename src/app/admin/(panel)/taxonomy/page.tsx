@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/auth/session";
 import { asc } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { brands, categories, tags } from "@/server/db/schema";
@@ -82,6 +83,7 @@ function Section({ title, kind, singular, rows, parents, parentName }: {
 }
 
 export default async function TaxonomyPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+  await requireStaffPage("manager"); // page guard matches action guard
   const { saved } = await searchParams;
   const db = getDb();
   const [cats, brs, tgs] = await Promise.all([

@@ -75,8 +75,10 @@ Everything editorial that is local to this store (in both modes):
 
 ## Marketing
 
-- **Coupons** — add a coupon code with type (percent/fixed), value and
-  conditions; customers apply it at checkout. In connected mode, coupons can
+- **Coupons** — add a coupon code with type (percent/fixed), value,
+  minimum subtotal, maximum discount, usage limit and start/end dates;
+  customers apply it at checkout. Editing a coupon keeps the conditions
+  you do not change. In connected mode, coupons can
   also be pushed from EcoMate (see
   [ecomate-bridge-extensions.md](ecomate-bridge-extensions.md)).
 - **Size charts** — create size charts to show on product pages.
@@ -107,10 +109,13 @@ Everything editorial that is local to this store (in both modes):
 
 Basic sales reporting (detailed analytics live in EcoMate when connected):
 
-- Orders and revenue for today and recent periods, pending/cancelled counts,
-  published product count, and a "Needs attention" summary.
+- Orders and revenue for today and recent periods (Asia/Dhaka day
+  boundary; cancelled/returned/refunded orders never count as revenue),
+  pending/cancelled counts, published product count, and a "Needs
+  attention" summary.
 - **CSV export:** Export products CSV, Export orders CSV, Export customers CSV
-  — downloads for spreadsheets, accounting or migration.
+  — downloads for spreadsheets or accounting. They are **not** a backup;
+  see the backup/restore drill in [updating.md](updating.md).
 
 ## EcoMate
 
@@ -157,3 +162,24 @@ contact-check, capabilities and limits, webhook outbox state with
 
 Every settings card saves independently and reports success or the error.
 Destructive actions ask for confirmation.
+
+
+## Roles, audit log and security
+
+- **Owner** — everything, including Settings, Users, EcoMate connection,
+  manual payment gateways (the account customers pay to), storage/SMTP.
+- **Manager** — products, categories, content, marketing (coupons),
+  payment verification, customers, reports/exports, delivery zones.
+  Sensitive manager actions are recorded in the audit log.
+- **Staff** — order status updates and review moderation. Customer phone
+  is masked and email/full address/invoice are Manager-only.
+
+**Admin → Audit log** (Owner) lists sensitive actions: gateway/coupon
+changes, payment verdicts, staff changes, settings and bridge secret
+reveal/regeneration. Kept 12 months.
+
+Sensitive Owner actions (reveal/regenerate bridge secrets, disconnect,
+create staff, save storage/SMTP) require re-entering your password.
+Enable **two-factor authentication** under Users & security — the
+dashboard nags until you do — and optionally switch on "Require 2FA for
+Owner sensitive actions" there.

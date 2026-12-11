@@ -13,6 +13,7 @@ import { maskSecret } from "@/lib/crypto";
 import { Badge, Card, ConfirmButton, EmptyState, FeedbackBanner, Field, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
 import { RowEditor } from "@/components/admin/list-ui";
 import { GuardedForm } from "@/components/admin/guarded-form";
+import { StepUpField } from "@/components/admin/step-up-field";
 import { DistrictChargesEditor, StorageDriverFields, ThemeFields } from "@/components/admin/settings-controls";
 import { FONT_OPTIONS } from "@/theme/fonts";
 export const dynamic = "force-dynamic";
@@ -213,7 +214,8 @@ export default async function SettingsPage({ searchParams }: {
                   </Field>
                 </div>
               </StorageDriverFields>
-              <p className="text-xs text-muted-foreground">Secrets are encrypted at rest and never shown again. On Cloudflare Workers local storage is not persistent — use R2 there.</p>
+              <StepUpField />
+              <p className="text-xs text-muted-foreground">Secrets are encrypted at rest and never shown again. R2 endpoint and public URL must be https. On Cloudflare Workers local storage is not persistent — use R2 there.</p>
             </GuardedForm>
           </Card>
         )}
@@ -237,6 +239,8 @@ export default async function SettingsPage({ searchParams }: {
               <label className="flex min-h-11 items-center gap-2 text-sm">
                 <input type="checkbox" name="secure" defaultChecked={smtp?.secure ?? false} className="h-5 w-5" /> Secure (SSL)
               </label>
+              <p className="text-xs text-muted-foreground">Without SSL, STARTTLS is required — credentials are never sent in plaintext.</p>
+              <StepUpField />
             </GuardedForm>
             <form action={sendTestEmail} className="mt-4 flex flex-wrap items-end gap-2 border-t border-border pt-4">
               <Field label="Send test email to" className="min-w-52 flex-1">

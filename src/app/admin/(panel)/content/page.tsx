@@ -1,3 +1,4 @@
+import { requireStaffPage } from "@/server/auth/session";
 import Link from "next/link";
 import { asc } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
@@ -82,6 +83,7 @@ function BlockFields({ block }: { block?: typeof contentBlocks.$inferSelect }) {
 }
 
 export default async function ContentPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+  await requireStaffPage("manager"); // page guard matches action guard
   const { saved } = await searchParams;
   // Legal/policy defaults must be listed (and editable) here even on a
   // store where the storefront has not seeded them yet.

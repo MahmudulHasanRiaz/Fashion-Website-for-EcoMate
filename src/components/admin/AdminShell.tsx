@@ -18,6 +18,7 @@ const items = [
   { href: "/admin/content", label: "Content", Icon: FileText },
   { href: "/admin/marketing", label: "Marketing", Icon: Megaphone },
   { href: "/admin/users", label: "Users", Icon: ShieldCheck },
+  { href: "/admin/audit", label: "Audit log", Icon: FileText },
   { href: "/admin/reports", label: "Reports", Icon: BarChart3 },
   { href: "/admin/connection", label: "EcoMate", Icon: PlugZap },
   { href: "/admin/settings", label: "Settings", Icon: Settings },
