@@ -4,6 +4,7 @@ import Link from "next/link";
 import { CheckCircle2, X } from "lucide-react";
 import { addItem, cartSubtotal, setQty, type CartItem } from "@/commerce/cart";
 import { formatMoney } from "@/lib/money";
+import { track } from "@/components/storefront/track";
 
 interface CartCtx {
   items: CartItem[]; count: number; subtotal: number; drawerOpen: boolean;
@@ -51,6 +52,7 @@ export function CartProvider({ children, freeDeliveryMin = 0 }: { children: Reac
   // No auto-open drawer: a mini confirmation the customer can act on or
   // ignore, so browsing is never interrupted.
   const add = useCallback((item: CartItem, fromEl?: HTMLElement | null) => {
+    track("AddToCart", [{ sku: item.sku, name: item.name, pricePoisha: item.price, qty: item.qty }]);
     setItems((prev) => addItem(prev, item));
     flyToBag(fromEl);
     setJustAdded(item);

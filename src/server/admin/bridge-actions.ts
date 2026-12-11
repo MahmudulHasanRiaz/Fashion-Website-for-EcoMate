@@ -106,7 +106,10 @@ export async function testBridgeConnection(): Promise<ConnectionTestResult> {
 }
 export async function retryOutbox() {
   await guard();
-  await getDb().execute(sql`UPDATE outbox SET status='pending', next_attempt_at=${new Date()} WHERE status IN ('dead','failed')`);
+  // Reset attempts too, or one more failure re-deads the row immediately.
+  // Stale `sending` rows (crashed claim) are included; fresh ones are not.
+  await getDb().execute(sql`UPDATE outbox SET status='pending', attempts=0, next_attempt_at=${new Date()}
+    WHERE status IN ('dead','failed') OR (status='sending' AND updated_at < ${new Date(Date.now() - 5 * 60_000)})`);
   await drainOutbox();
   done();
 }

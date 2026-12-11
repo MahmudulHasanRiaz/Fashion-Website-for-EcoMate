@@ -43,6 +43,13 @@
       "when": 1796966987201,
       "tag": "0005_bridge-extensions",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797000000000,
+      "tag": "0006_utf8mb4",
+      "breakpoints": true
     }
   ]
 }

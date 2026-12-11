@@ -1,4 +1,8 @@
 import { bigint, boolean, datetime, index, int, json, mysqlTable, text, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+/* Charset: Drizzle mysql-core has no table charset/collation option, so
+ * ENGINE=InnoDB + utf8mb4/utf8mb4_unicode_ci is pinned by migration
+ * 0006_utf8mb4 for every table. New tables must get the same ALTER in
+ * their migration (MariaDB defaults can be latin1 -> Bangla corruption). */
 
 /**
  * Schema foundation (Phase 1): Better Auth tables + settings.

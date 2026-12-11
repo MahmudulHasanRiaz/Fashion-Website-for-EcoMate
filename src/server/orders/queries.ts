@@ -4,7 +4,7 @@ import { normalizePhone } from "./place-order";
 export interface OrderView {
   number: string; status: string; paymentMethod: string; paymentStatus: string;
   customerName: string; phone: string; district: string | null; thana: string | null; addressLine: string;
-  subtotal: number; discount: number; deliveryCharge: number; total: number; createdAt: string;
+  subtotal: number; discount: number; deliveryCharge: number; total: number; createdAt: string; couponCode: string | null;
   courierName: string | null; courierTrackingId: string | null; courierTrackingUrl: string | null; statusNote: string | null;
   items: { name: string; sku: string; size: string | null; colour: string | null; price: number; qty: number; image: string; slug: string | null }[];
 }
@@ -24,6 +24,7 @@ export async function getOrder(number: string, phone: string): Promise<OrderView
     district: o.district ? String(o.district) : null, thana: o.thana ? String(o.thana) : null,
     addressLine: String(o.address_line), subtotal: Number(o.subtotal), discount: Number(o.discount),
     deliveryCharge: Number(o.delivery_charge), total: Number(o.total),
+    couponCode: o.coupon_code ? String(o.coupon_code) : null,
     createdAt: new Date(String(o.created_at)).toISOString(),
     courierName: o.courier_name ? String(o.courier_name) : null,
     courierTrackingId: o.courier_tracking_id ? String(o.courier_tracking_id) : null,
@@ -35,4 +36,14 @@ export async function getOrder(number: string, phone: string): Promise<OrderView
       image: i.image ? String(i.image) : "", slug: i.slug ? String(i.slug) : null,
     })),
   };
+}
+
+/** Order by number only — caller MUST verify the signed access token
+ *  against order.phone before rendering (see order-access.ts). */
+export async function getOrderByNumber(number: string): Promise<OrderView | null> {
+  if (!isDbConfigured()) return null;
+  const [rows] = await getDb().execute(sql`SELECT phone FROM orders WHERE number = ${number} LIMIT 1`);
+  const o = (rows as unknown as Record<string, unknown>[])[0];
+  if (!o) return null;
+  return getOrder(number, String(o.phone));
 }

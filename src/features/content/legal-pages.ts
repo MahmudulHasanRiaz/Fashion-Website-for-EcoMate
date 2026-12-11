@@ -26,9 +26,13 @@ export const LEGAL_PAGES: LegalPage[] = [
 - We never sell your personal information.
 - We never ask for your bKash, Nagad or bank PIN, password or OTP. Anyone asking for those is not us.
 
+## Cookies and advertising pixels
+
+We use cookies and similar tools (such as Meta, TikTok and Google Analytics pixels, when enabled by the store) to understand how shoppers use the store and to measure advertising. These tools may receive the pages you view, products you look at and order values. They never receive your mobile number from our order pages.
+
 ## Sharing
 
-Your name, mobile number and address are shared with the courier company only so they can deliver your parcel.
+Your name, mobile number and address are shared with the courier company only so they can deliver your parcel. If this store is connected to an order-management system, your order details are shared with that system so the store can process your order.
 
 ## Your choices
 

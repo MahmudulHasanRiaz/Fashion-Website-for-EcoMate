@@ -4,6 +4,7 @@ import { loadStoreConfig } from "@/server/settings/load";
 import { shippingCharge } from "@/commerce/shipping";
 import { couponDiscount, type CouponRule } from "@/commerce/coupon";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
+import { pickAttribution } from "@/bridge/tracking";
 
 export { normalizePhone };
 
@@ -124,7 +125,7 @@ export async function placeOrder(input: CheckoutInput, ip: string | null, userId
         ${input.paymentMethod === "manual" ? "pending_verification" : "unpaid"},
         ${input.manualGatewayId ?? null},${gatewayName},${input.transactionId ?? null},${input.senderNumber ?? null},
         ${subtotal},${discount},${delivery},${total},${couponCode},${ship.mode},${input.shippingOptionId ?? null},
-        ${ip},${input.attribution ? JSON.stringify(input.attribution) : null},
+        ${ip},${input.attribution ? JSON.stringify(pickAttribution(input.attribution)) : null},
         ${config.ecomateConnected ? "pending" : "local"},${now},${now})`);
     const orderId = Number((res as unknown as { insertId: number }).insertId);
     for (const { v, qty } of lines) {
@@ -141,7 +142,9 @@ export async function placeOrder(input: CheckoutInput, ip: string | null, userId
           AND (stock_qty = 0 OR stock_qty >= ${qty})`);
       if ((dec as unknown as { affectedRows: number }).affectedRows === 0)
         throw new Error(`OUT_OF_STOCK:${String(v.name)}`);
-      await tx.execute(sql`UPDATE products SET sold_count = sold_count + ${qty} WHERE id = ${String(v.product_id)}`);
+      await tx.execute(sql`UPDATE products p SET sold_count = sold_count + ${qty},
+        in_stock = EXISTS(SELECT 1 FROM variants WHERE product_id = p.id AND stock_status = 'in_stock')
+        WHERE p.id = ${String(v.product_id)}`);
     }
     if (couponCode) {
       const [claim] = await tx.execute(sql`UPDATE coupons SET used_count = used_count + 1

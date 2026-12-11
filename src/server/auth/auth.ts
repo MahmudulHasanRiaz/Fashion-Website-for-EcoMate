@@ -7,6 +7,25 @@ import { schema } from "@/server/db/schema";
 export const STAFF_ROLES = ["owner", "manager", "staff"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+/** Account email via store SMTP. Silent when unconfigured (no account
+ *  enumeration, no crash); the forgot-password page explains the fallback. */
+async function sendAuthEmail(
+  kind: "reset" | "verify",
+  user: { email: string; name?: string },
+  url: string,
+): Promise<void> {
+  const { sendStoreEmail, buildAuthEmail } = await import("@/server/mail");
+  const { loadStoreConfig } = await import("@/server/settings/load");
+  const config = await loadStoreConfig().catch(() => null);
+  const mail = buildAuthEmail({
+    storeName: config?.storeName ?? "Fashion Store", kind,
+    name: user.name, url, supportEmail: config?.storeEmail || undefined,
+  });
+  const result = await sendStoreEmail({ to: user.email, ...mail });
+  if (!result.sent)
+    console.warn(`Account email (${kind}) not sent (${result.reason}): SMTP not configured or failed.`);
+}
+
 function createAuth() {
   return betterAuth({
     database: drizzleAdapter(getDb(), { provider: "mysql", schema }),
@@ -17,24 +36,16 @@ function createAuth() {
       // configured we stay silent (no account enumeration, no crash) — the
       // forgot-password page tells the customer to contact the store.
       sendResetPassword: async ({ user, url }) => {
-        const { sendStoreEmail } = await import("@/server/mail");
-        const { loadStoreConfig } = await import("@/server/settings/load");
-        const config = await loadStoreConfig().catch(() => null);
-        const storeName = config?.storeName ?? "Fashion Store";
-        const result = await sendStoreEmail({
-          to: user.email,
-          subject: `Reset your ${storeName} password`,
-          text: [
-            `Hello ${user.name || "there"},`,
-            "",
-            `We received a request to reset your ${storeName} password.`,
-            "Open this link to choose a new password (valid for 1 hour):",
-            url,
-            "",
-            "If you did not ask for this, you can ignore this email.",
-          ].join("\n"),
-        });
-        if (!result.sent) console.warn(`Password reset email not sent (${result.reason}): SMTP not configured or failed.`);
+        await sendAuthEmail("reset", user, url);
+      },
+    },
+    emailVerification: {
+      // Sent on sign-up when SMTP is configured; sign-in is never blocked
+      // on verification (guest/COD-first store), and an unconfigured SMTP
+      // degrades silently instead of breaking registration.
+      sendOnSignUp: true,
+      sendVerificationEmail: async ({ user, url }) => {
+        await sendAuthEmail("verify", user, url);
       },
     },
     // Login/sign-up brute-force protection (per IP, in-memory).

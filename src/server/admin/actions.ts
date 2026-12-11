@@ -3,7 +3,7 @@ import { normalizePhone } from "@/server/orders/place-order";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import * as t from "@/server/db/schema";
 import { requireStaff } from "@/server/auth/session";
@@ -413,20 +413,25 @@ export async function createStaff(f: FormData) {
 export async function updateStaff(f: FormData) {
   await guard("owner");
   const id = str(f, "id");
-  // Never remove the last owner — setup would re-open unauthenticated.
-  const target = await getDb().select().from(t.user).where(eq(t.user.id, id)).limit(1);
-  const newRole = str(f, "action") === "deactivate" ? "customer" : str(f, "role");
-  if (target[0]?.role === "owner" && newRole !== "owner") {
-    const owners = await getDb().select().from(t.user).where(eq(t.user.role, "owner"));
-    if (owners.length <= 1) fail("/admin/users", "last-owner");
-  }
+  const deactivate = str(f, "action") === "deactivate";
+  const newRole = deactivate ? "customer" : str(f, "role");
   if (!["owner", "manager", "staff", "customer"].includes(newRole)) fail("/admin/users", "role");
-  if (str(f, "action") === "deactivate") {
-    await getDb().delete(t.session).where(eq(t.session.userId, id));
-    await getDb().update(t.user).set({ role: "customer", updatedAt: now() }).where(eq(t.user.id, id));
-  } else {
-    await getDb().update(t.user).set({ role: str(f, "role"), updatedAt: now() }).where(eq(t.user.id, id));
-  }
+  // Never remove the last owner — setup would re-open. Atomic: owner rows
+  // are locked FOR UPDATE inside the transaction, so two concurrent
+  // demotions cannot both pass the count check and leave zero owners.
+  const blocked = await getDb().transaction(async (tx) => {
+    const [rows] = await tx.execute(
+      sql`SELECT id, role FROM user WHERE role = 'owner' OR id = ${id} FOR UPDATE`);
+    const locked = rows as unknown as { id: string; role: string }[];
+    const target = locked.find((r) => String(r.id) === id);
+    const ownerCount = locked.filter((r) => r.role === "owner").length;
+    if (target?.role === "owner" && newRole !== "owner" && ownerCount <= 1) return true;
+    if (deactivate)
+      await tx.execute(sql`DELETE FROM session WHERE user_id = ${id}`);
+    await tx.execute(sql`UPDATE user SET role = ${newRole}, updated_at = ${now()} WHERE id = ${id}`);
+    return false;
+  });
+  if (blocked) fail("/admin/users", "last-owner");
   done("/admin/users");
 }
 export async function revokeSessions(f: FormData) {

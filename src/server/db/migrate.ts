@@ -56,14 +56,29 @@ async function runMigrations(): Promise<MigrateResult> {
   let connection: mysql.Connection | null = null;
   try {
     connection = await mysql.createConnection({ uri: url, timezone: "Z" });
-    await migrate(drizzle(connection), { migrationsFolder: folder });
+    // Cross-process advisory lock: two workers / old+new release must never
+    // run DDL concurrently. Wait up to 60s for the other process; when it
+    // finishes, the migrator below sees its work applied and no-ops.
+    const [lockRows] = await connection.query(
+      "SELECT GET_LOCK('fashion_store_migrate', 60) AS locked");
+    if (Number((lockRows as { locked: number }[])[0]?.locked) !== 1) {
+      return {
+        ok: false,
+        error: "The database is being updated by another process. Wait a minute, then reload.",
+      };
+    }
+    try {
+      await migrate(drizzle(connection), { migrationsFolder: folder });
+    } finally {
+      await connection.query("SELECT RELEASE_LOCK('fashion_store_migrate')").catch(() => {});
+    }
     return { ok: true };
   } catch (err) {
     // Message only — never the connection string.
     console.error("Auto-migration failed:", err instanceof Error ? err.message : "unknown error");
     return {
       ok: false,
-      error: "Database migration failed. Check DATABASE_URL and that the database user can create tables, then reload.",
+      error: "Database migration failed. Check DATABASE_URL and that the database user can create tables, then reload. If it keeps failing, follow the migration repair steps in docs/updating.md (restore the pre-update backup, or finish the half-applied migration by hand).",
     };
   } finally {
     await connection?.end().catch(() => {});
