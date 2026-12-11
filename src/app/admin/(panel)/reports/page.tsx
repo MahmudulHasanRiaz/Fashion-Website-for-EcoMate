@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { requireStaffPage } from "@/server/auth/session";
-import { desc, gte } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
-import { orderItems, orders, products } from "@/server/db/schema";
-import { isRevenueStatus, reportWindows, summariseOrders, topProducts } from "@/commerce/report";
+import { REVENUE_EXCLUDED_STATUSES, reportWindows } from "@/commerce/report";
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { Card, PageHeader, btnGhost } from "@/components/admin/ui";
@@ -12,17 +11,33 @@ export const metadata = { title: "Reports" };
 export default async function ReportsPage() {
   await requireStaffPage("manager");
   const db = getDb(); const w = reportWindows();
-  const [rows, items, config, lowStock] = await Promise.all([
-    db.select().from(orders).where(gte(orders.createdAt, w.month)).orderBy(desc(orders.createdAt)),
-    db.select().from(orderItems), loadStoreConfig(),
-    db.select().from(products),
+  // SQL aggregation (was: load 30d orders + ALL order_items + ALL products
+  // into JS). One revenue definition: excluded statuses never count.
+  const excluded = sql.join(REVENUE_EXCLUDED_STATUSES.map((x) => sql`${x}`), sql`, `);
+  const agg = async (since: Date) => {
+    const [r] = await db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(total),0) AS s
+      FROM orders WHERE created_at >= ${since} AND status NOT IN (${excluded})`);
+    const row = (r as unknown as Record<string, unknown>[])[0] ?? {};
+    return { orders: Number(row.c ?? 0), revenue: Number(row.s ?? 0) };
+  };
+  const [today, week, month, topRows, pendingRows, outRows, config] = await Promise.all([
+    agg(w.today), agg(w.week), agg(w.month),
+    db.execute(sql`SELECT oi.sku AS sku, MAX(oi.name) AS name, SUM(oi.qty) AS qty,
+        SUM(oi.qty * oi.price) AS revenue
+      FROM order_items oi JOIN orders o ON o.id = oi.order_id
+      WHERE o.created_at >= ${w.month} AND o.status NOT IN (${excluded})
+      GROUP BY oi.sku ORDER BY qty DESC LIMIT 5`),
+    db.execute(sql`SELECT COUNT(*) AS c FROM orders WHERE status='pending'`),
+    db.execute(sql`SELECT COUNT(*) AS c FROM products WHERE status='published' AND in_stock=0`),
+    loadStoreConfig(),
   ]);
+  const top = ((topRows[0] as unknown as Record<string, unknown>[]) ?? []).map((r) => ({
+    sku: String(r.sku), name: String(r.name), qty: Number(r.qty), revenue: Number(r.revenue),
+  }));
+  const pending = Number(((pendingRows[0] as unknown as Record<string, unknown>[])[0] ?? {}).c ?? 0);
+  const out = Number(((outRows[0] as unknown as Record<string, unknown>[])[0] ?? {}).c ?? 0);
+  const cards = [["Today", today], ["Last 7 days", week], ["Last 30 days", month]] as const;
   const m = (v: number) => formatMoney(v, config.currency.symbol);
-  const cards = [["Today", summariseOrders(rows, w.today)], ["Last 7 days", summariseOrders(rows, w.week)], ["Last 30 days", summariseOrders(rows, w.month)]] as const;
-  const monthOrderIds = new Set(rows.filter((o) => isRevenueStatus(o.status)).map((o) => o.id));
-  const top = topProducts(items.filter((i) => monthOrderIds.has(i.orderId)));
-  const pending = rows.filter((o) => o.status === "pending").length;
-  const out = lowStock.filter((p) => !p.inStock && p.status === "published").length;
   return <div><PageHeader title="Reports">
       <a href="/api/admin/export?type=products" className={`${btnGhost} flex-1 sm:flex-none`}>Products CSV</a>
       <a href="/api/admin/export?type=orders" className={`${btnGhost} flex-1 sm:flex-none`}>Orders CSV</a>

@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { cache } from "react";
 import { getDb, isDbConfigured } from "@/server/db";
 import { settings as settingsTable } from "@/server/db/schema";
 import { DEFAULT_SETTINGS } from "./defaults";
@@ -27,8 +28,25 @@ const FALLBACK: StoreConfig = {
   social: { facebook: "", instagram: "", tiktok: "", youtube: "" }, openingHours: "",
   tracking: { metaPixelId: "", tiktokPixelId: "", ga4Id: "" },
 };
+/* Config is read on nearly every request (root layout, storefront layout,
+ * page, metadata). Memoise per request with React cache() and keep a short
+ * in-process TTL so repeat requests skip the settings query entirely.
+ * saveSetting() invalidates immediately in this process; other processes
+ * converge within the TTL. */
+let configCache: { value: StoreConfig; at: number } | null = null;
+const CONFIG_TTL_MS = 10_000;
+export function invalidateStoreConfig(): void { configCache = null; }
+
 /** Settings from DB merged over defaults; safe fallback when DB is not configured (build/preview). */
-export async function loadStoreConfig(): Promise<StoreConfig> {
+export const loadStoreConfig = cache(async (): Promise<StoreConfig> => {
+  if (configCache && Date.now() - configCache.at < CONFIG_TTL_MS) return configCache.value;
+  const value = await loadStoreConfigUncached();
+  // Never cache the outage fallback for the full TTL.
+  configCache = { value, at: value === FALLBACK ? Date.now() - CONFIG_TTL_MS + 2_000 : Date.now() };
+  return value;
+});
+
+async function loadStoreConfigUncached(): Promise<StoreConfig> {
   if (!isDbConfigured()) return FALLBACK;
   try {
     const rows = await getDb().select().from(settingsTable);
@@ -71,4 +89,5 @@ export async function saveSetting(key: string, value: unknown): Promise<void> {
   await getDb().execute(sql`INSERT INTO settings (\`key\`, value, updated_at)
     VALUES (${key}, ${JSON.stringify(value)}, ${new Date()})
     ON DUPLICATE KEY UPDATE value=VALUES(value), updated_at=VALUES(updated_at)`);
+  invalidateStoreConfig();
 }

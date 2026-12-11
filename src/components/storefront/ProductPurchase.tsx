@@ -14,6 +14,7 @@ import { RichText } from "./RichText";
 import { qtyBtnCls, qtyCountCls } from "./recipes";
 import { sortSizes, sortVariantsBySize } from "./size-order";
 import { track } from "./track";
+import { PDP_SIZES, srcSetFor } from "@/lib/image";
 
 export interface PurchaseInfo {
   codEnabled: boolean; freeDeliveryMin: number;
@@ -101,7 +102,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
             {(product.images.length ? product.images : [""]).map((src, i) => (
               <div key={src || i} className="product-image relative w-full shrink-0 snap-center overflow-hidden bg-surface">
                 {src
-                  ? <img src={src} alt={i === 0 ? product.name : `${product.name} — image ${i + 1}`}
+                  ? <img src={src} srcSet={srcSetFor(src, [480, 640, 828, 1080, 1280])} sizes={PDP_SIZES} alt={i === 0 ? product.name : `${product.name} — image ${i + 1}`}
                       fetchPriority={i === 0 ? "high" : undefined} loading={i === 0 ? undefined : "lazy"}
                       decoding="async" className="absolute inset-0 h-full w-full object-cover" />
                   : <div className="grid h-full place-items-center px-6 text-center text-muted-foreground">{product.name}</div>}

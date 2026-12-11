@@ -1,4 +1,6 @@
 import { sql } from "drizzle-orm";
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { getDb, isDbConfigured } from "@/server/db";
 import type { ProductSummary } from "@/features/catalog/types";
 
@@ -80,7 +82,7 @@ export function subtreeIds(
   }
   return out;
 }
-async function allCategories(): Promise<{ id: string; parentId: string | null; slug: string; name: string; image: string | null }[]> {
+const allCategories = cache(async function allCategories(): Promise<{ id: string; parentId: string | null; slug: string; name: string; image: string | null }[]> {
   const r = await rows(sql`SELECT id, parent_id, slug, name, image FROM categories ORDER BY sort_order, name`);
   return r.map((x) => ({
     id: String(x.id),
@@ -89,7 +91,7 @@ async function allCategories(): Promise<{ id: string; parentId: string | null; s
     name: String(x.name),
     image: x.image ? String(x.image) : null,
   }));
-}
+});
 export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductSummary[]; total: number; page: number; pages: number }> {
   const page = safePage(f.page);
   const perPage = safePerPage(f.perPage);
@@ -117,24 +119,45 @@ export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductS
   const items = await rows(sql`
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock,
       c.name AS category_name,
-      (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
-      (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id) AS variant_count,
-      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_id,
-      (SELECT v.size FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_size,
-      (SELECT v.colour FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_colour,
-      (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_sku,
-      (SELECT v.price FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_price
+      (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image
     FROM products p
     LEFT JOIN brands b ON b.id = p.brand_id
     LEFT JOIN categories c ON c.id = p.category_id
     WHERE ${where}
     ORDER BY ${sql.raw(sort)}
     LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`);
-  return { items: items.map(toSummary), total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
+  return { items: await enrichVariants(items.map(toSummary)), total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
+
+/** One batched variants query for a page of products (was 5 correlated
+ *  subqueries per row). Default variant = cheapest in-stock, as before. */
+async function enrichVariants(items: ProductSummary[]): Promise<ProductSummary[]> {
+  if (!items.length) return items;
+  const ids = items.map((i) => i.id);
+  const vars = await rows(sql`SELECT id, product_id, sku, size, colour, price, stock_status
+    FROM variants WHERE product_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
+    ORDER BY price ASC`);
+  const byProduct = new Map<string, Row[]>();
+  for (const v of vars) {
+    const list = byProduct.get(String(v.product_id)) ?? [];
+    list.push(v); byProduct.set(String(v.product_id), list);
+  }
+  for (const item of items) {
+    const list = byProduct.get(item.id) ?? [];
+    const dflt = list.find((v) => v.stock_status === "in_stock");
+    item.variantCount = list.length;
+    item.defaultVariantId = dflt ? String(dflt.id) : null;
+    item.defaultVariantSize = dflt?.size ? String(dflt.size) : null;
+    item.defaultVariantColour = dflt?.colour ? String(dflt.colour) : null;
+    item.defaultVariantSku = dflt ? String(dflt.sku) : null;
+    item.defaultVariantPrice = dflt ? Number(dflt.price) : null;
+  }
+  return items;
+}
+
 export interface Facet { slug: string; name: string; count: number; }
 export type CategoryNode = Facet & { id: string; parentId: string | null; image: string | null };
-export async function categoryTree(): Promise<CategoryNode[]> {
+const categoryTreeUncached = async (): Promise<CategoryNode[]> => {
   if (!isDbConfigured()) return [];
   const cats = await allCategories();
   if (cats.length === 0) return [];
@@ -166,7 +189,12 @@ export async function categoryTree(): Promise<CategoryNode[]> {
       image: c.image ?? subtree.map((id) => repImage.get(id)).find(Boolean) ?? null,
     };
   });
-}
+};
+/** Catalogue chrome (category tree/facets/price range) changes rarely and
+ *  is not stock/price truth, so a 60s data cache is safe; product lists,
+ *  PDP and checkout always read live. Admin writes revalidatePath("/",
+ *  "layout") and the TTL bounds staleness regardless. */
+export const categoryTree = unstable_cache(categoryTreeUncached, ["category-tree"], { revalidate: 60, tags: ["catalog"] });
 async function categoryScopeIds(categorySlug?: string): Promise<string[] | null> {
   if (!categorySlug) return null;
   const cats = await allCategories();
@@ -175,7 +203,7 @@ async function categoryScopeIds(categorySlug?: string): Promise<string[] | null>
 }
 /** Brand facets, scoped to the category subtree when one is selected so the
  *  filter options reflect the archive the customer is actually browsing. */
-export async function brandFacets(categorySlug?: string): Promise<Facet[]> {
+const brandFacetsUncached = async (categorySlug?: string): Promise<Facet[]> => {
   if (!isDbConfigured()) return [];
   const scope = await categoryScopeIds(categorySlug);
   if (scope && scope.length === 0) return [];
@@ -187,8 +215,9 @@ export async function brandFacets(categorySlug?: string): Promise<Facet[]> {
     GROUP BY b.id, b.slug, b.name ORDER BY b.name`);
   return r.map((x) => ({ slug: String(x.slug), name: String(x.name), count: Number(x.count) }))
     .filter((f) => !scope || f.count > 0);
-}
-export async function tagFacets(categorySlug?: string): Promise<Facet[]> {
+};
+export const brandFacets = unstable_cache(brandFacetsUncached, ["brand-facets"], { revalidate: 60, tags: ["catalog"] });
+const tagFacetsUncached = async (categorySlug?: string): Promise<Facet[]> => {
   if (!isDbConfigured()) return [];
   const scope = await categoryScopeIds(categorySlug);
   if (scope && scope.length === 0) return [];
@@ -201,17 +230,19 @@ export async function tagFacets(categorySlug?: string): Promise<Facet[]> {
     : await rows(sql`SELECT t.slug, t.name, COUNT(pt.product_id) AS count FROM tags t
         LEFT JOIN product_tags pt ON pt.tag_id = t.id GROUP BY t.id, t.slug, t.name ORDER BY t.name`);
   return r.map((x) => ({ slug: String(x.slug), name: String(x.name), count: Number(x.count) }));
-}
+};
+export const tagFacets = unstable_cache(tagFacetsUncached, ["tag-facets"], { revalidate: 60, tags: ["catalog"] });
 export async function publishedProductCount(): Promise<number> {
   if (!isDbConfigured()) return 0;
   const [r] = await rows(sql`SELECT COUNT(*) AS total FROM products WHERE status='published'`);
   return Number(r?.total ?? 0);
 }
-export async function priceRange(): Promise<{ min: number; max: number }> {
+const priceRangeUncached = async (): Promise<{ min: number; max: number }> => {
   if (!isDbConfigured()) return { min: 0, max: 0 };
   const [r] = await rows(sql`SELECT MIN(price) AS min, MAX(price) AS max FROM products WHERE status='published'`);
   return { min: Number(r?.min ?? 0), max: Number(r?.max ?? 0) };
-}
+};
+export const priceRange = unstable_cache(priceRangeUncached, ["price-range"], { revalidate: 60, tags: ["catalog"] });
 export type SearchSort = "relevance" | "price-low" | "price-high" | "newest" | "best-selling";
 export const SEARCH_SORTS: { value: SearchSort; label: string }[] = [
   { value: "relevance", label: "Best match" },
@@ -246,18 +277,12 @@ export async function searchProductsPaged(
   const r = await rows(sql`
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock, c.name AS category_name,
       (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
-      (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id) AS variant_count,
-      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_id,
-      (SELECT v.size FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_size,
-      (SELECT v.colour FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_colour,
-      (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_sku,
-      (SELECT v.price FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_price,
       (p.sku = ${q.trim()}) AS exact_sku,
       MATCH(p.name, p.sku, p.search_text) AGAINST (${booleanQuery} IN BOOLEAN MODE) AS score
     FROM products p LEFT JOIN categories c ON c.id = p.category_id
     WHERE p.status='published' AND ${match}
     ORDER BY ${sql.raw(order)} LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`);
-  return { items: r.map(toSummary), total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
+  return { items: await enrichVariants(r.map(toSummary)), total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
 export async function searchProducts(q: string, limit = 24): Promise<ProductSummary[]> {
   return (await searchProductsPaged(q, { perPage: limit })).items;
@@ -276,11 +301,13 @@ export async function popularSearches(limit = 8): Promise<string[]> {
   } catch { return []; }
 }
 export interface ProductDetail extends ProductSummary {
-  description: string | null; brand: string | null; categorySlug: string | null;
+  description: string | null; shortDescription: string | null;
+  seoTitle: string | null; seoDescription: string | null; updatedAt: string | null;
+  brand: string | null; categorySlug: string | null;
   images: string[]; tags: string[];
   variants: { id: string; sku: string; size: string | null; colour: string | null; price: number; compareAtPrice: number | null; stockQty: number; stockStatus: string }[];
 }
-export async function getProduct(slug: string): Promise<ProductDetail | null> {
+export const getProduct = cache(async (slug: string): Promise<ProductDetail | null> => {
   if (!isDbConfigured()) return null;
   const [p] = await rows(sql`SELECT p.*, c.name AS category_name, c.slug AS category_slug, b.name AS brand_name
     FROM products p LEFT JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id
@@ -291,11 +318,13 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
     rows(sql`SELECT * FROM variants WHERE product_id = ${String(p.id)} ORDER BY size, colour`),
     rows(sql`SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id WHERE pt.product_id = ${String(p.id)}`),
   ]);
-  // Fire-and-forget: view counting must never slow or lock the PDP request.
-  void getDb().execute(sql`UPDATE products SET view_count = view_count + 1 WHERE id = ${String(p.id)}`).catch(() => {});
   return {
     ...toSummary({ ...p, image: imgs[0]?.url ?? "" }),
     description: p.description ? String(p.description) : null,
+    shortDescription: p.short_description ? String(p.short_description) : null,
+    seoTitle: p.seo_title ? String(p.seo_title) : null,
+    seoDescription: p.seo_description ? String(p.seo_description) : null,
+    updatedAt: p.updated_at ? new Date(p.updated_at as string).toISOString() : null,
     brand: p.brand_name ? String(p.brand_name) : null,
     categorySlug: p.category_slug ? String(p.category_slug) : null,
     images: imgs.map((i) => String(i.url)),
@@ -307,6 +336,12 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
       stockQty: Number(v.stock_qty), stockStatus: String(v.stock_status),
     })),
   };
+});
+/** Fire-and-forget PDP view count, called once by the page (not metadata):
+ *  must never slow or lock the PDP request. */
+export function recordProductView(productId: string): void {
+  if (!isDbConfigured()) return;
+  void getDb().execute(sql`UPDATE products SET view_count = view_count + 1 WHERE id = ${productId}`).catch(() => {});
 }
 export async function relatedProducts(productId: string, categorySlug: string | null, limit = 8): Promise<ProductSummary[]> {
   if (!categorySlug) return [];

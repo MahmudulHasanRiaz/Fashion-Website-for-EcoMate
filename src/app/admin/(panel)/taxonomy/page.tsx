@@ -85,9 +85,9 @@ export default async function TaxonomyPage({ searchParams }: { searchParams: Pro
   const { saved } = await searchParams;
   const db = getDb();
   const [cats, brs, tgs] = await Promise.all([
-    db.select().from(categories).orderBy(asc(categories.name)),
-    db.select().from(brands).orderBy(asc(brands.name)),
-    db.select().from(tags).orderBy(asc(tags.name)),
+    db.select().from(categories).orderBy(asc(categories.name)).limit(1000),
+    db.select().from(brands).orderBy(asc(brands.name)).limit(1000),
+    db.select().from(tags).orderBy(asc(tags.name)).limit(1000),
   ]);
   const catOptions = cats.map((c) => ({ value: c.id, label: c.name }));
   return (

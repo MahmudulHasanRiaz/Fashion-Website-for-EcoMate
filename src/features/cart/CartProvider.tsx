@@ -21,6 +21,8 @@ interface CartCtx {
   hydrated: boolean;
   /** Free-delivery threshold in poisha (0 = disabled), from store settings. */
   freeDeliveryMin: number;
+  /** Store currency symbol from settings — never hardcode ৳ in UI. */
+  currencySymbol: string;
   add: (item: CartItem, fromEl?: HTMLElement | null) => void;
   reprice: (lines: { variantId: string; price: number; available: boolean }[]) => void;
   updateQty: (variantId: string, qty: number) => void;
@@ -59,11 +61,12 @@ function flyToBag(fromEl?: HTMLElement | null) {
   });
   setTimeout(() => dot.remove(), 700);
 }
-export function CartProvider({ children, freeDeliveryMin = 0, initialCount = 0 }: {
+export function CartProvider({ children, freeDeliveryMin = 0, initialCount = 0, currencySymbol = "\u09F3" }: {
   children: React.ReactNode; freeDeliveryMin?: number;
   /** Bag count from the cart_count cookie, rendered by the server so the
    *  badge is correct on first paint after reload/full navigation. */
   initialCount?: number;
+  currencySymbol?: string;
 }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
@@ -162,7 +165,7 @@ export function CartProvider({ children, freeDeliveryMin = 0, initialCount = 0 }
   }, [justAdded, setJustAdded]);
   const value = useMemo<CartCtx>(() => ({
     items, count: hydrated ? cartCount(items) : initialCount,
-    subtotal: cartSubtotal(items), drawerOpen, freeDeliveryMin, hydrated,
+    subtotal: cartSubtotal(items), drawerOpen, freeDeliveryMin, currencySymbol, hydrated,
     add,
     updateQty: (v, q) => setItems((prev) => setQty(prev, v, Math.min(99, q))),
     reprice: (lines) => setItems((prev) => prev.flatMap((i) => {
@@ -175,7 +178,7 @@ export function CartProvider({ children, freeDeliveryMin = 0, initialCount = 0 }
     setDrawerOpen,
     wishlist,
     toggleWishlist: (pid) => setWishlist((prev) => (prev.includes(pid) ? prev.filter((x) => x !== pid) : [...prev, pid])),
-  }), [items, drawerOpen, add, wishlist, freeDeliveryMin, setDrawerOpen, hydrated, initialCount]);
+  }), [items, drawerOpen, add, wishlist, freeDeliveryMin, currencySymbol, setDrawerOpen, hydrated, initialCount]);
   return (
     <Ctx.Provider value={value}>
       {children}
@@ -188,7 +191,7 @@ export function CartProvider({ children, freeDeliveryMin = 0, initialCount = 0 }
             : <CheckCircle2 size={22} className="shrink-0 text-success" aria-hidden />}
           <p className="min-w-0 flex-1 text-sm">
             <span className="block truncate font-semibold">Added to bag</span>
-            <span className="block truncate text-muted-foreground">{justAdded.name} · {formatMoney(justAdded.price * justAdded.qty)}</span>
+            <span className="block truncate text-muted-foreground">{justAdded.name} · {formatMoney(justAdded.price * justAdded.qty, currencySymbol)}</span>
           </p>
           <button onClick={() => { setJustAdded(null); setDrawerOpen(true); }}
             className="min-h-11 shrink-0 rounded-full bg-brand px-4 text-sm font-semibold text-brand-foreground hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-ring">

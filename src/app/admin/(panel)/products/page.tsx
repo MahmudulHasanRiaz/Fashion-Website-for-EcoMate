@@ -30,7 +30,7 @@ export default async function ProductsPage({ searchParams }: {
   const where = conds.length ? and(...conds) : undefined;
   const [totalRows, cats, config] = await Promise.all([
     db.select({ c: count() }).from(products).where(where),
-    db.select().from(categories), loadStoreConfig(),
+    db.select().from(categories).limit(1000), loadStoreConfig(),
   ]);
   const total = totalRows[0]?.c ?? 0;
   const page = clampPage(requestedPage, total);

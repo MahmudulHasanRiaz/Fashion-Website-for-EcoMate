@@ -89,8 +89,8 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   await ensureLegalPages();
   const db = getDb();
   const [pages, blocks] = await Promise.all([
-    db.select().from(cmsPages).orderBy(asc(cmsPages.title)),
-    db.select().from(contentBlocks).orderBy(asc(contentBlocks.type), asc(contentBlocks.sortOrder), asc(contentBlocks.title)),
+    db.select().from(cmsPages).orderBy(asc(cmsPages.title)).limit(500),
+    db.select().from(contentBlocks).orderBy(asc(contentBlocks.type), asc(contentBlocks.sortOrder), asc(contentBlocks.title)).limit(500),
   ]);
   return (
     <div>

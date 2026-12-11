@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { srcSetFor } from "@/lib/image";
 import Link from "next/link";
 import { buttonClasses } from "@/components/ui/classes";
 
@@ -45,7 +46,7 @@ export function HeroCarousel({ slides, storeName, fallbackImages }: {
           <div key={slide.id} className="relative grid min-h-[320px] w-full shrink-0 snap-center place-items-center overflow-hidden text-center sm:min-h-[380px] md:min-h-[min(56svh,34rem)]">
             {slide.image ? (
               <>
-                <img src={slide.image} alt="" fetchPriority={i === 0 ? "high" : undefined}
+                <img src={slide.image} srcSet={srcSetFor(slide.image, [640, 828, 1080, 1280])} sizes="100vw" alt="" fetchPriority={i === 0 ? "high" : undefined}
                   loading={i === 0 ? undefined : "lazy"} decoding="async"
                   className="absolute inset-0 h-full w-full object-cover" />
                 <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/35 to-black/10" />

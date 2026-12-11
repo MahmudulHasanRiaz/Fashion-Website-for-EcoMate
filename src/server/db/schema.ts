@@ -21,7 +21,7 @@ export const user = mysqlTable("user", {
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   createdAt: datetime("created_at").notNull(),
   updatedAt: datetime("updated_at").notNull(),
-});
+}, (t) => [index("user_role_created_idx").on(t.role, t.createdAt)]);
 
 export const session = mysqlTable("session", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -32,7 +32,7 @@ export const session = mysqlTable("session", {
   userId: varchar("user_id", { length: 36 }).notNull().references(() => user.id, { onDelete: "cascade" }),
   createdAt: datetime("created_at").notNull(),
   updatedAt: datetime("updated_at").notNull(),
-});
+}, (t) => [index("session_user_idx").on(t.userId)]);
 
 export const account = mysqlTable("account", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -48,7 +48,7 @@ export const account = mysqlTable("account", {
   password: text("password"),
   createdAt: datetime("created_at").notNull(),
   updatedAt: datetime("updated_at").notNull(),
-});
+}, (t) => [index("account_user_provider_idx").on(t.userId, t.providerId)]);
 
 export const verification = mysqlTable("verification", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -57,7 +57,7 @@ export const verification = mysqlTable("verification", {
   expiresAt: datetime("expires_at").notNull(),
   createdAt: datetime("created_at").notNull(),
   updatedAt: datetime("updated_at").notNull(),
-});
+}, (t) => [index("verification_identifier_idx").on(t.identifier)]);
 
 export const twoFactor = mysqlTable("two_factor", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -67,7 +67,7 @@ export const twoFactor = mysqlTable("two_factor", {
   verified: boolean("verified").notNull().default(true),
   failedVerificationCount: int("failed_verification_count").notNull().default(0),
   lockedUntil: datetime("locked_until"),
-});
+}, (t) => [index("two_factor_user_idx").on(t.userId)]);
 
 /** Key-value store settings (theme, currency, storage, SMTP, ...). Secrets stored encrypted. */
 export const settings = mysqlTable("settings", {
@@ -154,6 +154,12 @@ export const products = mysqlTable("products", {
   index("products_brand_idx").on(t.brandId),
   index("products_status_created_idx").on(t.status, t.createdAt),
   index("products_price_idx").on(t.price),
+  index("products_status_category_idx").on(t.status, t.categoryId),
+  index("products_status_brand_idx").on(t.status, t.brandId),
+  index("products_status_price_idx").on(t.status, t.price),
+  index("products_status_sold_idx").on(t.status, t.soldCount),
+  index("products_status_view_idx").on(t.status, t.viewCount),
+  index("products_status_featured_idx").on(t.status, t.isFeatured, t.createdAt),
   uniqueIndex("products_external_uq").on(t.externalId),
   // FULLTEXT index products_search_ft (name, sku, search_text) added in migration SQL — drizzle mysql has no fulltext builder.
 ]);
@@ -217,6 +223,7 @@ export const variants = mysqlTable("variants", {
   stockStatus: varchar("stock_status", { length: 16 }).notNull().default("in_stock"), // in_stock | out_of_stock (bridge carries status only)
   ...ts,
 }, (t) => [index("variants_product_idx").on(t.productId),
+  index("variants_product_stock_price_idx").on(t.productId, t.stockStatus, t.price),
   uniqueIndex("variants_external_uq").on(t.externalId)]);
 
 export const customers = mysqlTable("customers", {
@@ -226,7 +233,7 @@ export const customers = mysqlTable("customers", {
   phone: varchar("phone", { length: 32 }).notNull().unique(),
   email: varchar("email", { length: 255 }),
   ...ts,
-});
+}, (t) => [index("customers_created_idx").on(t.createdAt)]);
 
 export const addresses = mysqlTable("addresses", {
   id: id(),
@@ -246,7 +253,8 @@ export const wishlistItems = mysqlTable("wishlist_items", {
   userId: varchar("user_id", { length: 36 }).notNull(),
   productId: varchar("product_id", { length: 36 }).notNull().references(() => products.id, { onDelete: "cascade" }),
   createdAt: datetime("created_at").notNull(),
-}, (t) => [uniqueIndex("wishlist_user_product").on(t.userId, t.productId)]);
+}, (t) => [uniqueIndex("wishlist_user_product").on(t.userId, t.productId),
+  index("wishlist_product_idx").on(t.productId)]);
 
 export const coupons = mysqlTable("coupons", {
   id: id(),
@@ -290,7 +298,7 @@ export const districtCharges = mysqlTable("district_charges", {
   district: varchar("district", { length: 128 }).primaryKey(),
   charge: int("charge").notNull(),
   zoneId: varchar("zone_id", { length: 36 }),
-});
+}, (t) => [index("district_charges_zone_idx").on(t.zoneId)]);
 
 export const blockedContacts = mysqlTable("blocked_contacts", {
   id: id(),
@@ -348,6 +356,7 @@ export const orders = mysqlTable("orders", {
   index("orders_payment_status_idx").on(t.paymentStatus),
   index("orders_sync_state_idx").on(t.syncState),
   index("orders_updated_idx").on(t.updatedAt, t.id),
+  index("orders_created_idx").on(t.createdAt, t.id),
 ]);
 
 export const orderItems = mysqlTable("order_items", {
@@ -361,7 +370,8 @@ export const orderItems = mysqlTable("order_items", {
   colour: varchar("colour", { length: 64 }),
   price: int("price").notNull(),
   qty: int("qty").notNull(),
-}, (t) => [index("order_items_order_idx").on(t.orderId)]);
+}, (t) => [index("order_items_order_idx").on(t.orderId),
+  index("order_items_sku_order_idx").on(t.sku, t.orderId)]);
 
 /** Durable outbox for webhook/background work (no Redis). Drained by cron endpoint. */
 export const outbox = mysqlTable("outbox", {
@@ -416,7 +426,8 @@ export const bridgeLogs = mysqlTable("bridge_logs", {
   status: varchar("status", { length: 16 }).notNull(), // ok | error
   detail: text("detail"),
   createdAt: datetime("created_at").notNull(),
-}, (t) => [index("bridge_logs_created_idx").on(t.createdAt)]);
+}, (t) => [index("bridge_logs_created_idx").on(t.createdAt),
+  index("bridge_logs_dir_topic_idx").on(t.direction, t.topic, t.createdAt)]);
 /** Inbound delivery dedupe (replay protection for bridge deliveries). */
 export const bridgeDeliveries = mysqlTable("bridge_deliveries", {
   deliveryId: varchar("delivery_id", { length: 128 }).primaryKey(),

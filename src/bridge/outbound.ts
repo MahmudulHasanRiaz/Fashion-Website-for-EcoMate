@@ -141,7 +141,14 @@ export async function deliverWebhook(topic: string, payload: unknown, fetchFn: t
 }
 
 /** Drain due outbox rows. Claimed by status flip (lease in updated_at); retries with backoff, DEAD after OUTBOX_MAX_ATTEMPTS. */
-export async function drainOutbox(fetchFn: typeof fetch = fetch, limit = 20): Promise<{ sent: number; failed: number; dead: number }> {
+export const OUTBOX_CONCURRENCY = 4;
+export const OUTBOX_BUDGET_MS = 25_000;
+export async function drainOutbox(
+  fetchFn: typeof fetch = fetch, limit = 20,
+  opts: { concurrency?: number; budgetMs?: number } = {},
+): Promise<{ sent: number; failed: number; dead: number }> {
+  const concurrency = Math.min(8, Math.max(1, opts.concurrency ?? OUTBOX_CONCURRENCY));
+  const budgetMs = Math.min(120_000, Math.max(1_000, opts.budgetMs ?? OUTBOX_BUDGET_MS));
   // Pause (never burn attempts) while no webhook is registered — rows wait
   // for reconnect/backfill instead of dead-lettering during a disconnect.
   const config = await loadBridgeConfig().catch(() => null);
@@ -150,55 +157,93 @@ export async function drainOutbox(fetchFn: typeof fetch = fetch, limit = 20): Pr
   // row in `sending`; after the lease it goes back to pending.
   await getDb().execute(sql`UPDATE outbox SET status='pending', next_attempt_at=${new Date()}, last_error='reclaimed after interrupted delivery'
     WHERE status='sending' AND updated_at < ${new Date(Date.now() - OUTBOX_LEASE_MS)}`).catch(() => {});
-  const now = new Date(Date.now() + 2000); // +2s: DATETIME second-rounding must not hide just-enqueued rows
-  const due = await rows(sql`SELECT * FROM outbox WHERE status='pending' AND next_attempt_at <= ${now} ORDER BY id LIMIT ${limit}`);
+  const deadline = Date.now() + budgetMs;
   let sent = 0, failed = 0, dead = 0;
-  for (const row of due) {
-    const claim = await getDb().execute(sql`UPDATE outbox SET status='sending', updated_at=${new Date()} WHERE id=${Number(row.id)} AND status='pending'`);
-    if (Number((claim[0] as unknown as { affectedRows: number }).affectedRows) === 0) continue;
+  const processRow = async (row: Row): Promise<"sent" | "failed" | "dead" | "skip"> => {
+  const claim = await getDb().execute(sql`UPDATE outbox SET status='sending', updated_at=${new Date()} WHERE id=${Number(row.id)} AND status='pending'`);
+  if (Number((claim[0] as unknown as { affectedRows: number }).affectedRows) === 0) return "skip";
+  const payload = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+  let body: unknown = payload;
+  if (String(row.type).startsWith("order.") && payload?.number) {
+    const order = (await rows(sql`SELECT * FROM orders WHERE number=${String(payload.number)} LIMIT 1`))[0];
+    if (!order) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='order missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); return "dead"; }
+    body = await orderShape(order);
+  }
+  if (row.type === "checkout.lead" && payload?.leadId) {
+    const lead = (await rows(sql`SELECT * FROM checkout_leads WHERE id=${String(payload.leadId)} LIMIT 1`))[0];
+    if (!lead) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='lead missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); return "dead"; }
+    body = checkoutLeadShape(lead);
+  }
+  if (row.type === "product.updated" && payload?.productId) {
+    const product = (await rows(sql`SELECT * FROM products WHERE id=${String(payload.productId)} LIMIT 1`))[0];
+    body = product ? await productShape(product)
+      : { id: String(payload.productId), sku: payload.sku ?? null, deleted: true };
+  }
+  if (row.type === "review.created" && payload?.reviewId) {
+    const review = (await rows(sql`SELECT r.*, p.sku AS product_sku FROM reviews r JOIN products p ON p.id=r.product_id WHERE r.id=${String(payload.reviewId)} LIMIT 1`))[0];
+    if (!review) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='review missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); return "dead"; }
+    body = reviewShape(review, String(review.product_sku));
+  }
+  const result = await deliverWebhook(String(row.type), body, fetchFn,
+    row.delivery_id ? String(row.delivery_id) : randomUUID());
+  const attempts = Number(row.attempts) + 1;
+  if (result.ok) {
+    await getDb().execute(sql`UPDATE outbox SET status='sent', attempts=${attempts}, dedupe_key=NULL, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
+    await getDb().execute(sql`INSERT INTO settings (\`key\`, value, updated_at) VALUES ('bridge_last_delivery_ok', ${JSON.stringify(new Date().toISOString())}, ${new Date()})
+      ON DUPLICATE KEY UPDATE value=VALUES(value), updated_at=VALUES(updated_at)`).catch(() => {});
+    if (payload?.number) await getDb().execute(sql`UPDATE orders SET sync_state='synced', updated_at=${new Date()} WHERE number=${String(payload.number)}`);
+    if (payload?.leadId) await getDb().execute(sql`UPDATE checkout_leads SET status='synced', updated_at=${new Date()} WHERE id=${String(payload.leadId)} AND status='open'`);
+    await bridgeLog("outbound", String(row.type), "ok", String(payload?.number ?? ""));
+    return "sent";
+  } else if (attempts >= OUTBOX_MAX_ATTEMPTS) {
+    await getDb().execute(sql`UPDATE outbox SET status='dead', attempts=${attempts}, dedupe_key=NULL, last_error=${result.error ?? "failed"}, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
+    if (payload?.number) await getDb().execute(sql`UPDATE orders SET sync_state='failed', updated_at=${new Date()} WHERE number=${String(payload.number)}`);
+    await bridgeLog("outbound", String(row.type), "error", result.error);
+    return "dead";
+  } else {
+    const next = new Date(Date.now() + backoffSec(attempts) * 1000);
+    await getDb().execute(sql`UPDATE outbox SET status='pending', attempts=${attempts}, next_attempt_at=${next}, last_error=${result.error ?? "failed"}, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
+    return "failed";
+  }
+  };
+  // Bounded concurrency with per-entity serialisation: different orders
+  // deliver in parallel, events for the SAME order/lead/product/review
+  // never overtake each other. Stops claiming new rows at the time
+  // budget so a cron call cannot run unbounded on shared hosting.
+  const entityKey = (row: Row): string => {
     const payload = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
-    let body: unknown = payload;
-    if (String(row.type).startsWith("order.") && payload?.number) {
-      const order = (await rows(sql`SELECT * FROM orders WHERE number=${String(payload.number)} LIMIT 1`))[0];
-      if (!order) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='order missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); dead++; continue; }
-      body = await orderShape(order);
-    }
-    if (row.type === "checkout.lead" && payload?.leadId) {
-      const lead = (await rows(sql`SELECT * FROM checkout_leads WHERE id=${String(payload.leadId)} LIMIT 1`))[0];
-      if (!lead) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='lead missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); dead++; continue; }
-      body = checkoutLeadShape(lead);
-    }
-    if (row.type === "product.updated" && payload?.productId) {
-      const product = (await rows(sql`SELECT * FROM products WHERE id=${String(payload.productId)} LIMIT 1`))[0];
-      body = product ? await productShape(product)
-        : { id: String(payload.productId), sku: payload.sku ?? null, deleted: true };
-    }
-    if (row.type === "review.created" && payload?.reviewId) {
-      const review = (await rows(sql`SELECT r.*, p.sku AS product_sku FROM reviews r JOIN products p ON p.id=r.product_id WHERE r.id=${String(payload.reviewId)} LIMIT 1`))[0];
-      if (!review) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='review missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); dead++; continue; }
-      body = reviewShape(review, String(review.product_sku));
-    }
-    const result = await deliverWebhook(String(row.type), body, fetchFn,
-      row.delivery_id ? String(row.delivery_id) : randomUUID());
-    const attempts = Number(row.attempts) + 1;
-    if (result.ok) {
-      await getDb().execute(sql`UPDATE outbox SET status='sent', attempts=${attempts}, dedupe_key=NULL, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
-      await getDb().execute(sql`INSERT INTO settings (\`key\`, value, updated_at) VALUES ('bridge_last_delivery_ok', ${JSON.stringify(new Date().toISOString())}, ${new Date()})
-        ON DUPLICATE KEY UPDATE value=VALUES(value), updated_at=VALUES(updated_at)`).catch(() => {});
-      if (payload?.number) await getDb().execute(sql`UPDATE orders SET sync_state='synced', updated_at=${new Date()} WHERE number=${String(payload.number)}`);
-      if (payload?.leadId) await getDb().execute(sql`UPDATE checkout_leads SET status='synced', updated_at=${new Date()} WHERE id=${String(payload.leadId)} AND status='open'`);
-      await bridgeLog("outbound", String(row.type), "ok", String(payload?.number ?? ""));
-      sent++;
-    } else if (attempts >= OUTBOX_MAX_ATTEMPTS) {
-      await getDb().execute(sql`UPDATE outbox SET status='dead', attempts=${attempts}, dedupe_key=NULL, last_error=${result.error ?? "failed"}, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
-      if (payload?.number) await getDb().execute(sql`UPDATE orders SET sync_state='failed', updated_at=${new Date()} WHERE number=${String(payload.number)}`);
-      await bridgeLog("outbound", String(row.type), "error", result.error);
-      dead++;
-    } else {
-      const next = new Date(Date.now() + backoffSec(attempts) * 1000);
-      await getDb().execute(sql`UPDATE outbox SET status='pending', attempts=${attempts}, next_attempt_at=${next}, last_error=${result.error ?? "failed"}, updated_at=${new Date()} WHERE id=${Number(row.id)}`);
-      failed++;
-    }
+    return String(payload?.number ?? payload?.leadId ?? payload?.productId ?? payload?.reviewId ?? row.id);
+  };
+  while (Date.now() < deadline) {
+    const now = new Date(Date.now() + 2000); // +2s: DATETIME second-rounding must not hide just-enqueued rows
+    const due = await rows(sql`SELECT * FROM outbox WHERE status='pending' AND next_attempt_at <= ${now} ORDER BY id LIMIT ${limit}`);
+    if (!due.length) break;
+    const inFlightKeys = new Set<string>();
+    const worker = async () => {
+      while (due.length > 0 && Date.now() < deadline) {
+        // Pick the next row whose entity is not already in flight.
+        let idx = -1;
+        for (let i = 0; i < due.length; i++) {
+          if (!inFlightKeys.has(entityKey(due[i]!))) { idx = i; break; }
+        }
+        if (idx === -1) { await new Promise((r) => setTimeout(r, 25)); continue; }
+        const row = due[idx]!;
+        due.splice(idx, 1);
+        const key = entityKey(row);
+        inFlightKeys.add(key);
+        try {
+          const outcome = await processRow(row);
+          if (outcome === "sent") sent++;
+          else if (outcome === "failed") failed++;
+          else if (outcome === "dead") dead++;
+        } finally { inFlightKeys.delete(key); }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, due.length) }, worker));
+    if (due.length && Date.now() >= deadline) break;
+    // A full batch may mean more are due; loop until drained or budget hit.
+    // (Rows that failed have a future next_attempt_at, so no busy loop.)
+    if (sent + failed + dead === 0) break;
   }
   return { sent, failed, dead };
 }

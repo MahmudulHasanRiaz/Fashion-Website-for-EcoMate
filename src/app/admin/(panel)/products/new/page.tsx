@@ -8,7 +8,7 @@ export const metadata = { title: "New product" };
 export default async function NewProductPage() {
   await requireStaffPage("manager");
   const db = getDb();
-  const [cats, brs, tgs] = await Promise.all([db.select().from(categories), db.select().from(brands), db.select().from(tags)]);
+  const [cats, brs, tgs] = await Promise.all([db.select().from(categories).limit(1000), db.select().from(brands).limit(1000), db.select().from(tags).limit(1000)]);
   return <div><PageHeader title="New product" />
     <ProductForm data={{ name: "", slug: "", sku: "", description: "", categoryId: "", brandId: "", status: "draft", price: 0, compareAtPrice: null, sizes: "S, M, L, XL", colours: "", stockQty: 0, isFeatured: false, tagIds: [], seoTitle: "", seoDescription: "" }}
       categories={cats.map((c) => ({ value: c.id, label: c.name }))} brands={brs.map((b) => ({ value: b.id, label: b.name }))} tags={tgs.map((t) => ({ value: t.id, label: t.name }))} /></div>;

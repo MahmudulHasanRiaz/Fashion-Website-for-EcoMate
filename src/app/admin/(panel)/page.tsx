@@ -27,24 +27,28 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   if (isDbConfigured()) {
     const db = getDb();
     const pick = (r: unknown) => (r as Record<string, unknown>[])[0] ?? {};
-    const [a] = await db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(total),0) AS s FROM orders
-      WHERE created_at >= ${dhakaDayStart()} AND status NOT IN (${sql.join(REVENUE_EXCLUDED_STATUSES.map((x) => sql`${x}`), sql`, `)})`);
-    const [b] = await db.execute(sql`SELECT COUNT(*) AS c FROM orders WHERE status = 'pending'`);
-    const [c] = await db.execute(sql`SELECT COUNT(*) AS c FROM products WHERE status='published'`);
-    const [d] = await db.execute(sql`SELECT COUNT(*) AS c FROM reviews WHERE status='pending'`);
-    const [e] = await db.execute(sql`SELECT COUNT(*) AS c FROM orders WHERE payment_status='pending_verification'`);
-    const [f] = await db.execute(sql`SELECT COUNT(*) AS c FROM products WHERE status='published' AND in_stock=0`);
-    const [g] = await db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(is_demo),0) AS d FROM products`);
-    todayOrders = Number(pick(a).c ?? 0); todayRevenue = Number(pick(a).s ?? 0);
-    pending = Number(pick(b).c ?? 0); published = Number(pick(c).c ?? 0);
-    pendingReviews = Number(pick(d).c ?? 0); pendingPayments = Number(pick(e).c ?? 0); outOfStock = Number(pick(f).c ?? 0);
-    totalProducts = Number(pick(g).c ?? 0); demoProducts = Number(pick(g).d ?? 0);
-    const [pages, gateways, ro, rp] = await Promise.all([
-      db.select({ slug: cmsPages.slug }).from(cmsPages),
-      db.select({ id: manualGateways.id }).from(manualGateways),
+    const excluded = sql.join(REVENUE_EXCLUDED_STATUSES.map((x) => sql`${x}`), sql`, `);
+    const [orderAgg, productAgg, reviewAgg, pages, gateways, ro, rp] = await Promise.all([
+      db.execute(sql`SELECT
+        SUM(created_at >= ${dhakaDayStart()} AND status NOT IN (${excluded})) AS today_c,
+        COALESCE(SUM(CASE WHEN created_at >= ${dhakaDayStart()} AND status NOT IN (${excluded}) THEN total ELSE 0 END),0) AS today_s,
+        SUM(status='pending') AS pending_c,
+        SUM(payment_status='pending_verification') AS pay_c FROM orders`),
+      db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(is_demo),0) AS d,
+        SUM(status='published') AS pub_c,
+        SUM(status='published' AND in_stock=0) AS oos_c FROM products`),
+      db.execute(sql`SELECT COUNT(*) AS c FROM reviews WHERE status='pending'`),
+      db.select({ slug: cmsPages.slug }).from(cmsPages).limit(200),
+      db.select({ id: manualGateways.id }).from(manualGateways).limit(50),
       db.select().from(orders).orderBy(desc(orders.createdAt)).limit(5),
       db.select().from(products).orderBy(desc(products.createdAt)).limit(5),
     ]);
+    const oa = pick(orderAgg[0]), pa = pick(productAgg[0]);
+    todayOrders = Number(oa.today_c ?? 0); todayRevenue = Number(oa.today_s ?? 0);
+    pending = Number(oa.pending_c ?? 0); pendingPayments = Number(oa.pay_c ?? 0);
+    published = Number(pa.pub_c ?? 0); outOfStock = Number(pa.oos_c ?? 0);
+    totalProducts = Number(pa.c ?? 0); demoProducts = Number(pa.d ?? 0);
+    pendingReviews = Number(pick(reviewAgg[0]).c ?? 0);
     legalReady = [...LEGAL_SLUGS].every((slug) => pages.some((p) => p.slug === slug));
     gatewayCount = gateways.length;
     recentOrders = ro; recentProducts = rp;

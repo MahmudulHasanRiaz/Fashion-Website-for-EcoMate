@@ -229,7 +229,7 @@ export async function saveTaxonomy(f: FormData) {
     if (parentId === id) parentId = null;
     if (parentId) {
       // Reject cycles: walking up from the chosen parent must not reach self.
-      const all = await db.select().from(t.categories);
+      const all = await db.select({ id: t.categories.id, parentId: t.categories.parentId }).from(t.categories).limit(2000);
       const parentOf = new Map(all.map((c) => [c.id, c.parentId]));
       let cursor: string | null = parentId;
       const seen = new Set<string>();
@@ -256,13 +256,17 @@ export async function saveTaxonomy(f: FormData) {
 }
 export async function deleteTaxonomy(f: FormData) {
   await guard(); const db = getDb(); const kind = str(f, "kind"); const id = str(f, "id");
-  if (kind === "category") {
-    // Sub-categories become top level instead of pointing at a deleted parent.
-    await db.update(t.categories).set({ parentId: null, updatedAt: now() }).where(eq(t.categories.parentId, id));
-    await db.delete(t.categories).where(eq(t.categories.id, id));
-  }
-  else if (kind === "brand") await db.delete(t.brands).where(eq(t.brands.id, id));
-  else await db.delete(t.tags).where(eq(t.tags.id, id));
+  await db.transaction(async (tx) => {
+    if (kind === "category") {
+      // Sub-categories become top level instead of pointing at a deleted parent.
+      await tx.update(t.categories).set({ parentId: null, updatedAt: now() }).where(eq(t.categories.parentId, id));
+      await tx.delete(t.categories).where(eq(t.categories.id, id));
+    }
+    else if (kind === "brand") await tx.delete(t.brands).where(eq(t.brands.id, id));
+    else await tx.delete(t.tags).where(eq(t.tags.id, id));
+  });
+  // Deleted taxonomy names must leave product search_text (denorm drift).
+  await refreshAllSearchText().catch(() => {});
   done("/admin/taxonomy");
 }
 

@@ -56,6 +56,10 @@ const nextConfig: NextConfig = {
     "/admin/products": ["./public/demo/**/*"],
   },
   poweredByHeader: false,
+  // Local-upload resizing only (see src/lib/image.ts): no remotePatterns,
+  // so the optimizer never fetches arbitrary external URLs. WebP only —
+  // AVIF encoding is too CPU-heavy for shared hosting.
+  images: { formats: ["image/webp"], deviceSizes: [320, 480, 640, 828, 1080, 1280] },
   compress: true,
   async headers() {
     return [

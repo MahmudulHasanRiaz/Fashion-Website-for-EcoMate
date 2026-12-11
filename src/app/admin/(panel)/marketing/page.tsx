@@ -65,10 +65,10 @@ export default async function MarketingPage({ searchParams }: {
   const db = getDb();
   const reviewWhere = reviewStatus ? eq(reviews.status, reviewStatus) : undefined;
   const [cps, reviewTotalRows, charts, cats, prods] = await Promise.all([
-    db.select().from(coupons).orderBy(desc(coupons.createdAt)),
+    db.select().from(coupons).orderBy(desc(coupons.createdAt)).limit(500),
     db.select({ c: count() }).from(reviews).where(reviewWhere),
-    db.select().from(sizeCharts).orderBy(asc(sizeCharts.title)),
-    db.select().from(categories).orderBy(asc(categories.name)),
+    db.select().from(sizeCharts).orderBy(asc(sizeCharts.title)).limit(500),
+    db.select().from(categories).orderBy(asc(categories.name)).limit(1000),
     // id+name only, no silent cap: the assignment select must reach every product.
     db.select({ id: products.id, name: products.name }).from(products).orderBy(asc(products.name)),
   ]);

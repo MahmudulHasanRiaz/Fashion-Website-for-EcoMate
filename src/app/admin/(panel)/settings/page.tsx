@@ -34,7 +34,7 @@ export default async function SettingsPage({ searchParams }: {
   const tab: Tab = TABS.some(([t]) => t === sp.tab) ? (sp.tab as Tab) : "store";
   const db = getDb();
   const [config, zones, gateways, storage, smtp] = await Promise.all([
-    loadStoreConfig(), db.select().from(deliveryZones), db.select().from(manualGateways),
+    loadStoreConfig(), db.select().from(deliveryZones).limit(200), db.select().from(manualGateways).limit(50),
     loadStorageConfig(), loadRawSetting<SmtpConfig>("smtp"),
   ]);
   return (

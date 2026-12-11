@@ -1,20 +1,24 @@
 import { and, asc, desc, eq, or } from "drizzle-orm";
 import { getDb, isDbConfigured } from "@/server/db";
 import { categories, cmsPages, contentBlocks, products, reviews, sizeCharts } from "@/server/db/schema";
+import { unstable_cache } from "next/cache";
 
-export async function activeBlocks(type: string) {
+const activeBlocksUncached = async (type: string) => {
   if (!isDbConfigured()) return [];
   try {
     return await getDb().select().from(contentBlocks)
       .where(and(eq(contentBlocks.type, type), eq(contentBlocks.active, true)))
-      .orderBy(asc(contentBlocks.sortOrder));
+      .orderBy(asc(contentBlocks.sortOrder)).limit(100);
   } catch { return []; }
-}
-export async function publishedPages() {
+};
+/** Homepage/content chrome: 60s data cache (see catalog queries note). */
+export const activeBlocks = unstable_cache(activeBlocksUncached, ["active-blocks"], { revalidate: 60, tags: ["content"] });
+const publishedPagesUncached = async () => {
   if (!isDbConfigured()) return [];
-  try { return await getDb().select().from(cmsPages).where(eq(cmsPages.status, "published")).orderBy(asc(cmsPages.title)); }
+  try { return await getDb().select().from(cmsPages).where(eq(cmsPages.status, "published")).orderBy(asc(cmsPages.title)).limit(200); }
   catch { return []; }
-}
+};
+export const publishedPages = unstable_cache(publishedPagesUncached, ["published-pages"], { revalidate: 60, tags: ["content"] });
 export async function getPage(slug: string) {
   if (!isDbConfigured()) return null;
   const rows = await getDb().select().from(cmsPages)
@@ -38,12 +42,22 @@ export async function sizeChartFor(productId: string, categorySlug: string | nul
   const byCategory = await db.select().from(sizeCharts).where(eq(sizeCharts.categoryId, cats[0].id)).limit(1);
   return byCategory[0] ?? null;
 }
+/** Sitemap rows, bounded: a single sitemap file holds 50k URLs; cap well
+ *  under that and order by recency so the cap drops the stalest first. */
+export const SITEMAP_LIMIT = 45000;
 export async function sitemapData() {
-  if (!isDbConfigured()) return { products: [] as { slug: string; updatedAt: Date }[], pages: [] as { slug: string; updatedAt: Date }[] };
-  const [prods, pages] = await Promise.all([
-    getDb().select({ slug: products.slug, updatedAt: products.updatedAt }).from(products).where(eq(products.status, "published")),
-    getDb().select({ slug: cmsPages.slug, updatedAt: cmsPages.updatedAt }).from(cmsPages).where(eq(cmsPages.status, "published")),
+  const empty = { products: [] as { slug: string; updatedAt: Date }[],
+    pages: [] as { slug: string; updatedAt: Date }[],
+    categories: [] as { slug: string; updatedAt: Date }[] };
+  if (!isDbConfigured()) return empty;
+  const [prods, pages, cats] = await Promise.all([
+    getDb().select({ slug: products.slug, updatedAt: products.updatedAt }).from(products)
+      .where(eq(products.status, "published")).orderBy(desc(products.updatedAt)).limit(SITEMAP_LIMIT),
+    getDb().select({ slug: cmsPages.slug, updatedAt: cmsPages.updatedAt }).from(cmsPages)
+      .where(eq(cmsPages.status, "published")).orderBy(desc(cmsPages.updatedAt)).limit(1000),
+    getDb().select({ slug: categories.slug, updatedAt: categories.updatedAt }).from(categories)
+      .orderBy(desc(categories.updatedAt)).limit(5000),
   ]);
-  return { products: prods, pages };
+  return { products: prods, pages, categories: cats };
 }
 export { or };

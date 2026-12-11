@@ -14,7 +14,7 @@ export default async function EditProductPage({ params, searchParams }: {
   const { id } = await params; const { error } = await searchParams; const db = getDb();
   const [rows, cats, brs, tgs, vars, pts, imgs] = await Promise.all([
     db.select().from(products).where(eq(products.id, id)).limit(1),
-    db.select().from(categories), db.select().from(brands), db.select().from(tags),
+    db.select().from(categories).limit(1000), db.select().from(brands).limit(1000), db.select().from(tags).limit(1000),
     db.select().from(variants).where(eq(variants.productId, id)),
     db.select().from(productTags).where(eq(productTags.productId, id)),
     db.select().from(media).where(eq(media.productId, id)).orderBy(asc(media.sortOrder)),

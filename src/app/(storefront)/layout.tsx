@@ -47,7 +47,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
   // server-side keeps the badge correct on first paint after reload.
   const initialCartCount = parseCartCountCookie((await cookies()).get(CART_COUNT_COOKIE)?.value);
   return (
-    <CartProvider freeDeliveryMin={config.shipping.freeDeliveryMin} initialCount={initialCartCount}>
+    <CartProvider freeDeliveryMin={config.shipping.freeDeliveryMin} initialCount={initialCartCount} currencySymbol={config.currency.symbol}>
       <TrackingPixels metaPixelId={config.tracking.metaPixelId} tiktokPixelId={config.tracking.tiktokPixelId} ga4Id={config.tracking.ga4Id} />
       <TrackingInit currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
       {/* Suspense: Header reads useSearchParams for active nav state. */}
