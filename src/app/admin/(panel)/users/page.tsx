@@ -1,61 +1,139 @@
 import { requireStaffPage } from "@/server/auth/session";
-import { inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, like, or, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { session, user } from "@/server/db/schema";
 import { createStaff, revokeSessions, updateStaff } from "@/server/admin/actions";
 import { requireStaff } from "@/server/auth/session";
-import { Card, ConfirmButton, Field, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
+import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { ClearFilters, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 import { TwoFactorPanel } from "@/components/admin/TwoFactorPanel";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Users" };
-export default async function UsersPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
+export default async function UsersPage({ searchParams }: {
+  searchParams: Promise<{ q?: string; role?: string; page?: string; saved?: string; error?: string }>;
+}) {
   await requireStaffPage("owner");
-  const { saved } = await searchParams; const db = getDb();
-  const [staff, me] = await Promise.all([
-    db.select().from(user).where(inArray(user.role, ["owner", "manager", "staff"])),
+  const sp = await searchParams;
+  const { q = "", role = "", saved, error } = sp;
+  const db = getDb();
+  const conds = [
+    inArray(user.role, ["owner", "manager", "staff"]),
+    q ? or(like(user.name, `%${q}%`), like(user.email, `%${q}%`)) : undefined,
+    role ? eq(user.role, role) : undefined,
+  ].filter(Boolean);
+  const where = and(...conds);
+  const [totalRows, me] = await Promise.all([
+    db.select({ c: count() }).from(user).where(where),
     requireStaff(),
   ]);
-  const sessions = await db.select().from(session);
-  const sessionCount = new Map<string, number>();
-  for (const s of sessions) sessionCount.set(s.userId, (sessionCount.get(s.userId) ?? 0) + 1);
-  return <div><PageHeader title="Users & security" /><SavedBanner saved={saved} />
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Staff">
-        <div className="grid gap-3">
-          {staff.map((u) => <div key={u.id} className="border-b border-border pb-3">
-            <p className="text-sm"><span className="font-semibold">{u.name}</span> · {u.email}
-              <span className="block text-xs text-muted-foreground capitalize">{u.role} · {sessionCount.get(u.id) ?? 0} sessions · 2FA {u.twoFactorEnabled ? "on" : "off"}</span></p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <form action={updateStaff} className="flex gap-2">
-                <input type="hidden" name="id" value={u.id} />
-                <select name="role" defaultValue={u.role} className={`${inputCls} max-w-32`}>
-                  <option value="owner">Owner</option><option value="manager">Manager</option><option value="staff">Staff</option>
-                </select>
-                <SubmitButton admin variant="outline">Set role</SubmitButton>
-              </form>
-              <form action={revokeSessions}><input type="hidden" name="id" value={u.id} /><SubmitButton admin variant="outline">Revoke sessions</SubmitButton></form>
-              {u.id !== me?.id && <form action={updateStaff}><input type="hidden" name="id" value={u.id} />
-                <input type="hidden" name="action" value="deactivate" />
-                <ConfirmButton label="Deactivate" confirmLabel="Confirm deactivate" /></form>}
-            </div></div>)}
-          <form action={createStaff} className="grid gap-3 border-t border-border pt-3">
+  const total = totalRows[0]?.c ?? 0;
+  const page = clampPage(parsePage(sp.page), total);
+  const staff = await db.select().from(user).where(where).orderBy(asc(user.name))
+    .limit(ADMIN_PER_PAGE).offset((page - 1) * ADMIN_PER_PAGE);
+  const sessionCounts = staff.length ? await db
+    .select({ userId: session.userId, c: sql<number>`count(*)` })
+    .from(session).where(inArray(session.userId, staff.map((u) => u.id))).groupBy(session.userId) : [];
+  const sessionCount = new Map(sessionCounts.map((s) => [s.userId, Number(s.c)]));
+  const filtersActive = Boolean(q || role);
+  return (
+    <div>
+      <PageHeader title="Users & security" /><SavedBanner saved={saved} />
+      {error && (
+        <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">
+          {error === "last-owner"
+            ? "The last Owner cannot be demoted or deactivated — promote another Owner first."
+            : "That role change was not valid."}
+        </p>
+      )}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card title="Staff">
+          <form className="mb-4 flex flex-wrap items-end gap-2" role="search">
+            <Field label="Search" className="min-w-40 flex-1">
+              <input autoComplete="off" name="q" defaultValue={q} placeholder="Name or email" className={inputCls} />
+            </Field>
+            <Field label="Role" className="w-36">
+              <select name="role" defaultValue={role} className={inputCls}>
+                <option value="">All roles</option><option value="owner">Owner</option>
+                <option value="manager">Manager</option><option value="staff">Staff</option>
+              </select>
+            </Field>
+            <SubmitButton admin variant="outline">Filter</SubmitButton>
+            <ClearFilters href="/admin/users" active={filtersActive} />
+          </form>
+          <div className="mb-3"><ResultsSummary page={page} total={total} noun="staff users" /></div>
+          {staff.length === 0 ? (
+            <EmptyState title="No staff match" body="Try a different search or clear the filters."
+              actionHref="/admin/users" actionLabel="Clear filters" />
+          ) : (
+            <div className="grid gap-3">
+              {staff.map((u) => (
+                <div key={u.id} className="rounded-xl border border-border p-3.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="min-w-0 flex-1 text-sm">
+                      <span className="font-semibold">{u.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
+                    </p>
+                    <Badge tone={u.role === "owner" ? "accent" : "neutral"}>{u.role}</Badge>
+                    <Badge tone={u.twoFactorEnabled ? "success" : "neutral"}>2FA {u.twoFactorEnabled ? "on" : "off"}</Badge>
+                    <span className="text-xs text-muted-foreground">{sessionCount.get(u.id) ?? 0} sessions</span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <form action={updateStaff} className="flex flex-wrap gap-2">
+                      <input type="hidden" name="id" value={u.id} />
+                      <label className="sr-only" htmlFor={`role-${u.id}`}>Role for {u.name}</label>
+                      <select id={`role-${u.id}`} name="role" defaultValue={u.role} className={`${inputCls} w-32`}>
+                        <option value="owner">Owner</option><option value="manager">Manager</option><option value="staff">Staff</option>
+                      </select>
+                      <ConfirmButton label="Set role" confirmLabel="Confirm role change"
+                        title={`Change ${u.name}'s role?`}
+                        body="Their admin access changes immediately on their next page load." />
+                    </form>
+                    <form action={revokeSessions}>
+                      <input type="hidden" name="id" value={u.id} />
+                      <ConfirmButton label="Revoke sessions" confirmLabel="Confirm revoke"
+                        title={`Sign ${u.name} out everywhere?`}
+                        body="All their signed-in sessions end. They can sign in again with their password." />
+                    </form>
+                    {u.id !== me?.id && (
+                      <form action={updateStaff}>
+                        <input type="hidden" name="id" value={u.id} />
+                        <input type="hidden" name="action" value="deactivate" />
+                        <ConfirmButton label="Deactivate" confirmLabel="Confirm deactivate" variant="danger"
+                          title={`Deactivate ${u.name}?`}
+                          body="They lose staff access and are signed out. Their account becomes a customer account." />
+                      </form>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <Pagination basePath="/admin/users" params={{ q, role }} page={page} total={total} label="Staff pages" />
+          <form action={createStaff} className="mt-4 grid gap-3 border-t border-border pt-4">
+            <h3 className="text-sm font-bold">Add staff member</h3>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Name"><input autoComplete="name" name="name" required className={inputCls} /></Field>
-              <Field label="Email"><input autoComplete="email" name="email" type="email" required className={inputCls} /></Field>
-              <Field label="Temporary password"><input autoComplete="current-password" name="password" type="password" required minLength={8} className={inputCls} /></Field>
+              <Field label="Name" required><input autoComplete="name" name="name" required className={inputCls} /></Field>
+              <Field label="Email" required><input autoComplete="email" name="email" type="email" required className={inputCls} /></Field>
+              <Field label="Temporary password" required hint="Share it securely; they should change it after first sign-in.">
+                <input autoComplete="new-password" name="password" type="password" required minLength={8} className={inputCls} />
+              </Field>
               <Field label="Role"><select name="role" className={inputCls}>
                 <option value="staff">Staff</option><option value="manager">Manager</option><option value="owner">Owner</option></select></Field>
             </div>
-            <SubmitButton admin>Create staff</SubmitButton>
+            <div><SubmitButton admin>Create staff</SubmitButton></div>
           </form>
-        </div>
-      </Card>
-      <Card title="My security">
-        <TwoFactorPanel enabled={Boolean((me as { twoFactorEnabled?: boolean } | null)?.twoFactorEnabled)} />
-        <form action={revokeSessions} className="mt-4">
-          <SubmitButton admin variant="outline">Revoke all my sessions</SubmitButton>
-        </form>
-        <p className="mt-3 text-xs text-muted-foreground">Change your password from the account page after signing in, or ask an Owner to reset it.</p>
-      </Card>
-    </div></div>;
+        </Card>
+        <Card title="My security">
+          <TwoFactorPanel enabled={Boolean((me as { twoFactorEnabled?: boolean } | null)?.twoFactorEnabled)} />
+          <form action={revokeSessions} className="mt-4 border-t border-border pt-4">
+            <ConfirmButton label="Revoke all my sessions" confirmLabel="Confirm revoke"
+              title="Sign yourself out everywhere?"
+              body="All your sessions end, including this one. Sign in again with your password." />
+          </form>
+          <p className="mt-3 text-xs text-muted-foreground">Change your password from the account page after signing in, or ask an Owner to reset it.</p>
+        </Card>
+      </div>
+    </div>
+  );
 }

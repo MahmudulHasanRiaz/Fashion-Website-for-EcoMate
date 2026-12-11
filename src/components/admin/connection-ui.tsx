@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Eye, EyeOff, RefreshCw, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, LoaderCircle, PlugZap, RefreshCw, X } from "lucide-react";
 import { btnCls, btnGhost } from "./ui";
 import { revealBridgeSecret, testBridgeConnection, type BridgeSecretKind } from "@/server/admin/bridge-actions";
 import type { ConnectionTestResult } from "@/bridge/connection-test";
@@ -9,8 +9,12 @@ import type { ConnectionTestResult } from "@/bridge/connection-test";
 /** Non-secret value with copy button (endpoint URL, webhook URL). */
 export function CopyField({ label, value, hint }: { label: string; value: string; hint?: string }) {
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
   async function copy() {
-    try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard unavailable */ }
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true); setCopyError(false); setTimeout(() => setCopied(false), 1500);
+    } catch { setCopyError(true); }
   }
   return (
     <div>
@@ -21,6 +25,7 @@ export function CopyField({ label, value, hint }: { label: string; value: string
           {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}
         </button>
       </div>
+      {copyError && <p role="alert" className="mt-1 text-xs font-medium text-danger">Copy failed — select the value and copy it manually.</p>}
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -105,11 +110,16 @@ export function TestConnection() {
   return (
     <div>
       <form action={action}>
-        <button className={btnCls} disabled={pending}>{pending ? "Testing…" : "Test connection"}</button>
+        <button className={`${btnCls} w-full sm:w-auto`} disabled={pending} aria-busy={pending || undefined}>
+          {pending
+            ? <><LoaderCircle size={16} className="animate-spin motion-reduce:animate-none" aria-hidden /> Testing…</>
+            : <><PlugZap size={16} aria-hidden /> Test connection</>}
+        </button>
+        <p className="mt-1.5 text-xs text-muted-foreground">Safe to run any time — it only checks, never changes anything.</p>
       </form>
       {result && (
         <div className="mt-3">
-          <p className="text-sm font-medium">{result.ok ? "All checks passed — connection is healthy." : "Some checks need attention:"}</p>
+          <p role="status" className={`rounded-md px-3 py-2 text-sm font-semibold ${result.ok ? "bg-success-surface text-success" : "bg-warning-surface text-warning"}`}>{result.ok ? "All checks passed — connection is healthy." : "Some checks need attention:"}</p>
           <ul className="mt-2 space-y-2">
             {result.checks.map((c) => (
               <li key={c.id} className="flex gap-2 text-sm">

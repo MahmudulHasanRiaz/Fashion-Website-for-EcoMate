@@ -12,9 +12,9 @@ export interface SelectOption { value: string; label: string }
  * list scrolls and the match count is announced. A stale defaultValue that
  * is not in options stays visible instead of silently vanishing.
  */
-export function SearchableSelect({ name, options, defaultValue = "", placeholder = "Select", id, required }: {
+export function SearchableSelect({ name, options, defaultValue = "", placeholder = "Select", id, required, onValueChange }: {
   name: string; options: SelectOption[]; defaultValue?: string; placeholder?: string;
-  id?: string; required?: boolean;
+  id?: string; required?: boolean; onValueChange?: (value: string) => void;
 }) {
   const uid = useId().replace(/[:]/g, "");
   const listId = `${uid}-listbox`;
@@ -39,7 +39,8 @@ export function SearchableSelect({ name, options, defaultValue = "", placeholder
 
   if (options.length <= 5) return (
     <span className="relative block">
-      <select id={id} name={name} defaultValue={defaultValue} required={required} className={`${inputCls} appearance-none pr-10`}>
+      <select id={id} name={name} defaultValue={defaultValue} required={required}
+        onChange={(e) => onValueChange?.(e.target.value)} className={`${inputCls} appearance-none pr-10`}>
         <option value="">{placeholder}</option>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         {staleLabel ? <option value={value}>{staleLabel}</option> : null}
@@ -49,7 +50,7 @@ export function SearchableSelect({ name, options, defaultValue = "", placeholder
   );
 
   function choose(option: SelectOption) {
-    setValue(option.value); setQuery(""); setOpen(false);
+    setValue(option.value); setQuery(""); setOpen(false); onValueChange?.(option.value);
   }
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); setActive((a) => Math.min(a + 1, filtered.length - 1)); }

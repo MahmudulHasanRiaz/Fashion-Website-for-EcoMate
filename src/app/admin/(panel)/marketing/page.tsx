@@ -1,76 +1,219 @@
-import { desc } from "drizzle-orm";
+import { asc, count, desc, eq } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { categories, coupons, products, reviews, sizeCharts } from "@/server/db/schema";
 import { deleteCoupon, deleteSizeChart, moderateReview, saveCoupon, saveSizeChart } from "@/server/admin/actions";
-import { Card, ConfirmButton, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
+import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
+import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
+import { ClearFilters, MobileCard, Pagination, ResultsSummary, RowEditor } from "@/components/admin/list-ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Marketing" };
-export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
-  const { saved } = await searchParams; const db = getDb();
-  const [cps, revs, charts, cats, prods] = await Promise.all([
+
+function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
+  return (
+    <form action={saveCoupon} className="grid gap-3">
+      {coupon && <input type="hidden" name="id" value={coupon.id} />}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Coupon code" required>
+          <input autoComplete="off" name="code" required defaultValue={coupon?.code ?? ""}
+            placeholder="EID10" className={`${inputCls} uppercase`} />
+        </Field>
+        <Field label="Type">
+          <select name="type" defaultValue={coupon?.type ?? "percent"} className={inputCls}>
+            <option value="percent">Percent (%)</option><option value="fixed">Fixed amount (৳)</option>
+          </select>
+        </Field>
+        <Field label="Value" required hint="Percent coupons: 1–100. Fixed coupons: amount in taka.">
+          <input name="value" type="number" required min="0.01" step="0.01" inputMode="decimal"
+            defaultValue={coupon ? (coupon.type === "fixed" ? coupon.value / 100 : coupon.value) : ""}
+            className={inputCls} />
+        </Field>
+        <Field label="Minimum subtotal (৳)">
+          <input name="minSubtotal" type="number" min="0" step="0.01" inputMode="decimal"
+            defaultValue={coupon && coupon.minSubtotal ? coupon.minSubtotal / 100 : ""} className={inputCls} />
+        </Field>
+        <Field label="Maximum discount (৳, optional)">
+          <input name="maxDiscount" type="number" min="0" step="0.01" inputMode="decimal"
+            defaultValue={coupon?.maxDiscount ? coupon.maxDiscount / 100 : ""} className={inputCls} />
+        </Field>
+        <Field label="Usage limit (optional)">
+          <input name="usageLimit" type="number" min="1" step="1" inputMode="numeric"
+            defaultValue={coupon?.usageLimit ?? ""} className={inputCls} />
+        </Field>
+      </div>
+      <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+        <input type="checkbox" name="active" defaultChecked={coupon?.active ?? true} className="h-5 w-5" /> Active
+      </label>
+      <div><SubmitButton admin>{coupon ? "Save coupon" : "Add coupon"}</SubmitButton></div>
+    </form>
+  );
+}
+
+export default async function MarketingPage({ searchParams }: {
+  searchParams: Promise<{ saved?: string; error?: string; reviewStatus?: string; reviewPage?: string }>;
+}) {
+  const sp = await searchParams;
+  const { saved, error, reviewStatus = "" } = sp;
+  const db = getDb();
+  const reviewWhere = reviewStatus ? eq(reviews.status, reviewStatus) : undefined;
+  const [cps, reviewTotalRows, charts, cats, prods] = await Promise.all([
     db.select().from(coupons).orderBy(desc(coupons.createdAt)),
-    db.select().from(reviews).orderBy(desc(reviews.createdAt)).limit(50),
-    db.select().from(sizeCharts), db.select().from(categories), db.select().from(products).limit(200),
+    db.select({ c: count() }).from(reviews).where(reviewWhere),
+    db.select().from(sizeCharts).orderBy(asc(sizeCharts.title)),
+    db.select().from(categories).orderBy(asc(categories.name)),
+    // id+name only, no silent cap: the assignment select must reach every product.
+    db.select({ id: products.id, name: products.name }).from(products).orderBy(asc(products.name)),
   ]);
+  const reviewTotal = reviewTotalRows[0]?.c ?? 0;
+  const reviewPage = clampPage(parsePage(sp.reviewPage), reviewTotal);
+  const revs = await db.select().from(reviews).where(reviewWhere)
+    .orderBy(desc(reviews.createdAt)).limit(ADMIN_PER_PAGE).offset((reviewPage - 1) * ADMIN_PER_PAGE);
   const prodName = new Map(prods.map((p) => [p.id, p.name]));
-  return <div><PageHeader title="Marketing" /><SavedBanner saved={saved} />
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Coupons">
-        <div className="grid gap-3">
-          {cps.map((c) => <form key={c.id} action={saveCoupon} className="flex flex-wrap items-center gap-2">
-            <input type="hidden" name="id" value={c.id} />
-            <input aria-label="Coupon code" autoComplete="off" name="code" defaultValue={c.code} className={`${inputCls} max-w-36`} />
-            <select name="type" defaultValue={c.type} className={`${inputCls} max-w-28`}><option value="percent">Percent</option><option value="fixed">Fixed ৳</option></select>
-            <input name="value" type="number" defaultValue={c.type === "fixed" ? c.value / 100 : c.value} className={`${inputCls} max-w-24`} />
-            <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="active" defaultChecked={c.active} /> Active</label>
-            <span className="text-xs text-muted-foreground">used {c.usedCount}</span>
-            <SubmitButton admin variant="outline">Save</SubmitButton></form>)}
-          {cps.map((c) => <form key={`d${c.id}`} action={deleteCoupon} className="flex items-center gap-2 text-sm">
-            <input type="hidden" name="id" value={c.id} /><span className="min-w-32">{c.code}</span><ConfirmButton /></form>)}
-          <form action={saveCoupon} className="flex flex-wrap gap-2 border-t border-border pt-3">
-            <input aria-label="Coupon code" autoComplete="off" name="code" required placeholder="CODE" className={`${inputCls} max-w-36`} />
-            <select name="type" className={`${inputCls} max-w-28`}><option value="percent">Percent</option><option value="fixed">Fixed ৳</option></select>
-            <input aria-label="Value" name="value" type="number" required placeholder="Value" className={`${inputCls} max-w-24`} />
-            <input aria-label="Min ৳" name="minSubtotal" type="number" placeholder="Min ৳" className={`${inputCls} max-w-24`} />
-            <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="active" defaultChecked /> Active</label>
-            <SubmitButton admin>Add coupon</SubmitButton>
-          </form>
-        </div>
-      </Card>
-      <Card title="Reviews moderation">
-        <div className="grid gap-3 text-sm">
-          {revs.map((r) => <div key={r.id} className="border-b border-border pb-3">
-            <p><span className="font-semibold">{r.authorName}</span> · {"★".repeat(r.rating)} · <span className="capitalize">{r.status}</span></p>
-            <p className="text-muted-foreground">{prodName.get(r.productId) ?? "Product"}</p>
-            {r.title && <p className="font-medium">{r.title}</p>}<p>{r.body}</p>
-            {r.status === "pending" && <form action={moderateReview} className="mt-2 flex gap-2">
-              <input type="hidden" name="id" value={r.id} />
-              <SubmitButton admin name="decision" value="approved">Approve</SubmitButton>
-              <SubmitButton admin variant="outline" name="decision" value="rejected">Reject</SubmitButton></form>}
-          </div>)}
-          {revs.length === 0 && <p className="text-muted-foreground">No reviews yet.</p>}
-        </div>
-      </Card>
-      <Card title="Size charts">
-        <div className="grid gap-3">
-          {charts.map((c) => <form key={c.id} action={saveSizeChart} className="grid gap-2 border-b border-border pb-3">
-            <input type="hidden" name="id" value={c.id} />
-            <input name="title" defaultValue={c.title} className={inputCls} />
-            <textarea name="rows" rows={4} defaultValue={(c.rows as string[][]).map((r) => r.join(", ")).join("\n")} className={inputCls} />
-            <div><SubmitButton admin variant="outline">Save</SubmitButton></div></form>)}
-          {charts.map((c) => <form key={`d${c.id}`} action={deleteSizeChart} className="flex items-center gap-2 text-sm">
-            <input type="hidden" name="id" value={c.id} /><span className="min-w-40">{c.title}</span><ConfirmButton /></form>)}
-          <form action={saveSizeChart} className="grid gap-2 border-t border-border pt-3">
-            <input aria-label="Chart title (e.g. Panjabi size chart)" name="title" required placeholder="Chart title (e.g. Panjabi size chart)" className={inputCls} />
-            <div className="grid gap-2 sm:grid-cols-2">
-              <SearchableSelect name="categoryId" options={cats.map((c) => ({ value: c.id, label: c.name }))} placeholder="Category (optional)" />
-              <SearchableSelect name="productId" options={prods.map((p) => ({ value: p.id, label: p.name }))} placeholder="Product (optional)" />
+  const catName = new Map(cats.map((c) => [c.id, c.name]));
+  const couponSummary = (c: typeof cps[number]) =>
+    `${c.type === "percent" ? `${c.value}% off` : `৳${c.value / 100} off`}${c.minSubtotal ? ` · min ৳${c.minSubtotal / 100}` : ""} · used ${c.usedCount}${c.usageLimit ? `/${c.usageLimit}` : ""}`;
+  return (
+    <div>
+      <PageHeader title="Marketing" /><SavedBanner saved={saved} />
+      {error && (
+        <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">{error}</p>
+      )}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card title={`Coupons (${cps.length})`}>
+          <div className="grid gap-3">
+            {cps.map((c) => (
+              <RowEditor key={c.id} title={c.code} meta={couponSummary(c)}
+                badge={<Badge tone={c.active ? "success" : "neutral"}>{c.active ? "Active" : "Off"}</Badge>}
+                actions={(
+                  <form action={deleteCoupon}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <ConfirmButton title={`Delete coupon ${c.code}?`}
+                      body="Customers will no longer be able to use this code." />
+                  </form>
+                )}>
+                <CouponFields coupon={c} />
+              </RowEditor>
+            ))}
+            {cps.length === 0 && (
+              <EmptyState title="No coupons yet" body="Create a code like EID10 to run a promotion." />
+            )}
+            <div className="border-t border-border pt-4">
+              <h3 className="mb-3 text-sm font-bold">Add coupon</h3>
+              <CouponFields />
             </div>
-            <textarea name="rows" rows={4} placeholder={"Size, Chest, Length\nM, 40, 28\nL, 42, 29"} className={inputCls} />
-            <p className="text-xs text-muted-foreground">One row per line, comma separated. First row is the header.</p>
-            <SubmitButton admin>Add size chart</SubmitButton>
+          </div>
+        </Card>
+        <Card title="Reviews moderation">
+          <form className="mb-3 flex flex-wrap items-end gap-2" role="search">
+            <Field label="Status" className="w-44">
+              <select name="reviewStatus" defaultValue={reviewStatus} className={inputCls}>
+                <option value="">All reviews</option><option value="pending">Pending</option>
+                <option value="approved">Approved</option><option value="rejected">Rejected</option>
+              </select>
+            </Field>
+            <SubmitButton admin variant="outline">Filter</SubmitButton>
+            <ClearFilters href="/admin/marketing" active={Boolean(reviewStatus)} />
           </form>
-        </div>
-      </Card>
-    </div></div>;
+          <div className="mb-3"><ResultsSummary page={reviewPage} total={reviewTotal} noun="reviews" /></div>
+          {revs.length === 0 ? (
+            <EmptyState title={reviewStatus ? "No reviews with this status" : "No reviews yet"}
+              body={reviewStatus ? "Clear the filter to see every review." : "Customer reviews will appear here for moderation."}
+              actionHref={reviewStatus ? "/admin/marketing" : undefined}
+              actionLabel={reviewStatus ? "Clear filter" : undefined} />
+          ) : (
+            <div className="grid gap-3">
+              {revs.map((r) => (
+                <MobileCard key={r.id}>
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-semibold">{r.authorName}</span>
+                    <span aria-label={`${r.rating} out of 5 stars`}>{"★".repeat(r.rating)}{"☆".repeat(Math.max(0, 5 - r.rating))}</span>
+                    <Badge tone={r.status === "approved" ? "success" : r.status === "rejected" ? "danger" : "warning"}>{r.status}</Badge>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">{prodName.get(r.productId) ?? "Product"} · {r.createdAt.toLocaleDateString("en-GB")}</p>
+                  {r.title && <p className="mt-1 text-sm font-medium">{r.title}</p>}
+                  <p className="mt-1 text-sm">{r.body}</p>
+                  {r.status === "pending" && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <form action={moderateReview}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <input type="hidden" name="decision" value="approved" />
+                        <SubmitButton admin>Approve</SubmitButton>
+                      </form>
+                      <form action={moderateReview}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <input type="hidden" name="decision" value="rejected" />
+                        <ConfirmButton label="Reject" confirmLabel="Confirm reject"
+                          title="Reject this review?" body="The review will not be shown on the product page." />
+                      </form>
+                    </div>
+                  )}
+                </MobileCard>
+              ))}
+            </div>
+          )}
+          <Pagination basePath="/admin/marketing" pageParam="reviewPage" params={{ reviewStatus }}
+            page={reviewPage} total={reviewTotal} label="Review pages" />
+        </Card>
+        <Card title={`Size charts (${charts.length})`}>
+          <div className="grid gap-3">
+            {charts.map((c) => (
+              <RowEditor key={c.id} title={c.title}
+                meta={[
+                  c.categoryId ? `Category: ${catName.get(c.categoryId) ?? "—"}` : null,
+                  c.productId ? `Product: ${prodName.get(c.productId) ?? "—"}` : null,
+                  !c.categoryId && !c.productId ? "Not assigned" : null,
+                ].filter(Boolean).join(" · ")}
+                actions={(
+                  <form action={deleteSizeChart}>
+                    <input type="hidden" name="id" value={c.id} />
+                    <ConfirmButton title={`Delete “${c.title}”?`}
+                      body="The chart is removed from every product and category using it." />
+                  </form>
+                )}>
+                <SizeChartFields chart={c} cats={cats} prods={prods} />
+              </RowEditor>
+            ))}
+            {charts.length === 0 && (
+              <EmptyState title="No size charts yet"
+                body="Add a chart and assign it to a category or a single product." />
+            )}
+            <div className="border-t border-border pt-4">
+              <h3 className="mb-3 text-sm font-bold">Add size chart</h3>
+              <SizeChartFields cats={cats} prods={prods} />
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function SizeChartFields({ chart, cats, prods }: {
+  chart?: typeof sizeCharts.$inferSelect;
+  cats: { id: string; name: string }[]; prods: { id: string; name: string }[];
+}) {
+  return (
+    <form action={saveSizeChart} className="grid gap-3">
+      {chart && <input type="hidden" name="id" value={chart.id} />}
+      <Field label="Chart title" required>
+        <input name="title" required defaultValue={chart?.title ?? ""}
+          placeholder="e.g. Panjabi size chart" className={inputCls} />
+      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Assign to category" hint="Choose “Not assigned” to remove the assignment.">
+          <SearchableSelect name="categoryId" defaultValue={chart?.categoryId ?? ""}
+            options={cats.map((c) => ({ value: c.id, label: c.name }))} placeholder="Not assigned" />
+        </Field>
+        <Field label="Assign to product" hint="A product assignment wins over the category chart.">
+          <SearchableSelect name="productId" defaultValue={chart?.productId ?? ""}
+            options={prods.map((p) => ({ value: p.id, label: p.name }))} placeholder="Not assigned" />
+        </Field>
+      </div>
+      <Field label="Rows" hint="One row per line, comma separated. First row is the header.">
+        <textarea name="rows" rows={4} className={inputCls}
+          defaultValue={chart ? (chart.rows as string[][]).map((r) => r.join(", ")).join("\n") : ""}
+          placeholder={"Size, Chest, Length\nM, 40, 28\nL, 42, 29"} />
+      </Field>
+      <div><SubmitButton admin>{chart ? "Save size chart" : "Add size chart"}</SubmitButton></div>
+    </form>
+  );
 }

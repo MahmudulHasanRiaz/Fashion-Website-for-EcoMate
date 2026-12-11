@@ -1,74 +1,168 @@
+"use client";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { saveProduct } from "@/server/admin/actions";
 import { Card, Field, SearchableSelect, inputCls } from "./ui";
-import { SubmitButton } from "@/components/ui/button";
+import { GuardedForm } from "./guarded-form";
 
 interface Opt { value: string; label: string }
+export interface ProductImage { id: string; url: string }
 export interface ProductFormData {
   id?: string; name: string; slug: string; sku: string; description: string;
   categoryId: string; brandId: string; status: string; price: number; compareAtPrice: number | null;
   sizes: string; colours: string; stockQty: number; isFeatured: boolean; tagIds: string[];
-  seoTitle: string; seoDescription: string;
+  seoTitle: string; seoDescription: string; source?: string;
 }
-export function ProductForm({ data, categories, brands, tags }: { data: ProductFormData; categories: Opt[]; brands: Opt[]; tags: Opt[] }) {
+const splitList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+
+export function ProductForm({ data, categories, brands, tags, images = [], error }: {
+  data: ProductFormData; categories: Opt[]; brands: Opt[]; tags: Opt[];
+  images?: ProductImage[]; error?: string;
+}) {
+  const [sizes, setSizes] = useState(data.sizes);
+  const [colours, setColours] = useState(data.colours);
+  const [status, setStatus] = useState(data.status);
+  const [price, setPrice] = useState(data.price > 0 ? String(data.price / 100) : "");
+  const [newPreviews, setNewPreviews] = useState<string[]>([]);
+  const readOnly = data.source === "ecomate";
+  const combos = useMemo(() => {
+    const s = splitList(sizes); const c = splitList(colours);
+    return (s.length ? s : ["—"]).flatMap((size) => (c.length ? c : ["—"]).map((colour) => ({ size, colour })));
+  }, [sizes, colours]);
+  const priceMissing = status === "published" && !(Number(price) > 0);
   return (
-    <form action={saveProduct} className="grid gap-4 lg:grid-cols-3">
-      <input type="hidden" name="id" value={data.id ?? ""} />
-      <div className="grid gap-4 lg:col-span-2">
-        <Card title="Product">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Name"><input autoComplete="name" name="name" required defaultValue={data.name} className={inputCls} /></Field>
-            <Field label="SKU"><input name="sku" defaultValue={data.sku} className={inputCls} /></Field>
-            <Field label="Slug"><input name="slug" defaultValue={data.slug} className={inputCls} /></Field>
-            <Field label="Status">
-              <select name="status" defaultValue={data.status} className={inputCls}>
-                <option value="draft">Draft</option><option value="published">Published</option>
-              </select>
-            </Field>
-          </div>
-          <div className="mt-3"><Field label="Description"><textarea name="description" rows={4} defaultValue={data.description} className={inputCls} /></Field></div>
-        </Card>
-        <Card title="Variants & stock">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Sizes (comma separated)"><input name="sizes" defaultValue={data.sizes} placeholder="S, M, L, XL" className={inputCls} /></Field>
-            <Field label="Colours (comma separated)"><input aria-label="Black, White" name="colours" defaultValue={data.colours} placeholder="Black, White" className={inputCls} /></Field>
-            <Field label="Price (৳)"><input name="price" type="number" step="0.01" min="0" placeholder="e.g. 1450" defaultValue={data.price > 0 ? data.price / 100 : ""} className={inputCls} /></Field>
-            <Field label="Compare-at price (৳)"><input name="compareAtPrice" type="number" step="0.01" min="0" defaultValue={data.compareAtPrice ? data.compareAtPrice / 100 : ""} className={inputCls} /></Field>
-            <Field label="Stock quantity (per variant)"><input name="stockQty" type="number" min="0" step="1" placeholder="0" defaultValue={data.stockQty > 0 ? data.stockQty : ""} className={inputCls} /></Field>
-            <label className="flex items-end gap-2 pb-2 text-sm font-medium"><input type="checkbox" name="isFeatured" defaultChecked={data.isFeatured} /> Featured</label>
-          </div>
-        </Card>
-        <Card title="SEO">
-          <div className="grid gap-3">
-            <Field label="SEO title"><input name="seoTitle" defaultValue={data.seoTitle} className={inputCls} /></Field>
-            <Field label="SEO description"><textarea name="seoDescription" rows={2} defaultValue={data.seoDescription} className={inputCls} /></Field>
-          </div>
-        </Card>
-      </div>
-      <div className="grid content-start gap-4">
-        <Card title="Organise">
-          <div className="grid gap-3">
-            <Field label="Category"><SearchableSelect name="categoryId" options={categories} defaultValue={data.categoryId} placeholder="No category" /></Field>
-            <Field label="Brand"><SearchableSelect name="brandId" options={brands} defaultValue={data.brandId} placeholder="No brand" /></Field>
-            <Field label="Tags">
-              <div className="flex max-h-36 flex-wrap gap-2 overflow-auto">
-                {tags.map((tag) => (
-                  <label key={tag.value} className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border-strong px-3 py-1 text-xs font-medium transition-colors duration-(--motion-fast) hover:bg-surface has-checked:border-brand has-checked:bg-surface">
-                    <input type="checkbox" name="tagIds" value={tag.value} defaultChecked={data.tagIds.includes(tag.value)} />{tag.label}
-                  </label>
-                ))}
-                {tags.length === 0 && <span className="text-xs text-muted-foreground">No tags yet.</span>}
+    <div>
+      <Link href="/admin/products"
+        className="mb-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+        <ArrowLeft size={16} aria-hidden /> Back to products
+      </Link>
+      {readOnly && (
+        <p role="status" className="mb-4 rounded-md border border-info bg-info-surface px-3 py-2 text-sm font-medium">
+          This product is synced from EcoMate and stays sellable here. Edit it in EcoMate — changes sync back automatically.
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">{error}</p>
+      )}
+      <GuardedForm action={saveProduct} encType="multipart/form-data"
+        saveLabel={data.id ? "Save product" : "Create product"}
+        cancelHref="/admin/products" cancelLabel="Cancel">
+        <input type="hidden" name="id" value={data.id ?? ""} />
+        <fieldset disabled={readOnly} className="grid gap-4 disabled:opacity-70 lg:grid-cols-3">
+          <div className="grid content-start gap-4 lg:col-span-2">
+            <Card title="Product">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Name" required><input autoComplete="off" name="name" required defaultValue={data.name} className={inputCls} /></Field>
+                <Field label="SKU" hint="Leave empty to generate from the name."><input autoComplete="off" name="sku" defaultValue={data.sku} className={inputCls} /></Field>
+                <Field label="Slug (URL)" hint="Leave empty to generate from the name."><input autoComplete="off" name="slug" defaultValue={data.slug} className={inputCls} /></Field>
+                <Field label="Status" hint="New products start as draft until you publish.">
+                  <select name="status" value={status} onChange={(e) => setStatus(e.target.value)} className={inputCls}>
+                    <option value="draft">Draft</option><option value="published">Published</option>
+                  </select>
+                </Field>
               </div>
-            </Field>
+              <div className="mt-3"><Field label="Description"><textarea name="description" rows={4} defaultValue={data.description} className={inputCls} /></Field></div>
+            </Card>
+            <Card title="Variants & stock">
+              <p className="mb-3 text-sm text-muted-foreground">
+                Every size × colour combination becomes a variant with the same price and stock
+                quantity. Leave sizes or colours empty if the product has none.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Sizes (comma separated)"><input name="sizes" value={sizes} onChange={(e) => setSizes(e.target.value)} placeholder="S, M, L, XL" className={inputCls} /></Field>
+                <Field label="Colours (comma separated)"><input name="colours" value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Black, White" className={inputCls} /></Field>
+                <Field label="Price (৳)" required={status === "published"}
+                  error={priceMissing ? "A published product needs a price above ৳0 — otherwise it is saved as draft." : undefined}>
+                  <input name="price" type="number" step="0.01" min="0" inputMode="decimal" placeholder="e.g. 1450"
+                    value={price} onChange={(e) => setPrice(e.target.value)}
+                    aria-invalid={priceMissing || undefined} className={inputCls} />
+                </Field>
+                <Field label="Compare-at price (৳)" hint="Shown struck through when higher than the price.">
+                  <input name="compareAtPrice" type="number" step="0.01" min="0" inputMode="decimal" defaultValue={data.compareAtPrice ? data.compareAtPrice / 100 : ""} className={inputCls} />
+                </Field>
+                <Field label="Stock quantity (per variant)">
+                  <input name="stockQty" type="number" min="0" step="1" inputMode="numeric" placeholder="0" defaultValue={data.stockQty > 0 ? data.stockQty : ""} className={inputCls} />
+                </Field>
+                <label className="flex min-h-11 items-end gap-2 pb-2 text-sm font-medium">
+                  <input type="checkbox" name="isFeatured" defaultChecked={data.isFeatured} className="h-5 w-5" /> Featured
+                </label>
+              </div>
+              <div className="mt-3 rounded-lg bg-surface p-3" aria-live="polite">
+                <p className="text-sm font-semibold">{combos.length} variant{combos.length === 1 ? "" : "s"} will be saved</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {combos.slice(0, 24).map((c, i) => (
+                    <span key={i} className="rounded-full border border-border-strong bg-background px-2.5 py-1 text-xs font-medium">
+                      {[c.size, c.colour].filter((x) => x !== "—").join(" / ") || "Default"}
+                    </span>
+                  ))}
+                  {combos.length > 24 && <span className="px-1 py-1 text-xs text-muted-foreground">+{combos.length - 24} more</span>}
+                </div>
+              </div>
+            </Card>
+            <Card title="SEO">
+              <div className="grid gap-3">
+                <Field label="SEO title"><input name="seoTitle" defaultValue={data.seoTitle} className={inputCls} /></Field>
+                <Field label="SEO description"><textarea name="seoDescription" rows={2} defaultValue={data.seoDescription} className={inputCls} /></Field>
+              </div>
+            </Card>
           </div>
-        </Card>
-        <Card title="Image">
-          <div className="grid gap-3">
-            <Field label="Upload image"><input name="image" type="file" accept="image/*" className="text-sm" /></Field>
-            <Field label="Or image URL"><input autoComplete="url" name="imageUrl" className={inputCls} placeholder="https://…" /></Field>
+          <div className="grid content-start gap-4">
+            <Card title="Organise">
+              <div className="grid gap-3">
+                <Field label="Category"><SearchableSelect name="categoryId" options={categories} defaultValue={data.categoryId} placeholder="No category" /></Field>
+                <Field label="Brand"><SearchableSelect name="brandId" options={brands} defaultValue={data.brandId} placeholder="No brand" /></Field>
+                <Field label="Tags">
+                  <div className="flex max-h-36 flex-wrap gap-2 overflow-auto">
+                    {tags.map((tag) => (
+                      <label key={tag.value} className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border-strong px-3 py-1 text-xs font-medium transition-colors duration-(--motion-fast) hover:bg-surface has-checked:border-brand has-checked:bg-surface">
+                        <input type="checkbox" name="tagIds" value={tag.value} defaultChecked={data.tagIds.includes(tag.value)} className="h-4 w-4" />{tag.label}
+                      </label>
+                    ))}
+                    {tags.length === 0 && <span className="text-xs text-muted-foreground">No tags yet — add them under Categories.</span>}
+                  </div>
+                </Field>
+              </div>
+            </Card>
+            <Card title={`Images (${images.length})`}>
+              <div className="grid gap-3">
+                {images.length > 0 && (
+                  <ul className="grid grid-cols-3 gap-2">
+                    {images.map((img) => (
+                      <li key={img.id} className="grid gap-1">
+                        <img src={img.url} alt="" className="product-image w-full rounded-lg border border-border object-cover" />
+                        <label className="flex min-h-11 items-center gap-1.5 text-xs font-medium">
+                          <input type="checkbox" name="removeMediaIds" value={img.id} className="h-4 w-4" /> Remove
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {newPreviews.length > 0 && (
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-muted-foreground">New images to upload</p>
+                    <ul className="grid grid-cols-3 gap-2">
+                      {newPreviews.map((src, i) => (
+                        <li key={i}>
+                          <img src={src} alt="" className="product-image w-full rounded-lg border border-accent object-cover" />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <Field label="Upload images" hint="Select one or more. The first image is the main product photo.">
+                  <input name="image" type="file" accept="image/*" multiple className="min-h-11 w-full text-sm"
+                    onChange={(e) => {
+                      newPreviews.forEach((u) => URL.revokeObjectURL(u));
+                      setNewPreviews([...(e.target.files ?? [])].map((f) => URL.createObjectURL(f)));
+                    }} />
+                </Field>
+                <Field label="Or add image URL"><input autoComplete="url" type="url" name="imageUrl" className={inputCls} placeholder="https://…" /></Field>
+              </div>
+            </Card>
           </div>
-        </Card>
-        <SubmitButton admin>Save product</SubmitButton>
-      </div>
-    </form>
+        </fieldset>
+      </GuardedForm>
+    </div>
   );
 }

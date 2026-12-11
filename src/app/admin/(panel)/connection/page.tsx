@@ -51,15 +51,15 @@ export default async function ConnectionPage({ searchParams }: { searchParams: P
 
 function Step({ n, title, state, children }: { n: number; title: string; state: "done" | "current" | "pending"; children?: React.ReactNode }) {
   return (
-    <section className={`rounded-xl border bg-background p-4 ${state === "current" ? "border-brand" : "border-border"} ${state === "pending" ? "opacity-60" : ""}`}>
+    <section className={`rounded-xl border bg-background p-4 ${state === "current" ? "border-accent shadow-sm" : state === "done" ? "border-success/50" : "border-border"} ${state === "pending" ? "opacity-60" : ""}`}>
       <div className="flex items-center gap-2.5">
-        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${state === "done" ? "bg-brand text-brand-foreground" : state === "current" ? "bg-accent text-accent-foreground" : "bg-surface text-muted-foreground"}`}>
+        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${state === "done" ? "bg-success text-success-foreground" : state === "current" ? "bg-accent text-accent-foreground" : "bg-surface text-muted-foreground"}`}>
           {state === "done" ? <Check size={14} /> : n}
         </span>
         <h2 className="text-sm font-bold">{title}</h2>
-        <span className="ml-auto text-xs font-medium text-muted-foreground">{state === "done" ? "Done" : state === "current" ? "Now" : "Next"}</span>
+        <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${state === "done" ? "bg-success-surface text-success" : state === "current" ? "bg-accent text-accent-foreground" : "bg-surface text-muted-foreground"}`}>{state === "done" ? "Done" : state === "current" ? "Now" : "Next"}</span>
       </div>
-      {children && <div className="mt-3 pl-8.5">{children}</div>}
+      {children && <div className="mt-3 sm:pl-8.5">{children}</div>}
     </section>
   );
 }
@@ -74,9 +74,10 @@ function ConnectFlow({ bridge, origin, logs }: { bridge: BridgeConfig | null; or
 
   return (
     <div className="mx-auto max-w-2xl space-y-3">
-      <p className="text-sm text-muted-foreground">
-        Connect this store to EcoMate in five short steps. Until then the store runs standalone — nothing breaks.
-      </p>
+      <div className="rounded-xl border border-border bg-surface px-4 py-3 text-sm" role="status">
+        <span className="font-bold">Standalone mode.</span>{" "}
+        <span className="text-muted-foreground">Connect this store to EcoMate in five short steps. Until then the store runs standalone — nothing breaks.</span>
+      </div>
 
       <Step n={1} title="Generate keys" state={state(1)}>
         {hasKeys
@@ -143,8 +144,8 @@ function ManageView({ bridge, config, origin, logs, outbox, lastOk }: {
   const caps = manifest(bridge.storeId, config.storeName).capabilities;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand bg-background p-4">
-        <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-brand-foreground"><Check size={14} /></span>
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-success/50 bg-success-surface/40 p-4">
+        <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground"><Check size={14} /></span>
         <p className="text-sm"><span className="font-bold">Connected to EcoMate.</span>{" "}
           <span className="text-muted-foreground">
             Since {fmt(bridge.connectedAt)} · last successful activity {fmt(lastOk?.created_at)}.

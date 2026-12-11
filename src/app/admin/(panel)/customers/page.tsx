@@ -1,53 +1,155 @@
 import { requireStaffPage } from "@/server/auth/session";
-import { desc, like, or, sql } from "drizzle-orm";
+import { and, count, desc, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { blockedContacts, customers, orders } from "@/server/db/schema";
 import { deleteBlocked, saveBlocked } from "@/server/admin/actions";
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
-import { Card, ConfirmButton, Field, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
+import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Customers" };
-export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; saved?: string }> }) {
+export default async function CustomersPage({ searchParams }: {
+  searchParams: Promise<{ q?: string; account?: string; page?: string; bpage?: string; saved?: string }>;
+}) {
   await requireStaffPage("manager");
-  const { q = "", saved } = await searchParams; const db = getDb();
-  const [rows, blocked, config] = await Promise.all([
-    db.select().from(customers).where(q ? or(like(customers.name, `%${q}%`), like(customers.phone, `%${q}%`)) : undefined).orderBy(desc(customers.createdAt)).limit(100),
-    db.select().from(blockedContacts).orderBy(desc(blockedContacts.createdAt)).limit(100),
+  const sp = await searchParams;
+  const { q = "", account = "", saved } = sp;
+  const db = getDb();
+  const conds = [
+    q ? or(like(customers.name, `%${q}%`), like(customers.phone, `%${q}%`), like(customers.email, `%${q}%`)) : undefined,
+    account === "yes" ? isNotNull(customers.userId) : account === "guest" ? isNull(customers.userId) : undefined,
+  ].filter(Boolean);
+  const where = conds.length ? and(...conds) : undefined;
+  const [totalRows, blockedTotalRows, config] = await Promise.all([
+    db.select({ c: count() }).from(customers).where(where),
+    db.select({ c: count() }).from(blockedContacts),
     loadStoreConfig(),
   ]);
+  const total = totalRows[0]?.c ?? 0;
+  const blockedTotal = blockedTotalRows[0]?.c ?? 0;
+  const page = clampPage(parsePage(sp.page), total);
+  const bpage = clampPage(parsePage(sp.bpage), blockedTotal);
+  const [rows, blocked] = await Promise.all([
+    db.select().from(customers).where(where).orderBy(desc(customers.createdAt))
+      .limit(ADMIN_PER_PAGE).offset((page - 1) * ADMIN_PER_PAGE),
+    db.select().from(blockedContacts).orderBy(desc(blockedContacts.createdAt))
+      .limit(ADMIN_PER_PAGE).offset((bpage - 1) * ADMIN_PER_PAGE),
+  ]);
+  // Order stats only for the phones on this page (not the whole table).
   const stats = new Map<string, { count: number; total: number }>();
   if (rows.length) {
     const agg = await db.select({ phone: orders.phone, count: sql<number>`count(*)`, total: sql<number>`coalesce(sum(${orders.total}),0)` })
-      .from(orders).groupBy(orders.phone);
+      .from(orders).where(inArray(orders.phone, rows.map((r) => r.phone))).groupBy(orders.phone);
     for (const a of agg) stats.set(a.phone, { count: Number(a.count), total: Number(a.total) });
   }
-  return <div><PageHeader title="Customers" /><SavedBanner saved={saved} />
-    <form className="mb-4 flex gap-2"><input aria-label="Search name or phone" autoComplete="off" name="q" defaultValue={q} placeholder="Search name or phone" className={`${inputCls} max-w-xs`} /><SubmitButton admin variant="outline">Search</SubmitButton></form>
-    <div className="grid gap-4 lg:grid-cols-3">
-      <div className="overflow-x-auto rounded-xl border border-border lg:col-span-2"><table className="w-full min-w-[560px] text-sm">
-        <thead><tr className="border-b border-border bg-surface text-left"><th className="p-3">Customer</th><th className="p-3">Orders</th><th className="p-3">Spent</th><th className="p-3">Account</th></tr></thead>
-        <tbody>{rows.map((c) => <tr key={c.id} className="border-b border-border last:border-0">
-          <td className="p-3"><span className="font-semibold">{c.name}</span><span className="block text-xs text-muted-foreground">{c.phone}{c.email ? ` · ${c.email}` : ""}</span></td>
-          <td className="p-3">{stats.get(c.phone)?.count ?? 0}</td>
-          <td className="p-3">{formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}</td>
-          <td className="p-3">{c.userId ? "Yes" : "Guest"}</td></tr>)}
-          {rows.length === 0 && <tr><td colSpan={4} className="p-6 text-center text-muted-foreground">No customers yet.</td></tr>}
-        </tbody></table></div>
-      <Card title="Blocked phone / IP">
-        <form action={saveBlocked} className="grid gap-3">
-          <Field label="Phone"><input autoComplete="tel" name="phone" className={inputCls} placeholder="01XXXXXXXXX" /></Field>
-          <Field label="IP address"><input name="ip" className={inputCls} /></Field>
-          <Field label="Reason"><input name="reason" className={inputCls} /></Field>
-          <SubmitButton admin>Block</SubmitButton>
-        </form>
-        <div className="mt-4 grid gap-2 text-sm">
-          {blocked.map((b) => <form key={b.id} action={deleteBlocked} className="flex items-center justify-between gap-2">
-            <input type="hidden" name="id" value={b.id} />
-            <span>{b.phone ?? b.ip}{b.reason ? <span className="block text-xs text-muted-foreground">{b.reason}</span> : null}</span>
-            <ConfirmButton label="Unblock" confirmLabel="Confirm unblock" /></form>)}
-          {blocked.length === 0 && <p className="text-muted-foreground">Nobody blocked.</p>}
+  const filtersActive = Boolean(q || account);
+  return (
+    <div>
+      <PageHeader title="Customers" /><SavedBanner saved={saved} />
+      <form className="mb-4 flex flex-wrap items-end gap-2" role="search">
+        <Field label="Search" className="min-w-44 flex-1 sm:max-w-xs">
+          <input autoComplete="off" name="q" defaultValue={q} placeholder="Name, phone or email" className={inputCls} />
+        </Field>
+        <Field label="Account" className="w-40">
+          <select name="account" defaultValue={account} className={inputCls}>
+            <option value="">All customers</option><option value="yes">Has account</option><option value="guest">Guest checkout</option>
+          </select>
+        </Field>
+        <SubmitButton admin variant="outline">Search</SubmitButton>
+        <ClearFilters href="/admin/customers" active={filtersActive} />
+      </form>
+      <div className="grid items-start gap-4 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <div className="mb-3"><ResultsSummary page={page} total={total} noun="customers" /></div>
+          {rows.length === 0 ? (
+            filtersActive ? (
+              <EmptyState title="No customers match" body="Try a different search or clear the filters."
+                actionHref="/admin/customers" actionLabel="Clear filters" />
+            ) : (
+              <EmptyState title="No customers yet"
+                body="Customers appear here after their first order or when they create an account." />
+            )
+          ) : (
+            <>
+              <div className="grid gap-3 md:hidden">
+                {rows.map((c) => (
+                  <MobileCard key={c.id}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold">{c.name}</p>
+                        <p className="truncate text-xs text-muted-foreground">{c.phone}{c.email ? ` · ${c.email}` : ""}</p>
+                      </div>
+                      <Badge>{c.userId ? "Account" : "Guest"}</Badge>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {stats.get(c.phone)?.count ?? 0} orders · {formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)} spent
+                    </p>
+                  </MobileCard>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
+                <table className="w-full min-w-[560px] text-sm">
+                  <thead><tr className="border-b border-border bg-surface text-left">
+                    <th scope="col" className="p-3">Customer</th><th scope="col" className="p-3">Orders</th>
+                    <th scope="col" className="p-3">Spent</th><th scope="col" className="p-3">Account</th>
+                  </tr></thead>
+                  <tbody>{rows.map((c) => (
+                    <tr key={c.id} className="border-b border-border last:border-0">
+                      <td className="p-3"><span className="font-semibold">{c.name}</span>
+                        <span className="block text-xs text-muted-foreground">{c.phone}{c.email ? ` · ${c.email}` : ""}</span></td>
+                      <td className="p-3">{stats.get(c.phone)?.count ?? 0}</td>
+                      <td className="p-3">{formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}</td>
+                      <td className="p-3">{c.userId ? "Yes" : "Guest"}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </>
+          )}
+          <Pagination basePath="/admin/customers" params={{ q, account, bpage: bpage > 1 ? String(bpage) : "" }}
+            page={page} total={total} label="Customer pages" />
         </div>
-      </Card>
-    </div></div>;
+        <Card title="Blocked phone / IP">
+          <p className="mb-3 rounded-md bg-warning-surface px-3 py-2 text-xs font-medium">
+            Blocking stops checkout from that phone number or IP address. Use it only for
+            repeat fake orders — a shared IP (office, hostel) can block real customers too.
+          </p>
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center text-sm font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+              <span className="group-open:hidden">Block a phone or IP…</span>
+              <span className="hidden group-open:inline">Close block form</span>
+            </summary>
+            <form action={saveBlocked} className="mt-3 grid gap-3">
+              <Field label="Phone"><input autoComplete="tel" type="tel" name="phone" className={inputCls} placeholder="01XXXXXXXXX" /></Field>
+              <Field label="IP address"><input autoComplete="off" name="ip" className={inputCls} placeholder="203.0.113.10" /></Field>
+              <Field label="Reason"><input name="reason" className={inputCls} placeholder="e.g. 3 fake orders" /></Field>
+              <ConfirmButton label="Block" confirmLabel="Confirm block" variant="danger"
+                title="Block this phone / IP?"
+                body="Checkout from this phone number or IP address will be refused until you unblock it." />
+            </form>
+          </details>
+          <div className="mt-4 border-t border-border pt-3">
+            <ResultsSummary page={bpage} total={blockedTotal} noun="blocked contacts" />
+            <div className="mt-2 grid gap-2 text-sm">
+              {blocked.map((b) => (
+                <form key={b.id} action={deleteBlocked} className="flex items-center justify-between gap-2">
+                  <input type="hidden" name="id" value={b.id} />
+                  <span className="min-w-0 truncate">{b.phone ?? b.ip}
+                    {b.reason ? <span className="block truncate text-xs text-muted-foreground">{b.reason}</span> : null}</span>
+                  <ConfirmButton label="Unblock" confirmLabel="Confirm unblock"
+                    title={`Unblock ${b.phone ?? b.ip}?`} body="This phone / IP will be able to check out again." />
+                </form>
+              ))}
+              {blocked.length === 0 && <p className="text-muted-foreground">Nobody blocked.</p>}
+            </div>
+            <Pagination basePath="/admin/customers" pageParam="bpage"
+              params={{ q, account, page: page > 1 ? String(page) : "" }}
+              page={bpage} total={blockedTotal} label="Blocked contact pages" />
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
 }

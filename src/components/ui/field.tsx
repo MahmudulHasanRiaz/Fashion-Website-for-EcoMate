@@ -4,10 +4,11 @@ import { labelCls } from "./classes";
  * without it, the label wraps the control (implicit association) so existing
  * admin forms stay labelled. Never placeholder-only.
  */
-export function Field({ label, htmlFor, hint, error, children, className = "" }: {
+export function Field({ label, htmlFor, hint, error, children, className = "", required = false }: {
   label: string; htmlFor?: string; hint?: string; error?: string;
-  children: React.ReactNode; className?: string;
+  children: React.ReactNode; className?: string; required?: boolean;
 }) {
+  const labelText = required ? <>{label} <span aria-hidden className="text-danger">*</span><span className="sr-only"> (required)</span></> : label;
   const extras = (
     <>
       {hint && !error ? <span className="mt-1 block text-xs text-muted-foreground">{hint}</span> : null}
@@ -16,13 +17,13 @@ export function Field({ label, htmlFor, hint, error, children, className = "" }:
   );
   if (htmlFor) return (
     <div className={className}>
-      <label htmlFor={htmlFor} className={labelCls}>{label}</label>
+      <label htmlFor={htmlFor} className={labelCls}>{labelText}</label>
       {children}{extras}
     </div>
   );
   return (
     <label className={`block ${className}`}>
-      <span className={labelCls}>{label}</span>
+      <span className={labelCls}>{labelText}</span>
       {children}{extras}
     </label>
   );

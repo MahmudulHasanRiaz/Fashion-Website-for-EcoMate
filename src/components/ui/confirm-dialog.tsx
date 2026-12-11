@@ -9,8 +9,9 @@ import { SubmitButton } from "./button";
  * the submit button, with pending state. Esc/backdrop cancels, focus is
  * trapped and returned to the trigger.
  */
-export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete", title, body, admin = true }: {
+export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete", title, body, admin = true, variant = "outline", className = "" }: {
   label?: string; confirmLabel?: string; title?: string; body?: string; admin?: boolean;
+  variant?: "outline" | "danger" | "ghost" | "primary"; className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -42,9 +43,10 @@ export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete
   }, [open]);
 
   const ghost = admin ? adminButtonClasses("outline") : buttonClasses("outline");
+  const trigger = `${admin ? adminButtonClasses(variant) : buttonClasses(variant)} ${className}`;
   return (
     <>
-      <button ref={triggerRef} type="button" className={ghost} onClick={() => setOpen(true)}>{label}</button>
+      <button ref={triggerRef} type="button" className={trigger} onClick={() => setOpen(true)}>{label}</button>
       {open ? (
         <div className="fixed inset-0 z-(--z-dialog) grid place-items-center p-4">
           <button type="button" aria-label="Cancel" tabIndex={-1} onClick={() => setOpen(false)}

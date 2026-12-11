@@ -1,0 +1,144 @@
+"use client";
+import { useRef, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { DISTRICTS } from "@/features/checkout/districts";
+import { Field, SearchableSelect, inputCls } from "./ui";
+import { adminButtonClasses } from "@/components/ui/classes";
+
+/**
+ * Structured district-charge editor (searchable district + charge rows)
+ * replacing the raw "District=charge" textarea. Submits parallel
+ * districtName/districtCharge arrays; blank rows are dropped server-side.
+ */
+export function DistrictChargesEditor({ initial }: { initial: { district: string; charge: number }[] }) {
+  const nextId = useRef(initial.length);
+  const [rows, setRows] = useState(() => initial.map((r, i) => ({ id: i, ...r })));
+  return (
+    <div className="grid gap-2">
+      <span className="text-sm font-medium">District charges (৳)</span>
+      {rows.length === 0 && (
+        <p className="text-sm text-muted-foreground">No district-specific charges — the default charge applies everywhere.</p>
+      )}
+      {rows.map((row) => (
+        <div key={row.id} className="flex flex-wrap items-end gap-2">
+          <div className="min-w-44 flex-1">
+            <Field label="District">
+              <SearchableSelect name="districtName" defaultValue={row.district}
+                options={DISTRICTS.map((d) => ({ value: d, label: d }))} placeholder="Select district" />
+            </Field>
+          </div>
+          <div className="w-32">
+            <Field label="Charge (৳)">
+              <input name="districtCharge" type="number" min="0" step="0.01" inputMode="decimal"
+                defaultValue={row.charge / 100} className={inputCls} />
+            </Field>
+          </div>
+          <button type="button" aria-label={`Remove ${row.district || "district"} charge`}
+            onClick={() => setRows((r) => r.filter((x) => x.id !== row.id))}
+            className={adminButtonClasses("ghost", "px-3")}>
+            <Trash2 size={16} aria-hidden /> Remove
+          </button>
+        </div>
+      ))}
+      <div>
+        <button type="button" className={adminButtonClasses("outline")}
+          onClick={() => setRows((r) => [...r, { id: nextId.current++, district: "", charge: 0 }])}>
+          <Plus size={16} aria-hidden /> Add district charge
+        </button>
+      </div>
+      <p className="text-xs text-muted-foreground">Districts not listed use the default charge. Set 0 for free delivery to a district.</p>
+    </div>
+  );
+}
+
+/** Storage driver select; R2/S3 fields disable (and explain) while local. */
+export function StorageDriverFields({ initialDriver, children }: {
+  initialDriver: string; children: React.ReactNode;
+}) {
+  const [driver, setDriver] = useState(initialDriver === "r2" ? "r2" : "local");
+  return (
+    <>
+      <Field label="Driver">
+        <select name="driver" value={driver} onChange={(e) => setDriver(e.target.value)} className={inputCls}>
+          <option value="local">Local storage (default)</option>
+          <option value="r2">Cloudflare R2 / S3 compatible</option>
+        </select>
+      </Field>
+      {driver === "local" && (
+        <p className="rounded-md bg-surface px-3 py-2 text-sm text-muted-foreground">
+          Uploads are stored on this server. The R2/S3 fields below are disabled — switch the
+          driver to Cloudflare R2 to edit them. Previously saved R2 values are kept.
+        </p>
+      )}
+      <fieldset disabled={driver === "local"} className="grid gap-3 disabled:opacity-60">
+        {children}
+      </fieldset>
+    </>
+  );
+}
+
+/** Theme colour/mode/ratio fields with a live storefront preview. */
+export function ThemeFields({ storeName, brandColor, accentColor, mode, ratio, children }: {
+  storeName: string; brandColor: string; accentColor: string; mode: string; ratio: string;
+  children: React.ReactNode;
+}) {
+  const [brand, setBrand] = useState(brandColor);
+  const [accent, setAccent] = useState(accentColor);
+  const [modeValue, setModeValue] = useState(mode);
+  const [ratioValue, setRatioValue] = useState(ratio);
+  const dark = modeValue === "dark";
+  const previewBg = dark ? "#0a0a0b" : "#ffffff";
+  const previewFg = dark ? "#fafafa" : "#111113";
+  const previewSurface = dark ? "#1c1c1f" : "#f4f4f5";
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Brand colour">
+          <input name="brandColor" type="color" value={brand} onChange={(e) => setBrand(e.target.value)}
+            className="min-h-11 w-full rounded-md border border-border-strong bg-background p-1" />
+        </Field>
+        <Field label="Accent colour">
+          <input name="accentColor" type="color" value={accent} onChange={(e) => setAccent(e.target.value)}
+            className="min-h-11 w-full rounded-md border border-border-strong bg-background p-1" />
+        </Field>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Colour mode">
+          <select name="mode" value={modeValue} onChange={(e) => setModeValue(e.target.value)} className={inputCls}>
+            <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+          </select>
+        </Field>
+        <Field label="Product image ratio">
+          <select name="productImageRatio" value={ratioValue} onChange={(e) => setRatioValue(e.target.value)} className={inputCls}>
+            <option value="3 / 4">3:4 portrait</option><option value="1 / 1">1:1 square</option>
+            <option value="4 / 5">4:5</option><option value="2 / 3">2:3</option>
+          </select>
+        </Field>
+      </div>
+      <div aria-label="Live theme preview" className="overflow-hidden rounded-xl border border-border" style={{ background: previewBg, color: previewFg }}>
+        <div className="flex items-center justify-between px-4 py-3">
+          <span className="truncate font-bold">{storeName}</span>
+          <span className="rounded-full px-2 py-0.5 text-xs font-bold text-white" style={{ background: accent }}>Sale</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 px-4 pb-4">
+          {[0, 1].map((i) => (
+            <div key={i}>
+              <div className="w-full rounded-lg" style={{ background: previewSurface, aspectRatio: ratioValue }} />
+              <p className="mt-2 truncate text-sm font-medium">Sample product</p>
+              <p className="text-sm font-bold" style={{ color: accent }}>৳1,450</p>
+            </div>
+          ))}
+        </div>
+        <div className="px-4 pb-4">
+          <span className="inline-flex min-h-11 w-full items-center justify-center rounded-full text-sm font-semibold text-white" style={{ background: brand }}>
+            Add to bag
+          </span>
+          <p className="mt-2 text-center text-xs opacity-70">
+            Preview — {modeValue === "system" ? "system mode follows the visitor device" : `${modeValue} mode`}
+          </p>
+        </div>
+      </div>
+      {children}
+    </>
+  );
+}

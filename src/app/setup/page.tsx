@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { PasswordField, PASSWORD_HINT } from "@/components/PasswordField";
 import { fetchJson } from "@/lib/fetch-json";
 import { buttonClasses, inputCls as sharedInputCls } from "@/components/ui/classes";
@@ -47,7 +48,7 @@ export default function SetupPage() {
         {state === "loading" && <p className="mt-3 text-sm text-muted-foreground">Checking...</p>}
         {state === "nodb" && <p className="mt-3 text-sm text-muted-foreground">Database is not configured yet. Set DATABASE_URL in your hosting panel, redeploy, then reload this page — tables are created automatically. See docs/getting-started.md.</p>}
         {state === "error" && <p className="mt-3 text-sm text-muted-foreground">{error || "Database setup failed."} Fix the database settings, redeploy if needed, then reload this page.</p>}
-        {state === "done" && <p className="mt-3 text-sm text-muted-foreground">Setup is complete and permanently closed. <a href="/admin/login" className="inline-flex min-h-11 items-center font-medium underline">Sign in to admin</a></p>}
+        {state === "done" && <p className="mt-3 text-sm text-muted-foreground">Setup is complete and permanently closed. <Link href="/admin/login" className="inline-flex min-h-11 items-center font-medium underline">Sign in to admin</Link></p>}
         {state === "ready" && (
           <form onSubmit={submit} className="mt-5 space-y-4">
             <div>

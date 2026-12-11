@@ -12,6 +12,7 @@ import { normalizeFont } from "@/theme/fonts";
 import { encryptSecret } from "@/lib/crypto";
 import { storeUpload, testStorage, type StorageConfig } from "@/server/storage";
 import { sendStoreEmail, type SmtpConfig } from "@/server/mail";
+import { parseDistrictCharges, validateCoupon } from "@/lib/admin-list";
 
 export type { SmtpConfig };
 
@@ -25,7 +26,13 @@ async function guard(min: "staff" | "manager" | "owner" = "manager") {
   if (!staff) redirect("/admin/login");
   return staff;
 }
-function done(path: string): never { revalidatePath(path); revalidatePath("/", "layout"); redirect(`${path}?saved=1`); }
+function done(path: string): never {
+  revalidatePath(path.split("?")[0]!); revalidatePath("/", "layout");
+  redirect(`${path}${path.includes("?") ? "&" : "?"}saved=1`);
+}
+function fail(path: string, error: string): never {
+  redirect(`${path}${path.includes("?") ? "&" : "?"}error=${encodeURIComponent(error)}`);
+}
 
 /* ---------- Products ---------- */
 export async function saveProduct(f: FormData) {
@@ -75,12 +82,19 @@ export async function saveProduct(f: FormData) {
   await db.delete(t.productTags).where(eq(t.productTags.productId, id));
   for (const tagId of f.getAll("tagIds").map(String).filter(Boolean))
     await db.insert(t.productTags).values({ productId: id, tagId });
-  const image = f.get("image");
-  if (image instanceof File && image.size > 0) {
-    const url = await storeUpload(image);
-    await db.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, sortOrder: 0, createdAt: now(), updatedAt: now() });
-  } else if (str(f, "imageUrl")) {
-    await db.insert(t.media).values({ id: randomUUID(), productId: id, url: str(f, "imageUrl"), alt: name, sortOrder: 0, createdAt: now(), updatedAt: now() });
+  // Existing images the admin ticked for removal (edit form previews).
+  for (const mediaId of f.getAll("removeMediaIds").map(String).filter(Boolean)) {
+    await db.delete(t.media).where(and(eq(t.media.id, mediaId), eq(t.media.productId, id)));
+  }
+  const existingMedia = await db.select().from(t.media).where(eq(t.media.productId, id));
+  let nextSort = existingMedia.reduce((max, m) => Math.max(max, m.sortOrder + 1), 0);
+  const files = f.getAll("image").filter((x): x is File => x instanceof File && x.size > 0);
+  for (const file of files) {
+    const url = await storeUpload(file);
+    await db.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
+  }
+  if (str(f, "imageUrl")) {
+    await db.insert(t.media).values({ id: randomUUID(), productId: id, url: str(f, "imageUrl"), alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
   }
   if (priceBlocked) {
     revalidatePath("/admin/products"); revalidatePath("/", "layout");
@@ -89,7 +103,11 @@ export async function saveProduct(f: FormData) {
   done("/admin/products");
 }
 export async function deleteProduct(f: FormData) {
-  await guard(); await getDb().delete(t.products).where(eq(t.products.id, str(f, "id"))); done("/admin/products");
+  await guard(); const db = getDb();
+  const existing = await db.select().from(t.products).where(eq(t.products.id, str(f, "id"))).limit(1);
+  // EcoMate-synced products are managed in EcoMate (they stay sellable here).
+  if (existing[0]?.source === "ecomate") fail("/admin/products", "synced-readonly");
+  await db.delete(t.products).where(eq(t.products.id, str(f, "id"))); done("/admin/products");
 }
 export async function addDemoData(f: FormData) {
   await guard("owner");
@@ -125,7 +143,20 @@ export async function saveTaxonomy(f: FormData) {
   await guard(); const db = getDb(); const kind = str(f, "kind"); const id = str(f, "id") || randomUUID();
   const name = str(f, "name"); const slug = str(f, "slug") || slugify(name);
   if (kind === "category") {
-    const v = { name, slug, parentId: str(f, "parentId") || null, image: str(f, "image") || null, sortOrder: num(f, "sortOrder"), updatedAt: now() };
+    let parentId = str(f, "parentId") || null;
+    if (parentId === id) parentId = null;
+    if (parentId) {
+      // Reject cycles: walking up from the chosen parent must not reach self.
+      const all = await db.select().from(t.categories);
+      const parentOf = new Map(all.map((c) => [c.id, c.parentId]));
+      let cursor: string | null = parentId;
+      const seen = new Set<string>();
+      while (cursor && !seen.has(cursor)) {
+        if (cursor === id) { parentId = null; break; }
+        seen.add(cursor); cursor = parentOf.get(cursor) ?? null;
+      }
+    }
+    const v = { name, slug, parentId, image: str(f, "image") || null, sortOrder: num(f, "sortOrder"), updatedAt: now() };
     const ex = await db.select().from(t.categories).where(eq(t.categories.id, id)).limit(1);
     if (ex.length) await db.update(t.categories).set(v).where(eq(t.categories.id, id));
     else await db.insert(t.categories).values({ id, ...v, createdAt: now() });
@@ -142,7 +173,11 @@ export async function saveTaxonomy(f: FormData) {
 }
 export async function deleteTaxonomy(f: FormData) {
   await guard(); const db = getDb(); const kind = str(f, "kind"); const id = str(f, "id");
-  if (kind === "category") await db.delete(t.categories).where(eq(t.categories.id, id));
+  if (kind === "category") {
+    // Sub-categories become top level instead of pointing at a deleted parent.
+    await db.update(t.categories).set({ parentId: null, updatedAt: now() }).where(eq(t.categories.parentId, id));
+    await db.delete(t.categories).where(eq(t.categories.id, id));
+  }
   else if (kind === "brand") await db.delete(t.brands).where(eq(t.brands.id, id));
   else await db.delete(t.tags).where(eq(t.tags.id, id));
   done("/admin/taxonomy");
@@ -156,6 +191,11 @@ export async function updateOrderStatus(f: FormData) {
 }
 export async function verifyManualPayment(f: FormData) {
   await guard();
+  // Connected mode: verification happens in EcoMate and syncs back — the
+  // local buttons are hidden, and the action refuses as a second line.
+  if (await loadRawSetting<boolean>("ecomate_connected")) {
+    fail(`/admin/orders/${str(f, "number")}`, "verify-in-ecomate");
+  }
   const approved = str(f, "decision") === "approve";
   await getDb().update(t.orders)
     .set({ paymentStatus: approved ? "paid" : "rejected", updatedAt: now() })
@@ -181,8 +221,8 @@ export async function deleteBlocked(f: FormData) {
 /* ---------- Content ---------- */
 export async function saveCmsPage(f: FormData) {
   await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
-  const v = { title: str(f, "title"), slug: str(f, "slug") || slugify(str(f, "title")), body: str(f, "body"),
-    status: str(f, "status") || "published", seoTitle: str(f, "seoTitle") || null, seoDescription: str(f, "seoDescription") || null, updatedAt: now() };
+  const v = { title: str(f, "title"), slug: slugify(str(f, "slug") || str(f, "title")), body: str(f, "body"),
+    status: str(f, "status") === "draft" ? "draft" : "published", seoTitle: str(f, "seoTitle") || null, seoDescription: str(f, "seoDescription") || null, updatedAt: now() };
   const ex = await db.select().from(t.cmsPages).where(eq(t.cmsPages.id, id)).limit(1);
   if (ex.length) await db.update(t.cmsPages).set(v).where(eq(t.cmsPages.id, id));
   else await db.insert(t.cmsPages).values({ id, ...v, createdAt: now() });
@@ -214,6 +254,8 @@ export async function saveCoupon(f: FormData) {
     value: str(f, "type") === "fixed" ? taka(f, "value") : num(f, "value"),
     minSubtotal: taka(f, "minSubtotal"), maxDiscount: f.get("maxDiscount") ? taka(f, "maxDiscount") : null,
     active: f.get("active") === "on", usageLimit: f.get("usageLimit") ? num(f, "usageLimit") : null, updatedAt: now() };
+  const invalid = validateCoupon(v);
+  if (invalid) fail("/admin/marketing", invalid);
   const ex = await db.select().from(t.coupons).where(eq(t.coupons.id, id)).limit(1);
   if (ex.length) await db.update(t.coupons).set(v).where(eq(t.coupons.id, id));
   else await db.insert(t.coupons).values({ id, ...v, createdAt: now() });
@@ -247,10 +289,10 @@ export async function saveDeliveryZone(f: FormData) {
   const ex = await db.select().from(t.deliveryZones).where(eq(t.deliveryZones.id, id)).limit(1);
   if (ex.length) await db.update(t.deliveryZones).set(v).where(eq(t.deliveryZones.id, id));
   else await db.insert(t.deliveryZones).values({ id, ...v, createdAt: now() });
-  done("/admin/settings");
+  done("/admin/settings?tab=delivery");
 }
 export async function deleteDeliveryZone(f: FormData) {
-  await guard(); await getDb().delete(t.deliveryZones).where(eq(t.deliveryZones.id, str(f, "id"))); done("/admin/settings");
+  await guard(); await getDb().delete(t.deliveryZones).where(eq(t.deliveryZones.id, str(f, "id"))); done("/admin/settings?tab=delivery");
 }
 export async function saveManualGateway(f: FormData) {
   await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
@@ -259,10 +301,10 @@ export async function saveManualGateway(f: FormData) {
   const ex = await db.select().from(t.manualGateways).where(eq(t.manualGateways.id, id)).limit(1);
   if (ex.length) await db.update(t.manualGateways).set(v).where(eq(t.manualGateways.id, id));
   else await db.insert(t.manualGateways).values({ id, ...v, createdAt: now() });
-  done("/admin/settings");
+  done("/admin/settings?tab=payment");
 }
 export async function deleteManualGateway(f: FormData) {
-  await guard(); await getDb().delete(t.manualGateways).where(eq(t.manualGateways.id, str(f, "id"))); done("/admin/settings");
+  await guard(); await getDb().delete(t.manualGateways).where(eq(t.manualGateways.id, str(f, "id"))); done("/admin/settings?tab=payment");
 }
 
 /* ---------- Settings ---------- */
@@ -282,7 +324,7 @@ export async function saveStoreSettings(f: FormData) {
   });
   await saveSetting("opening_hours", str(f, "openingHours").slice(0, 200));
   await saveSetting("tracking", { metaPixelId: str(f, "metaPixelId"), tiktokPixelId: str(f, "tiktokPixelId"), ga4Id: str(f, "ga4Id") });
-  done("/admin/settings");
+  done("/admin/settings?tab=store");
 }
 export async function saveThemeSettings(f: FormData) {
   await guard("owner");
@@ -294,15 +336,14 @@ export async function saveThemeSettings(f: FormData) {
     mode: str(f, "mode") || "system", productImageRatio: str(f, "productImageRatio") || "3 / 4",
     font: normalizeFont(str(f, "font")), logo, favicon,
   });
-  done("/admin/settings");
+  done("/admin/settings?tab=theme");
 }
 export async function saveShippingSettings(f: FormData) {
   await guard("owner");
-  const districtCharges: Record<string, number> = {};
-  for (const line of str(f, "districtCharges").split("\n")) {
-    const [d, c] = line.split("=").map((x) => x?.trim());
-    if (d && c) districtCharges[d] = Math.round(Number(c) * 100);
-  }
+  const districtCharges = parseDistrictCharges(
+    f.getAll("districtName").map(String), f.getAll("districtCharge").map(String),
+    str(f, "districtCharges"),
+  );
   const zones = await getDb().select().from(t.deliveryZones);
   await saveSetting("shipping", {
     mode: str(f, "mode") || "auto_district",
@@ -311,22 +352,27 @@ export async function saveShippingSettings(f: FormData) {
     districtEnabled: f.get("districtEnabled") === "on", districtRequired: f.get("districtRequired") === "on",
     thanaEnabled: f.get("thanaEnabled") === "on", thanaRequired: f.get("thanaRequired") === "on",
   });
-  done("/admin/settings");
+  done("/admin/settings?tab=delivery");
 }
 export async function saveStorageSettings(f: FormData) {
   await guard("owner");
   const prev = (await loadRawSetting<StorageConfig>("storage")) ?? { driver: "local" as const };
   const secret = str(f, "secretAccessKey");
+  const driver = str(f, "driver") === "r2" ? "r2" : "local";
+  // R2 fields are disabled in the form while driver=local (not submitted) —
+  // keep previously saved values instead of blanking them.
   const cfg: StorageConfig = {
-    driver: str(f, "driver") === "r2" ? "r2" : "local",
-    endpoint: str(f, "endpoint"), bucket: str(f, "bucket"), accessKeyId: str(f, "accessKeyId"),
-    publicUrl: str(f, "publicUrl"),
+    driver,
+    endpoint: driver === "r2" ? str(f, "endpoint") : (prev.endpoint ?? ""),
+    bucket: driver === "r2" ? str(f, "bucket") : (prev.bucket ?? ""),
+    accessKeyId: driver === "r2" ? str(f, "accessKeyId") : (prev.accessKeyId ?? ""),
+    publicUrl: driver === "r2" ? str(f, "publicUrl") : (prev.publicUrl ?? ""),
     secretAccessKeyEnc: secret ? encryptSecret(secret) : prev.secretAccessKeyEnc,
   };
   await saveSetting("storage", cfg);
   const result = await testStorage(cfg);
   revalidatePath("/admin/settings");
-  redirect(`/admin/settings?storage=${result.ok ? "ok" : "fail"}&msg=${encodeURIComponent(result.message)}`);
+  redirect(`/admin/settings?tab=storage&storage=${result.ok ? "ok" : "fail"}&msg=${encodeURIComponent(result.message)}`);
 }
 export async function saveSmtpSettings(f: FormData) {
   await guard("owner");
@@ -336,7 +382,7 @@ export async function saveSmtpSettings(f: FormData) {
     host: str(f, "host"), port: num(f, "port", 587), user: str(f, "user"), from: str(f, "from"),
     secure: f.get("secure") === "on", passEnc: pass ? encryptSecret(pass) : prev.passEnc,
   } satisfies SmtpConfig);
-  done("/admin/settings");
+  done("/admin/settings?tab=email");
 }
 export async function sendTestEmail(f: FormData) {
   await guard("owner");
@@ -352,7 +398,7 @@ export async function sendTestEmail(f: FormData) {
     : result.reason === "unconfigured"
       ? "SMTP is not configured."
       : "Test email failed. Check host, port and credentials.";
-  redirect(`/admin/settings?smtp=${ok ? "ok" : "fail"}&msg=${encodeURIComponent(msg)}`);
+  redirect(`/admin/settings?tab=email&smtp=${ok ? "ok" : "fail"}&msg=${encodeURIComponent(msg)}`);
 }
 
 /* ---------- Users ---------- */
@@ -372,9 +418,9 @@ export async function updateStaff(f: FormData) {
   const newRole = str(f, "action") === "deactivate" ? "customer" : str(f, "role");
   if (target[0]?.role === "owner" && newRole !== "owner") {
     const owners = await getDb().select().from(t.user).where(eq(t.user.role, "owner"));
-    if (owners.length <= 1) done("/admin/users?error=last-owner");
+    if (owners.length <= 1) fail("/admin/users", "last-owner");
   }
-  if (!["owner", "manager", "staff", "customer"].includes(newRole)) done("/admin/users?error=role");
+  if (!["owner", "manager", "staff", "customer"].includes(newRole)) fail("/admin/users", "role");
   if (str(f, "action") === "deactivate") {
     await getDb().delete(t.session).where(eq(t.session.userId, id));
     await getDb().update(t.user).set({ role: "customer", updatedAt: now() }).where(eq(t.user.id, id));
