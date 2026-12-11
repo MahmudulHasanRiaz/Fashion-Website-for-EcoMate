@@ -55,13 +55,13 @@ describe("storefront recipes", () => {
 
 describe("per-page skeletons mirror page geometry", () => {
   const cases: [string, () => React.ReactElement, string[]][] = [
-    ["home", HomePageSkeleton, ["max-w-7xl", "min-h-[320px]", "grid-cols-3"]],
-    ["shop", ShopPageSkeleton, ["max-w-7xl", "lg:grid-cols-[250px_1fr]", "xl:grid-cols-4"]],
-    ["search", SearchPageSkeleton, ["max-w-7xl", "h-11"]],
+    ["home", HomePageSkeleton, ["max-w-7xl", "min-h-[21rem]", "grid-cols-3"]],
+    ["shop", ShopPageSkeleton, ["max-w-7xl", "lg:grid-cols-[250px_minmax(0,1fr)]", "xl:grid-cols-4"]],
+    ["search", SearchPageSkeleton, ["max-w-7xl", "h-10"]],
     ["wishlist", WishlistPageSkeleton, ["max-w-7xl", "xl:grid-cols-5"]],
     ["product", ProductPageSkeleton, ["lg:grid-cols-[minmax(0,34rem)_1fr]", "-mx-4"]],
     ["cart", CartPageSkeleton, ["lg:grid-cols-[1fr_360px]", "w-[72px]"]],
-    ["checkout", CheckoutPageSkeleton, ["max-w-7xl", "lg:grid-cols-[1fr_380px]"]],
+    ["checkout", CheckoutPageSkeleton, ["max-w-7xl", "lg:grid-cols-[1fr_360px]"]],
     ["account", AccountPageSkeleton, ["max-w-sm", "h-11"]],
     ["track order", TrackOrderPageSkeleton, ["max-w-md"]],
     ["order", OrderPageSkeleton, ["max-w-xl"]],

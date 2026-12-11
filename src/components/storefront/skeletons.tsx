@@ -14,11 +14,13 @@ function ProductCards({ count, gridCls }: { count: number; gridCls: string }) {
   return (
     <div className={gridCls}>
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i}>
-          <Skeleton className="product-image w-full rounded-lg" />
-          <div className="pt-1.5">
-            <Skeleton className="h-5 w-3/4" />
+        <div key={i} className="min-w-0">
+          <Skeleton className="product-image w-full rounded-md" />
+          <div className="pt-2">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="mt-0.5 h-4 w-1/2" />
             <Skeleton className="mt-1 h-5 w-1/3" />
+            <Skeleton className="mt-2.5 h-10 w-full rounded-md" />
           </div>
         </div>
       ))}
@@ -26,18 +28,18 @@ function ProductCards({ count, gridCls }: { count: number; gridCls: string }) {
   );
 }
 /** Shop grid geometry (cap xl:4 — cards never shrink at 2xl). */
-const SHOP_GRID = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-x-4 xl:grid-cols-4";
+const SHOP_GRID = "grid min-w-0 grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 xl:grid-cols-4";
 /** PRODUCT_GRID geometry (home/search/wishlist). */
-const WIDE_GRID = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";
+const WIDE_GRID = "grid min-w-0 grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";
 
 export function HomePageSkeleton() {
   return (
     <div role="status" aria-label="Loading home" className={`${containerWide} pb-4`}>
-      <Skeleton className="-mx-4 min-h-[320px] w-[calc(100%+2rem)] rounded-none sm:mx-0 sm:mt-4 sm:min-h-[400px] sm:w-full sm:rounded-lg md:min-h-[min(56svh,34rem)]" />
-      <div className="mt-3 grid grid-cols-2 border-y border-border md:mt-5 md:grid-cols-4">
+      <Skeleton className="-mx-4 min-h-[21rem] w-[calc(100%+2rem)] rounded-none sm:mx-0 sm:mt-4 sm:min-h-[26rem] sm:w-full sm:rounded-lg md:min-h-[min(58svh,36rem)]" />
+      <div className="mt-4 grid grid-cols-2 border-y border-border md:mt-6 md:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="flex items-center gap-2 px-2.5 py-2.5">
-            <Skeleton className="h-4 w-4 shrink-0" />
+          <div key={i} className="flex items-start gap-2.5 px-3 py-3.5 sm:px-4">
+            <Skeleton className="mt-0.5 h-[18px] w-[18px] shrink-0" />
             <span className="min-w-0 flex-1">
               <Skeleton className="h-4 w-3/4" />
               <Skeleton className="mt-1 h-3 w-1/2" />
@@ -47,7 +49,7 @@ export function HomePageSkeleton() {
       </div>
       <section className="mt-6 md:mt-10">
         <Skeleton className="h-8 w-48" />
-        <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-6">
+        <div className="mt-4 grid grid-cols-3 gap-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="aspect-square rounded-lg sm:aspect-[4/5]" />
           ))}
@@ -69,15 +71,20 @@ export function ShopPageSkeleton() {
         <Skeleton className="h-9 w-36" />
         <Skeleton className="h-5 w-24" />
       </div>
-      <div className="mt-3 grid gap-x-8 gap-y-4 lg:grid-cols-[250px_1fr]">
+      <div className="mt-3 flex gap-2 overflow-hidden">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-10 w-24 shrink-0 rounded-md" />
+        ))}
+      </div>
+      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-4 lg:grid-cols-[250px_minmax(0,1fr)]">
         <div className="hidden lg:block">
           <Skeleton className="h-11 w-full" />
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="mt-2 h-11 w-full" />
           ))}
         </div>
-        <div className="lg:col-start-2">
-          <Skeleton className="h-11 w-full rounded-lg" />
+        <div className="min-w-0 lg:col-start-2">
+          <Skeleton className="h-10 w-full rounded-md" />
           <ProductCards count={8} gridCls={`mt-4 ${SHOP_GRID}`} />
         </div>
       </div>
@@ -90,8 +97,8 @@ export function SearchPageSkeleton() {
     <div role="status" aria-label="Loading search" className={`${containerWide} py-4 sm:py-6`}>
       <Skeleton className="h-9 w-32" />
       <div className="mt-4 flex gap-2">
-        <Skeleton className="h-11 min-w-0 flex-1" />
-        <Skeleton className="h-11 w-24 shrink-0" />
+        <Skeleton className="h-10 min-w-0 flex-1 rounded-md" />
+        <Skeleton className="h-10 w-24 shrink-0 rounded-md" />
       </div>
       <ProductCards count={10} gridCls={`mt-6 ${WIDE_GRID}`} />
     </div>
@@ -112,7 +119,7 @@ export function ProductPageSkeleton() {
   return (
     <div role="status" aria-label="Loading product" className={`${containerWide} py-4 sm:py-6`}>
       <Skeleton className="mb-3 h-8 w-56" />
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-[minmax(0,34rem)_1fr] lg:gap-10">
+      <div className="grid gap-5 md:grid-cols-2 md:gap-8 lg:grid-cols-[minmax(0,34rem)_1fr] lg:gap-10">
         <div className="min-w-0">
           <Skeleton className="product-image -mx-4 w-[calc(100%+2rem)] rounded-none sm:mx-0 sm:w-full sm:rounded-lg" />
           <div className="mt-3 hidden gap-2 sm:flex">
@@ -124,7 +131,9 @@ export function ProductPageSkeleton() {
         <div>
           <Skeleton className="h-5 w-28" />
           <Skeleton className="mt-1 h-9 w-3/4" />
-          <Skeleton className="mt-3 h-8 w-40" />
+          <Skeleton className="mt-1.5 h-5 w-40" />
+          <Skeleton className="mt-2 h-5 w-full" />
+          <Skeleton className="mt-2.5 h-8 w-40" />
           <Skeleton className="mt-2 h-5 w-48" />
           <Skeleton className="mt-5 h-5 w-24" />
           <div className="mt-2 flex flex-wrap gap-2">
@@ -132,13 +141,14 @@ export function ProductPageSkeleton() {
               <Skeleton key={i} className="h-11 w-14" />
             ))}
           </div>
-          <div className="mt-6 flex items-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
             <Skeleton className="h-11 w-32 shrink-0" />
-            <Skeleton className="h-11 min-w-0 flex-1" />
-            <Skeleton className="h-11 w-11 shrink-0 rounded-full" />
+            <Skeleton className="h-11 min-w-32 flex-1" />
+            <Skeleton className="h-11 min-w-32 flex-1" />
+            <Skeleton className="h-11 w-11 shrink-0 rounded-md" />
           </div>
           <div className="mt-6 border-y border-border">
-            {Array.from({ length: 3 }).map((_, i) => (
+            {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="my-2.5 h-5 w-2/3" />
             ))}
           </div>
@@ -172,7 +182,7 @@ export function CartPageSkeleton() {
       <Skeleton className="h-9 w-32" />
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_360px] lg:gap-8">
         <CartRows count={3} />
-        <Skeleton className="h-64 rounded-lg" />
+        <Skeleton className="h-80 rounded-lg" />
       </div>
     </div>
   );
@@ -194,16 +204,20 @@ function FormFields({ count }: { count: number }) {
 export function CheckoutPageSkeleton() {
   return (
     <div role="status" aria-label="Loading checkout" className={`${containerWide} py-4 sm:py-6`}>
-      <Skeleton className="mb-6 h-9 w-40" />
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px] lg:gap-8">
-        <div className="space-y-6">
-          <div><Skeleton className="mb-3 h-7 w-36" /><FormFields count={2} /></div>
-          <div><Skeleton className="mb-3 h-7 w-44" /><FormFields count={2} /></div>
+      <Skeleton className="h-7 w-32" />
+      <Skeleton className="mb-4 mt-1 h-4 w-64 max-w-full" />
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_360px] lg:gap-8">
+        <div className="space-y-5">
+          <Skeleton className="h-11 w-full rounded-md lg:hidden" />
+          <div><Skeleton className="mb-2.5 h-6 w-32" /><FormFields count={2} /></div>
+          <div><Skeleton className="mb-2.5 h-6 w-40" /><FormFields count={2} />
+            <Skeleton className="mt-3 h-16 w-full" /></div>
           <div>
-            <Skeleton className="mb-3 h-7 w-28" />
+            <Skeleton className="mb-2.5 h-6 w-24" />
             <Skeleton className="h-14 w-full rounded-lg" />
             <Skeleton className="mt-2 h-14 w-full rounded-lg" />
           </div>
+          <Skeleton className="h-12 w-full" />
         </div>
         <Skeleton className="h-80 rounded-lg" />
       </div>
