@@ -13,7 +13,16 @@ const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", displa
 const dmSans = DM_Sans({ subsets: ["latin"], variable: "--font-dm-sans", display: "swap" });
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
 const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair", display: "swap" });
-const fontVars = [inter, manrope, dmSans, fraunces, playfair].map((f) => f.variable).join(" ");
+/* Only the selected face's variable class goes on <html>, so next/font
+   preloads just that font (serif options pair with Inter for body). */
+const FONT_VARS: Record<string, string> = {
+  inter: inter.variable,
+  manrope: manrope.variable,
+  "dm-sans": dmSans.variable,
+  fraunces: `${inter.variable} ${fraunces.variable}`,
+  playfair: `${inter.variable} ${playfair.variable}`,
+  system: "",
+};
 
 /* Default brand/accent sentinels: only customised colours are inlined (as
    --*-custom so dark-mode derivations in tokens.css still apply). */
@@ -81,7 +90,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const themeScript = `(function(){try{var m=${JSON.stringify(mode)};var t=localStorage.getItem("theme-preference");if(t!=="light"&&t!=="dark")t=m==="system"?(window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):m;document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme=${JSON.stringify(mode === "dark" ? "dark" : "light")};}})();`;
   // Pixels live in the storefront layout only — never admin/login/setup.
   return (
-    <html lang="en" data-theme={mode === "system" ? undefined : mode} data-theme-mode={mode} data-font={config.theme.font} className={fontVars} style={vars as React.CSSProperties} suppressHydrationWarning>
+    <html lang="en" data-theme={mode === "system" ? undefined : mode} data-theme-mode={mode} data-font={config.theme.font} className={FONT_VARS[config.theme.font] ?? inter.variable} style={vars as React.CSSProperties} suppressHydrationWarning>
       <body className="antialiased">
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <ToastProvider>{children}</ToastProvider>

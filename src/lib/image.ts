@@ -20,3 +20,4 @@ export function srcSetFor(url: string, widths: number[] = [320, 480, 640, 828, 1
 }
 export const CARD_SIZES = "(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw";
 export const PDP_SIZES = "(max-width: 768px) 100vw, 50vw";
+export const THUMB_SIZES = "48px";

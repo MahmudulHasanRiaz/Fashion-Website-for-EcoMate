@@ -819,8 +819,18 @@ export async function handleBridgeRequest(
 ): Promise<BridgeResult> {
   const deliveryId = headers.get("x-ecomate-delivery-id");
   // Only record deliveries from an authenticated caller (no id poisoning).
+  // Dedupe only after BOTH bearer and (when present) HMAC verify: a
+  // bad-signature call must not poison a delivery id for the genuine retry.
   const authed = isBridgeRoute(path) && await loadBridgeConfig()
-    .then((c) => Boolean(c && bearerOk(headers.get("authorization"), c.bridgeKey)))
+    .then((c) => {
+      if (!c || !bearerOk(headers.get("authorization"), c.bridgeKey)) return false;
+      const signature = headers.get("x-ecomate-signature");
+      if (signature) return verifyDelivery(c.webhookSecret,
+        { signature, deliveryId: headers.get("x-ecomate-delivery-id"),
+          timestamp: headers.get("x-ecomate-timestamp") }, rawBody) === "ok";
+      return !(method !== "GET" && c.webhookSecret &&
+        process.env.BRIDGE_REQUIRE_HMAC === "true");
+    })
     .catch(() => false);
   const mutating = method !== "GET" && authed;
   if (deliveryId && mutating) {

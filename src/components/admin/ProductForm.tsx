@@ -95,15 +95,15 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                 <Field label="Colours (comma separated)"><input name="colours" value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Black, White" className={inputCls} /></Field>
                 <Field label={`Price (${currencySymbol})`} required={status === "published"}
                   error={priceMissing ? `A published product needs a price above ${currencySymbol}0 — otherwise it is saved as draft.` : undefined}>
-                  <input name="price" type="number" step="0.01" min="0" inputMode="decimal" placeholder="e.g. 1450"
+                  <input name="price" type="number" step="0.01" max="1000000" min="0" inputMode="decimal" placeholder="e.g. 1450"
                     value={price} onChange={(e) => setPrice(e.target.value)}
                     aria-invalid={priceMissing || undefined} className={`${inputCls} tabular-nums`} />
                 </Field>
                 <Field label={`Compare-at price (${currencySymbol})`} hint="Shown struck through when higher than the price.">
-                  <input name="compareAtPrice" type="number" step="0.01" min="0" inputMode="decimal" defaultValue={data.compareAtPrice ? data.compareAtPrice / 100 : ""} className={`${inputCls} tabular-nums`} />
+                  <input name="compareAtPrice" type="number" step="0.01" max="1000000" min="0" inputMode="decimal" defaultValue={data.compareAtPrice ? data.compareAtPrice / 100 : ""} className={`${inputCls} tabular-nums`} />
                 </Field>
                 <Field label={`Cost price (${currencySymbol})`} hint="Private. Never shown to customers.">
-                  <input name="costPrice" type="number" step="0.01" min="0" inputMode="decimal" placeholder="Optional"
+                  <input name="costPrice" type="number" step="0.01" max="1000000" min="0" inputMode="decimal" placeholder="Optional"
                     defaultValue={data.costPrice ? data.costPrice / 100 : ""} className={`${inputCls} tabular-nums`} />
                 </Field>
                 <Field label="Stock quantity (per variant)">
@@ -123,7 +123,7 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                         {[v.size, v.colour].filter(Boolean).join(" / ") || "Default"}
                       </span>
                       <Field label={`Price (${currencySymbol})`}>
-                        <input name={`variantPrice_${v.id}`} type="number" min="0" step="0.01" inputMode="decimal"
+                        <input name={`variantPrice_${v.id}`} type="number" min="0" step="0.01" max="1000000" inputMode="decimal"
                           defaultValue={v.price / 100} className={`${inputCls} text-right tabular-nums`} />
                       </Field>
                       <Field label="Stock">

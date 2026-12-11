@@ -252,7 +252,7 @@ export async function seedDemoData(): Promise<DemoSeedResult> {
 
   if (plan.insertCoupon) {
     await db.execute(sql`INSERT INTO coupons (id,code,type,value,min_subtotal,max_discount,active,used_count,is_demo,created_at,updated_at)
-      VALUES (${randomUUID()},${DEMO_COUPON_CODE},'percent',10,100000,30000,1,0,1,${now},${now})`);
+      VALUES (${randomUUID()},${DEMO_COUPON_CODE},'percent',10,100000,30000,0,0,1,${now},${now})`); // disabled: demo coupon must never discount a real order
   }
   for (const [i, [name, number, type]] of plan.gatewaysToInsert.entries()) {
     // Demo gateways are DISABLED: the placeholder number must never be

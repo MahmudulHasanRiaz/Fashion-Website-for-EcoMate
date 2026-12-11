@@ -28,16 +28,16 @@ function CouponFields({ coupon, currencySymbol }: { coupon?: typeof coupons.$inf
           </select>
         </Field>
         <Field label="Value" required hint="Percent coupons: 1–100. Fixed coupons: amount in taka.">
-          <input name="value" type="number" required min="0.01" step="0.01" inputMode="decimal"
+          <input name="value" type="number" required min="0.01" step="0.01" max="1000000" inputMode="decimal"
             defaultValue={coupon ? (coupon.type === "fixed" ? coupon.value / 100 : coupon.value) : ""}
             className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label={`Minimum subtotal (${currencySymbol})`}>
-          <input name="minSubtotal" type="number" min="0" step="0.01" inputMode="decimal"
+          <input name="minSubtotal" type="number" min="0" step="0.01" max="1000000" inputMode="decimal"
             defaultValue={coupon && coupon.minSubtotal ? coupon.minSubtotal / 100 : ""} className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label={`Maximum discount (${currencySymbol}, optional)`}>
-          <input name="maxDiscount" type="number" min="0" step="0.01" inputMode="decimal"
+          <input name="maxDiscount" type="number" min="0" step="0.01" max="1000000" inputMode="decimal"
             defaultValue={coupon?.maxDiscount ? coupon.maxDiscount / 100 : ""} className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label="Usage limit (optional)">

@@ -6,7 +6,9 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const dark = config.theme.mode === "dark";
   return {
     name: config.storeName, short_name: config.storeName,
-    description: config.seo.description || config.content.seoFallbackDescription,
+    description: config.seo.description || (config.codEnabled
+      ? config.content.seoFallbackDescription
+      : config.content.seoFallbackDescription.replace(/\s*cash on delivery[^.]*\.?/i, "").trim()),
     id: "/", start_url: "/", scope: "/", display: "standalone",
     orientation: "portrait", lang: "en-BD", dir: "ltr", categories: ["shopping"],
     background_color: dark ? "#0a0a0b" : "#f4f4f5", theme_color: dark ? "#0a0a0b" : brand,

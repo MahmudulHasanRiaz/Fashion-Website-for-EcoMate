@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireStaff } from "@/server/auth/session";
 import { formatDhakaDate } from "@/lib/date";
-import { and, count, desc, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { blockedContacts, customers, orders } from "@/server/db/schema";
 import { deleteBlocked, saveBlocked } from "@/server/admin/actions";
@@ -45,7 +45,7 @@ export default async function CustomersPage({ searchParams }: {
   const stats = new Map<string, { count: number; total: number; last: Date | null }>();
   if (rows.length) {
     const agg = await db.select({ phone: orders.phone, count: sql<number>`count(*)`, total: sql<number>`coalesce(sum(${orders.total}),0)`, last: sql<string | null>`max(${orders.createdAt})` })
-      .from(orders).where(inArray(orders.phone, rows.map((r) => r.phone))).groupBy(orders.phone);
+      .from(orders).where(and(inArray(orders.phone, rows.map((r) => r.phone)), eq(orders.isDemo, false))).groupBy(orders.phone);
     for (const a of agg) stats.set(a.phone, { count: Number(a.count), total: Number(a.total), last: a.last ? new Date(a.last) : null });
   }
   const filtersActive = Boolean(q || account);

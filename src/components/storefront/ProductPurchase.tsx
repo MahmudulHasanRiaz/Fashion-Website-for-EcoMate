@@ -38,7 +38,7 @@ import { RichText } from "./RichText";
 import { qtyBtnCls, qtyCountCls } from "./recipes";
 import { sortSizes, sortVariantsBySize } from "./size-order";
 import { track } from "./track";
-import { PDP_SIZES, srcSetFor } from "@/lib/image";
+import { PDP_SIZES, THUMB_SIZES, srcSetFor } from "@/lib/image";
 import { useSiteContent } from "./SiteContentProvider";
 
 export interface PurchaseInfo {
@@ -357,6 +357,8 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
               >
                 <img
                   src={image.url}
+                  srcSet={srcSetFor(image.url, [96, 192])}
+                  sizes={THUMB_SIZES}
                   alt=""
                   loading="lazy"
                   decoding="async"

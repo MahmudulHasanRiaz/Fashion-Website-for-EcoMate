@@ -57,7 +57,9 @@ export async function Footer() {
   ].filter((s) => s.href);
   const year = new Date().getFullYear();
   const c = config.content; // admin-editable copy; empty hides the element
-  const tagline = config.codEnabled ? c.footerTaglineCod : c.footerTagline;
+  const rawTagline = config.codEnabled ? c.footerTaglineCod : c.footerTagline;
+  const tagline = config.trust.delivery ? rawTagline
+    : rawTagline.replace(/,?\s*delivered all over Bangladesh/i, "").replace(/\s{2,}/g, " ");
   return (
     <footer className="mt-6 border-t border-border bg-surface pb-(--bottom-nav-h) md:mt-10 md:pb-0 print:hidden">
       {/* Mobile sections: brand/contact, Shop|Help, Policies — hairline

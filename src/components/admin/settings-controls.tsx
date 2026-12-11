@@ -31,7 +31,7 @@ export function DistrictChargesEditor({ initial, currencySymbol }: { currencySym
           </div>
           <div className="w-24 shrink-0">
             <Field label={`Charge (${currencySymbol})`}>
-              <input name="districtCharge" type="number" min="0" step="0.01" inputMode="decimal"
+              <input name="districtCharge" type="number" min="0" step="0.01" max="1000000" inputMode="decimal"
                 defaultValue={row.charge / 100} className={`${inputCls} text-right tabular-nums`} />
             </Field>
           </div>
@@ -44,7 +44,7 @@ export function DistrictChargesEditor({ initial, currencySymbol }: { currencySym
             <div className="w-16"><Field label="ETA from"><input name="districtEtaMin" type="number" min="0" defaultValue={row.etaMin ?? ""} className={`${inputCls} tabular-nums`} /></Field></div>
             <div className="w-16"><Field label="to"><input name="districtEtaMax" type="number" min="0" defaultValue={row.etaMax ?? ""} className={`${inputCls} tabular-nums`} /></Field></div>
             <div className="w-24"><Field label="Unit"><select name="districtEtaUnit" defaultValue={row.etaUnit ?? "days"} className={selectCls}><option value="days">days</option><option value="hours">hours</option></select></Field></div>
-            <div className="w-24"><Field label={`Free above (${currencySymbol})`}><input name="districtFreeMin" type="number" min="0" step="0.01" defaultValue={row.freeMin ? row.freeMin / 100 : ""} placeholder="Global" className={`${inputCls} tabular-nums`} /></Field></div>
+            <div className="w-24"><Field label={`Free above (${currencySymbol})`}><input name="districtFreeMin" type="number" min="0" step="0.01" max="1000000" defaultValue={row.freeMin ? row.freeMin / 100 : ""} placeholder="Global" className={`${inputCls} tabular-nums`} /></Field></div>
           </div>
           <button type="button" aria-label={`Remove ${row.district || "district"} charge`}
             onClick={() => setRows((r) => r.filter((x) => x.id !== row.id))}

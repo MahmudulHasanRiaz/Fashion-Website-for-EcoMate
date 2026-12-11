@@ -136,8 +136,8 @@ export default async function SettingsPage({ searchParams }: {
                     <option value="options">Customer picks option</option>
                   </select></Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label={`Default charge (${config.currency.symbol})`}><input name="defaultCharge" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.defaultCharge / 100} className={`${inputCls} tabular-nums`} /></Field>
-                  <Field label={`Free delivery above (${config.currency.symbol}, 0 = off)`}><input name="freeDeliveryMin" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.freeDeliveryMin / 100} className={`${inputCls} tabular-nums`} /></Field>
+                  <Field label={`Default charge (${config.currency.symbol})`}><input name="defaultCharge" type="number" min="0" step="0.01" max="1000000" inputMode="decimal" defaultValue={config.shipping.defaultCharge / 100} className={`${inputCls} tabular-nums`} /></Field>
+                  <Field label={`Free delivery above (${config.currency.symbol}, 0 = off)`}><input name="freeDeliveryMin" type="number" min="0" step="0.01" max="1000000" inputMode="decimal" defaultValue={config.shipping.freeDeliveryMin / 100} className={`${inputCls} tabular-nums`} /></Field>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-4">
                   <Field label="Other areas label"><input name="otherAreaLabel" defaultValue={config.shipping.otherAreaLabel} className={inputCls} /></Field>
@@ -312,13 +312,13 @@ function ZoneFields({ zone, currencySymbol }: { zone?: typeof deliveryZones.$inf
         <input autoComplete="off" name="name" required defaultValue={zone?.name ?? ""} placeholder="Inside Dhaka" className={inputCls} />
       </Field>
       <Field label={`Charge (${currencySymbol})`} required>
-        <input name="charge" type="number" min="0" step="0.01" inputMode="decimal" required
+        <input name="charge" type="number" min="0" step="0.01" max="1000000" inputMode="decimal" required
           defaultValue={zone ? zone.charge / 100 : ""} className={`${inputCls} tabular-nums`} />
       </Field>
       <Field label="ETA from"><input name="etaMin" type="number" min="0" defaultValue={zone?.etaMin ?? ""} className={`${inputCls} tabular-nums`} /></Field>
       <Field label="ETA to"><input name="etaMax" type="number" min="0" defaultValue={zone?.etaMax ?? ""} className={`${inputCls} tabular-nums`} /></Field>
       <Field label="ETA unit"><select name="etaUnit" defaultValue={zone?.etaUnit ?? "days"} className={selectCls}><option value="days">days</option><option value="hours">hours</option></select></Field>
-      <Field label={`Free above (${currencySymbol}, blank = global)`}><input name="freeMin" type="number" min="0" step="0.01" defaultValue={zone?.freeMin ? zone.freeMin / 100 : ""} className={`${inputCls} tabular-nums`} /></Field>
+      <Field label={`Free above (${currencySymbol}, blank = global)`}><input name="freeMin" type="number" min="0" step="0.01" max="1000000" defaultValue={zone?.freeMin ? zone.freeMin / 100 : ""} className={`${inputCls} tabular-nums`} /></Field>
       <div><SubmitButton admin>{zone ? "Save zone" : "Add zone"}</SubmitButton></div>
     </form>
   );

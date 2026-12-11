@@ -11,7 +11,7 @@ export interface OrderView {
 }
 export async function getOrder(number: string, phone: string): Promise<OrderView | null> {
   if (!isDbConfigured()) return null;
-  const [rows] = await getDb().execute(sql`SELECT * FROM orders WHERE number = ${number} AND (phone = ${normalizePhone(phone)} OR phone = ${phone}) LIMIT 1`);
+  const [rows] = await getDb().execute(sql`SELECT * FROM orders WHERE number = ${number} AND is_demo = 0 AND (phone = ${normalizePhone(phone)} OR phone = ${phone}) LIMIT 1`);
   const o = (rows as unknown as Record<string, unknown>[])[0];
   if (!o) return null;
   const [itemRows] = await getDb().execute(sql`
@@ -44,7 +44,7 @@ export async function getOrder(number: string, phone: string): Promise<OrderView
  *  against order.phone before rendering (see order-access.ts). */
 export async function getOrderByNumber(number: string): Promise<OrderView | null> {
   if (!isDbConfigured()) return null;
-  const [rows] = await getDb().execute(sql`SELECT phone FROM orders WHERE number = ${number} LIMIT 1`);
+  const [rows] = await getDb().execute(sql`SELECT phone FROM orders WHERE number = ${number} AND is_demo = 0 LIMIT 1`);
   const o = (rows as unknown as Record<string, unknown>[])[0];
   if (!o) return null;
   return getOrder(number, String(o.phone));

@@ -1,5 +1,6 @@
 "use server";
 import { parseDhakaDateTimeLocal } from "@/lib/date";
+import { takaToPoisha } from "@/lib/money";
 import { formatBdPhoneNational, isValidBdPhone, normalizePhone } from "@/lib/phone";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -50,7 +51,7 @@ const now = () => new Date();
 // slugify from @/lib/slug: stable hash for Bangla-only names.
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const num = (f: FormData, k: string, d = 0) => { const n = Number(f.get(k)); return Number.isFinite(n) ? Math.round(n) : d; };
-const taka = (f: FormData, k: string) => Math.round((Number(f.get(k)) || 0) * 100); // form taka -> poisha
+const taka = (f: FormData, k: string) => takaToPoisha(f.get(k)); // bounded form taka -> poisha
 async function guard(min: "staff" | "manager" | "owner" = "manager") {
   const staff = await requireStaff(min);
   if (!staff) redirect("/admin/login");
@@ -128,7 +129,7 @@ export async function saveProduct(f: FormData) {
       const found = byKey0.get(keyOf0(c.size, c.colour));
       const field = found ? f.get(`variantPrice_${found.id}`) : null;
       const resulting = field !== null && String(field) !== ""
-        ? Math.round((Number(field) || 0) * 100) : found ? found.price : price;
+        ? takaToPoisha(field) : found ? found.price : price;
       if (resulting <= 0)
         fail("/admin/products", "Every variant price must be above 0.");
     }
@@ -171,7 +172,7 @@ export async function saveProduct(f: FormData) {
         const priceField = f.get(`variantPrice_${found.id}`);
         const stockField = f.get(`variantStock_${found.id}`);
         const vPrice = priceField !== null && String(priceField) !== ""
-          ? Math.round((Number(priceField) || 0) * 100) : found.price;
+          ? takaToPoisha(priceField) : found.price;
         const vStock = stockField !== null && String(stockField) !== ""
           ? Math.max(0, Math.round(Number(stockField) || 0)) : found.stockQty;
         await tx.update(t.variants).set({
@@ -435,6 +436,15 @@ export async function removeDemoData() {
       .map((g) => g.id);
     if (removableGateways.length)
       await tx.delete(t.manualGateways).where(inArray(t.manualGateways.id, removableGateways));
+    // Demo library assets not referenced by any remaining row.
+    const referencedUrls = await idSet(sql`SELECT url AS pid FROM media
+      UNION SELECT image FROM categories WHERE image IS NOT NULL
+      UNION SELECT image FROM content_blocks WHERE image IS NOT NULL
+      UNION SELECT image FROM size_charts WHERE image IS NOT NULL`, "pid");
+    const demoAssets = await tx.select().from(t.mediaAssets).where(eq(t.mediaAssets.isDemo, true));
+    const removableAssets = demoAssets.filter((a) => !referencedUrls.has(a.url)).map((a) => a.id);
+    if (removableAssets.length)
+      await tx.delete(t.mediaAssets).where(inArray(t.mediaAssets.id, removableAssets));
     await tx.delete(t.contentBlocks).where(eq(t.contentBlocks.isDemo, true));
     await tx.delete(t.cmsPages).where(eq(t.cmsPages.isDemo, true));
     await tx.delete(t.deliveryZones).where(eq(t.deliveryZones.isDemo, true));
@@ -908,7 +918,7 @@ export async function saveShippingSettings(f: FormData) {
     if (etaMax > 0) districtEtas[d] = { min: Math.min(etaMin || etaMax, etaMax), max: etaMax,
       unit: String(f.getAll("districtEtaUnit")[i]) === "hours" ? "hours" : "days" };
     const freeRaw = String(f.getAll("districtFreeMin")[i] ?? "").trim();
-    const free = Math.round((Number(freeRaw) || 0) * 100);
+    const free = takaToPoisha(freeRaw);
     if (freeRaw && (!Number.isFinite(Number(freeRaw)) || free < 0))
       failDelivery(`Free-delivery threshold for ${d} cannot be negative.`);
     if (free > 0) districtFreeMins[d] = free;

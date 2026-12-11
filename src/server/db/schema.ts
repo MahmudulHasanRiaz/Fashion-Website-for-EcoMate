@@ -374,6 +374,9 @@ export const orders = mysqlTable("orders", {
   index("orders_updated_idx").on(t.updatedAt, t.id),
   index("orders_created_idx").on(t.createdAt, t.id),
   index("orders_source_created_idx").on(t.source, t.createdAt),
+  index("orders_demo_created_status_idx").on(t.isDemo, t.createdAt, t.status),
+  index("orders_demo_status_idx").on(t.isDemo, t.status, t.createdAt),
+  index("orders_demo_payment_idx").on(t.isDemo, t.paymentStatus),
 ]);
 
 /** Daily order-number sequence: one row per Asia/Dhaka day, incremented
