@@ -3,7 +3,6 @@ import { and, count, desc, eq, like, or } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { products, categories } from "@/server/db/schema";
 import { deleteProduct, duplicateProduct, setProductStatus } from "@/server/admin/actions";
-import { DemoBanner } from "@/components/admin/DemoDataButton";
 import { requireStaff } from "@/server/auth/session";
 export const metadata = { title: "Products" };
 import { loadStoreConfig } from "@/server/settings/load";
@@ -14,9 +13,9 @@ import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/componen
 
 export const dynamic = "force-dynamic";
 export default async function ProductsPage({ searchParams }: {
-  searchParams: Promise<{ q?: string; status?: string; category?: string; stock?: string; page?: string; saved?: string; demo?: string; error?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; category?: string; stock?: string; page?: string; saved?: string; error?: string }>;
 }) {
-  const { q = "", status = "", category = "", stock = "", saved, demo, error } = await searchParams;
+  const { q = "", status = "", category = "", stock = "", saved, error } = await searchParams;
   const requestedPage = parsePage((await searchParams).page);
   const db = getDb();
   // All filters combine (AND) — search no longer silently ignores status.
@@ -44,9 +43,9 @@ export default async function ProductsPage({ searchParams }: {
   const statusBadge = (p: typeof rows[number]) => (
     <Badge tone={p.status === "published" ? "success" : "neutral"}>{p.status}</Badge>
   );
-  const actCls = "inline-flex min-h-9 items-center rounded-md border border-border-strong px-2.5 text-xs font-semibold hover:bg-surface";
+  const actCls = "inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-md border border-border-strong px-3 text-xs font-semibold hover:bg-surface";
   const rowActions = (p: typeof rows[number]) => (
-    <span className="flex flex-wrap items-center justify-end gap-1.5">
+    <span className="flex flex-wrap items-center gap-1.5 md:justify-end">
       <Link href={`/admin/products/${p.id}`} className={actCls}>{p.source === "ecomate" ? "View" : "Edit"}</Link>
       <form action={duplicateProduct}><input type="hidden" name="id" value={p.id} />
         <button type="submit" className={actCls}>Duplicate</button></form>
@@ -71,7 +70,6 @@ export default async function ProductsPage({ searchParams }: {
         </div>
       </PageHeader>
       <SavedBanner saved={saved} />
-      <DemoBanner demo={demo} />
       {error === "price-needed" && (
         <AdminAlert tone="danger">
           Product saved as draft: a published product needs a price above ৳0. Set a price, then publish.
@@ -134,14 +132,14 @@ export default async function ProductsPage({ searchParams }: {
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {statusBadge(p)}{stockBadge(p)}
-                  <span className="ml-auto">{rowActions(p)}</span>
                 </div>
+                <div className="mt-2.5 border-t border-border pt-2.5">{rowActions(p)}</div>
               </MobileCard>
             ))}
           </div>
           <div className={tableWrapCls}>
             <table className={tableCls}>
-              <colgroup><col /><col className="w-[18%]" /><col className="w-[13%]" /><col className="w-[13%]" /><col className="w-[12%]" /><col className="w-64" /></colgroup>
+              <colgroup><col /><col className="w-[18%]" /><col className="w-[13%]" /><col className="w-[13%]" /><col className="w-[12%]" /><col className="w-80" /></colgroup>
               <thead><tr className="border-b border-border bg-surface">
                 <th scope="col" className={thCls}>Product</th><th scope="col" className={thCls}>Category</th>
                 <th scope="col" className={thNumCls}>Price</th><th scope="col" className={thCls}>Stock</th>

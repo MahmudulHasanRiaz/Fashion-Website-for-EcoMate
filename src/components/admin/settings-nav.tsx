@@ -3,17 +3,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { chipCls } from "./ui";
+import { SETTINGS_TABS, type SettingsTab } from "@/lib/settings-tabs";
 
-export const SETTINGS_TABS = [
-  ["store", "Store", "name phone email address currency cod exchange tracking pixel social hours seo"],
-  ["theme", "Theme", "logo favicon colour color font dark light brand"],
-  ["delivery", "Delivery", "charge zone eta free shipping district thana checkout fields"],
-  ["payment", "Payment", "bkash nagad gateway manual cod"],
-  ["storage", "Storage", "r2 s3 upload image media"],
-  ["email", "Email (SMTP)", "smtp mail password reset"],
-  ["data", "Data", "demo sample remove import export backup"],
-] as const;
-export type SettingsTab = (typeof SETTINGS_TABS)[number][0];
 
 /** One organised, searchable home for every configuration area. */
 export function SettingsNav({ tab }: { tab: SettingsTab }) {

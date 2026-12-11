@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { PasswordField, PASSWORD_HINT } from "@/components/PasswordField";
+import { PasswordField } from "@/components/PasswordField";
+import { PASSWORD_HINT } from "@/lib/password-hint";
 import { fetchJson } from "@/lib/fetch-json";
 import { buttonClasses, inputCls as sharedInputCls } from "@/components/ui/classes";
 export default function SetupPage() {

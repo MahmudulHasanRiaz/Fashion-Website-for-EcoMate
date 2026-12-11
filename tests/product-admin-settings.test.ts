@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { SETTINGS_TABS } from "@/components/admin/settings-nav";
+import { SETTINGS_TABS } from "@/lib/settings-tabs";
 
 const read = (p: string) => readFileSync(p, "utf8");
 

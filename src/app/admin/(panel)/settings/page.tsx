@@ -18,7 +18,9 @@ import { GuardedForm } from "@/components/admin/guarded-form";
 import { StepUpField } from "@/components/admin/step-up-field";
 import { CheckoutFieldOrderEditor, DistrictChargesEditor, LogoModeFields, StorageDriverFields, ThemeFields } from "@/components/admin/settings-controls";
 import { FONT_OPTIONS } from "@/theme/fonts";
-import { SettingsNav, SETTINGS_TABS, type SettingsTab } from "@/components/admin/settings-nav";
+import { SettingsNav } from "@/components/admin/settings-nav";
+import { resolveSettingsTab, type SettingsTab } from "@/lib/settings-tabs";
+import { SectionBoundary } from "@/components/admin/section-boundary";
 import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
@@ -30,7 +32,7 @@ export default async function SettingsPage({ searchParams }: {
 }) {
   await requireStaffPage("owner");
   const sp = await searchParams;
-  const tab: Tab = SETTINGS_TABS.some(([t]) => t === sp.tab) ? (sp.tab as Tab) : "store";
+  const tab: Tab = resolveSettingsTab(sp.tab);
   const db = getDb();
   // Each source falls back independently: one failing query/config must
   // never crash the whole Settings page (Boss crash report).
@@ -50,6 +52,7 @@ export default async function SettingsPage({ searchParams }: {
       <div className="max-w-3xl">
       <SettingsNav tab={tab} />
       <DemoBanner demo={sp.demo} />
+      <SectionBoundary key={tab} label="This settings section">
         {tab === "store" && (
           <Card title="Store">
             <GuardedForm action={saveStoreSettings} saveLabel="Save store settings" className="grid gap-3">
@@ -289,6 +292,7 @@ export default async function SettingsPage({ searchParams }: {
             </Card>
           </div>
         )}
+      </SectionBoundary>
       </div>
     </div>
   );

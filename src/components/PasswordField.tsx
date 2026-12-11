@@ -48,4 +48,4 @@ export function PasswordField({
   );
 }
 
-export const PASSWORD_HINT = "At least 8 characters. Use a mix of letters and numbers.";
+export { PASSWORD_HINT } from "@/lib/password-hint";

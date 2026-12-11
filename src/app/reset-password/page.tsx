@@ -3,7 +3,8 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { authClient } from "@/server/auth/client";
-import { PasswordField, PASSWORD_HINT } from "@/components/PasswordField";
+import { PasswordField } from "@/components/PasswordField";
+import { PASSWORD_HINT } from "@/lib/password-hint";
 import { NETWORK_ERROR } from "@/lib/fetch-json";
 import { buttonClasses } from "@/components/ui/classes";
 

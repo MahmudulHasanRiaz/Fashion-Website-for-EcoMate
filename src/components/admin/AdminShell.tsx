@@ -90,8 +90,9 @@ export function AdminShell({ children, notice, user, storeName = "Store Admin", 
       </aside>
       <div className="min-w-0 flex-1">
         {user && (
-          <div className="sticky top-0 z-(--z-sticky) flex items-center justify-end border-b border-border bg-background/95 px-3 py-1.5 backdrop-blur print:hidden sm:px-4 md:px-6">
-            <div className="relative">
+          <div className="sticky top-0 z-(--z-sticky) flex items-center justify-between gap-3 border-b border-border bg-background/95 px-3 py-1.5 backdrop-blur print:hidden sm:px-4 md:justify-end md:px-6">
+            <span className="min-w-0 truncate text-sm font-bold md:hidden">{storeName}</span>
+            <div className="relative shrink-0">
               <button type="button" onClick={() => setAccountOpen((v) => !v)} aria-expanded={accountOpen}
                 aria-haspopup="menu" aria-label={`Account: ${user.name}`}
                 className="flex min-h-10 items-center gap-2 rounded-full border border-border-strong py-0.5 pl-0.5 pr-3 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
