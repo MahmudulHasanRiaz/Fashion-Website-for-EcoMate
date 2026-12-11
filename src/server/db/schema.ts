@@ -134,6 +134,7 @@ export const products = mysqlTable("products", {
   // Denormalised from variants for fast archive listing/sort:
   price: int("price").notNull().default(0),
   compareAtPrice: int("compare_at_price"),
+  costPrice: int("cost_price"), // owner/manager only, never storefront
   inStock: boolean("in_stock").notNull().default(true),
   isFeatured: boolean("is_featured").notNull().default(false),
   soldCount: int("sold_count").notNull().default(0),
@@ -239,6 +240,7 @@ export const customers = mysqlTable("customers", {
   name: varchar("name", { length: 255 }).notNull(),
   phone: varchar("phone", { length: 32 }).notNull().unique(),
   email: varchar("email", { length: 255 }),
+  isDemo: boolean("is_demo").notNull().default(false),
   ...ts,
 }, (t) => [index("customers_created_idx").on(t.createdAt)]);
 
@@ -359,6 +361,7 @@ export const orders = mysqlTable("orders", {
   source: varchar("source", { length: 16 }).notNull().default("website"), // website | phone | whatsapp | facebook | walk_in
   manualDiscount: int("manual_discount").notNull().default(0), // by-hand part of discount (admin orders)
   createdBy: varchar("created_by", { length: 36 }), // staff user id for admin manual orders
+  isDemo: boolean("is_demo").notNull().default(false),
   ...ts,
 }, (t) => [
   index("orders_phone_idx").on(t.phone),
@@ -428,7 +431,7 @@ export const sizeCharts = mysqlTable("size_charts", {
   categoryId: varchar("category_id",{length:36}).references(()=>categories.id,{onDelete:"cascade"}),
   productId: varchar("product_id",{length:36}).references(()=>products.id,{onDelete:"cascade"}),
   image: text("image"),
-  rows: json("rows").notNull(), ...ts,
+  rows: json("rows").notNull(), isDemo: boolean("is_demo").notNull().default(false), ...ts,
 },(t)=>[index("size_charts_category_idx").on(t.categoryId),index("size_charts_product_idx").on(t.productId)]);
 
 /* ---------------- Bridge (Phase 3a) ---------------- */

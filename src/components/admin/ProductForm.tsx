@@ -13,7 +13,7 @@ export interface ProductImage { id: string; url: string; colour?: string | null;
 export interface ProductFormData {
   id?: string; name: string; slug: string; sku: string; description: string;
   categoryId: string; brandId: string; status: string; price: number; compareAtPrice: number | null;
-  sizes: string; colours: string; stockQty: number; isFeatured: boolean; tagIds: string[];
+  sizes: string; colours: string; stockQty: number; isFeatured: boolean; tagIds: string[]; costPrice?: number | null;
   seoTitle: string; seoDescription: string; source?: string;
   variants?: { id: string; size: string | null; colour: string | null; price: number; stockQty: number }[];
 }
@@ -77,7 +77,7 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                 <Field label="Slug (URL)" hint="Leave empty to generate from the name."><input autoComplete="off" name="slug" defaultValue={data.slug} className={inputCls} /></Field>
                 <Field label="Status" hint="New products start as draft until you publish.">
                   <select name="status" value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls}>
-                    <option value="draft">Draft</option><option value="published">Published</option>
+                    <option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option>
                   </select>
                 </Field>
               </div>
@@ -100,6 +100,10 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                 </Field>
                 <Field label="Compare-at price (৳)" hint="Shown struck through when higher than the price.">
                   <input name="compareAtPrice" type="number" step="0.01" min="0" inputMode="decimal" defaultValue={data.compareAtPrice ? data.compareAtPrice / 100 : ""} className={`${inputCls} tabular-nums`} />
+                </Field>
+                <Field label="Cost price (৳)" hint="Private. Never shown to customers.">
+                  <input name="costPrice" type="number" step="0.01" min="0" inputMode="decimal" placeholder="Optional"
+                    defaultValue={data.costPrice ? data.costPrice / 100 : ""} className={`${inputCls} tabular-nums`} />
                 </Field>
                 <Field label="Stock quantity (per variant)">
                   <input name="stockQty" type="number" min="0" step="1" inputMode="numeric" placeholder="0" defaultValue={data.stockQty > 0 ? data.stockQty : ""} className={`${inputCls} tabular-nums`} />

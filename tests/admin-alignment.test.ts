@@ -57,19 +57,19 @@ describe("admin alignment recipes", () => {
   });
 
   it("settings tabs bleed matches main padding and share body edge", () => {
-    const settings = read("src/app/admin/(panel)/settings/page.tsx");
+    const settings = read("src/components/admin/settings-nav.tsx");
     expect(settings).toContain("-mx-3");
     expect(settings).toContain("sm:-mx-4");
     expect(settings).not.toContain('className="-mx-4');
     expect(settings).toContain("chipCls(tab === value)");
   });
 
-  it("sidebar footer scrolls, identity truncates, appearance in More sheet", () => {
+  it("sidebar footer scrolls, identity truncates, appearance in account widget", () => {
     const shell = read("src/components/admin/AdminShell.tsx");
     expect(shell).toContain("h-svh");
     expect(shell).toContain("overflow-y-auto");
     expect(shell).not.toContain("break-all text-xs text-muted-foreground\" title={user.email}");
-    expect(shell.match(/ThemeToggle/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(shell).toContain('ThemeToggle variant="segmented"');
   });
 
   it("list tables use the table recipe with numeric alignment", () => {

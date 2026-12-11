@@ -5,7 +5,7 @@ import { alertCls, btnGhost } from "./ui";
 import { SubmitButton } from "@/components/ui/button";
 
 /** Owner one-click demo data with inline confirm (no browser dialogs). */
-export function DemoDataButton({ returnTo }: { returnTo: "/admin" | "/admin/products" }) {
+export function DemoDataButton({ returnTo = "/admin/settings?tab=data" }: { returnTo?: string }) {
   const [armed, setArmed] = useState(false);
   if (!armed) {
     return (
@@ -31,7 +31,7 @@ export function DemoDataButton({ returnTo }: { returnTo: "/admin" | "/admin/prod
 export function DemoBanner({ demo }: { demo?: string }) {
   if (!demo) return null;
   const messages: Record<string, { text: string; ok: boolean }> = {
-    added: { text: "Demo data added. You can remove it any time from Products.", ok: true },
+    added: { text: "Demo data added. You can remove it any time from Settings → Data.", ok: true },
     exists: { text: "Demo data is already present — nothing was changed.", ok: true },
     failed: { text: "Demo data could not be added. Please try again.", ok: false },
   };

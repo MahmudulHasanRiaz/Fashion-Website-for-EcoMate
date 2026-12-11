@@ -201,6 +201,7 @@ export async function seedDemoData(): Promise<DemoSeedResult> {
     blockKeys: new Set(blocks.map((r) => `${String(r.type)}:${String(r.title)}`)),
   });
   if (plan.nothingToDo) {
+    await seedDemoPeople(now);
     await seedLegalPages();
     return { status: "already-present", insertedProducts: 0, skippedProducts: plan.productsSkipped };
   }
@@ -271,6 +272,85 @@ export async function seedDemoData(): Promise<DemoSeedResult> {
     await db.execute(sql`INSERT INTO content_blocks (id,type,title,body,image,link,sort_order,active,is_demo,created_at,updated_at)
       VALUES (${randomUUID()},${type},${title},${body},${image ?? null},${link ?? null},${sort},1,1,${now},${now})`);
   }
+  await seedDemoPeople(now);
   await seedLegalPages();
   return { status: "seeded", insertedProducts: plan.productsToInsert.length, skippedProducts: plan.productsSkipped };
+}
+
+/** Demo people + orders + reviews so every admin area can be explored.
+ *  All rows is_demo=1 (or demo order numbers), insert-only by phone/number,
+ *  never overwrites real customers or orders. */
+export const DEMO_CUSTOMERS: [name: string, phone: string, email: string, district: string, thana: string][] = [
+  ["Fatema Rahman", "+8801711000001", "fatema@example.com", "Dhaka", "Mirpur"],
+  ["Arif Chowdhury", "+8801811000002", "arif@example.com", "Chattogram", "Pahartali"],
+  ["Nusrat Jahan", "+8801911000003", "nusrat@example.com", "Sylhet", "Sylhet Sadar"],
+  ["Tanvir Hasan", "+8801611000004", "tanvir@example.com", "Dhaka", "Uttara"],
+  ["Sharmin Akter", "+8801511000005", "sharmin@example.com", "Khulna", "Sonadanga"],
+  ["Mehedi Islam", "+8801311000006", "mehedi@example.com", "Rajshahi", "Boalia"],
+];
+export const DEMO_ORDERS: [number: string, customer: number, slug: string, qty: number, status: string, source: string, payment: string, daysAgo: number][] = [
+  ["DEMO-1001", 0, "cotton-kurti-floral", 1, "delivered", "website", "paid", 9],
+  ["DEMO-1002", 1, "premium-panjabi-ivory", 1, "delivered", "facebook", "paid", 7],
+  ["DEMO-1003", 2, "jamdani-saree-classic", 1, "shipped", "website", "unpaid", 3],
+  ["DEMO-1004", 3, "linen-shirt-sky", 2, "confirmed", "phone", "unpaid", 2],
+  ["DEMO-1005", 4, "summer-midi-dress", 1, "pending", "website", "unpaid", 1],
+  ["DEMO-1006", 5, "graphic-tee-dhaka", 2, "processing", "whatsapp", "pending_verification", 1],
+  ["DEMO-1007", 0, "embroidered-kurti-eid", 1, "pending", "website", "unpaid", 0],
+  ["DEMO-1008", 1, "kids-graphic-tee", 1, "cancelled", "walk_in", "unpaid", 5],
+];
+export const DEMO_REVIEWS: [slug: string, author: string, rating: number, title: string, body: string, status: string][] = [
+  ["cotton-kurti-floral", "Fatema Rahman", 5, "Lovely fabric", "Soft cotton, colour exactly like the photo. Delivered in two days.", "approved"],
+  ["premium-panjabi-ivory", "Arif Chowdhury", 5, "Perfect fit", "Stitching is neat and the ivory shade looks premium.", "approved"],
+  ["jamdani-saree-classic", "Nusrat Jahan", 4, "Beautiful weave", "Classic jamdani work. Packaging could be a little stronger.", "approved"],
+  ["linen-shirt-sky", "Tanvir Hasan", 5, "Great for summer", "Breathable linen, true to size.", "pending"],
+];
+
+async function seedDemoPeople(now: Date): Promise<void> {
+  const db = getDb();
+  const [existingCustomers, existingOrders, demoProducts, existingReviews, existingCharts] = await Promise.all([
+    queryRows(sql`SELECT phone FROM customers`),
+    queryRows(sql`SELECT number FROM orders`),
+    queryRows(sql`SELECT id, slug, name, sku, price FROM products WHERE is_demo = 1`),
+    queryRows(sql`SELECT product_id, author_name FROM reviews WHERE is_demo = 1`),
+    queryRows(sql`SELECT title FROM size_charts WHERE is_demo = 1`),
+  ]);
+  const phones = new Set(existingCustomers.map((r) => String(r.phone)));
+  for (const [name, phone, email] of DEMO_CUSTOMERS) {
+    if (phones.has(phone)) continue;
+    await db.execute(sql`INSERT INTO customers (id,name,phone,email,is_demo,created_at,updated_at)
+      VALUES (${randomUUID()},${name},${phone},${email},1,${now},${now})`);
+  }
+  const productBySlug = new Map(demoProducts.map((r) => [String(r.slug), r]));
+  const numbers = new Set(existingOrders.map((r) => String(r.number)));
+  for (const [number, ci, slug, qty, status, source, payment, daysAgo] of DEMO_ORDERS) {
+    const product = productBySlug.get(slug);
+    if (numbers.has(number) || !product) continue;
+    const [name, phone, email, district, thana] = DEMO_CUSTOMERS[ci]!;
+    const price = Number(product.price);
+    const subtotal = price * qty;
+    const delivery = district === "Dhaka" ? 6000 : 12000;
+    const placed = new Date(now.getTime() - daysAgo * 86400000);
+    await db.execute(sql`INSERT INTO orders
+      (number,customer_name,phone,email,district,thana,address_line,status,payment_method,payment_status,
+       subtotal,discount,delivery_charge,total,source,is_demo,created_at,updated_at)
+      VALUES (${number},${name},${phone},${email},${district},${thana},
+        ${"House 1, Road 2"},${status},${payment === "pending_verification" ? "manual" : "cod"},${payment},
+        ${subtotal},0,${delivery},${subtotal + delivery},${source},1,${placed},${placed})`);
+    const [row] = await queryRows(sql`SELECT id FROM orders WHERE number = ${number}`);
+    if (row) await db.execute(sql`INSERT INTO order_items (order_id,product_id,name,sku,price,qty)
+      VALUES (${Number(row.id)},${String(product.id)},${String(product.name)},${String(product.sku)},${price},${qty})`);
+  }
+  const reviewKeys = new Set(existingReviews.map((r) => `${String(r.product_id)}:${String(r.author_name)}`));
+  for (const [slug, author, rating, title, body, status] of DEMO_REVIEWS) {
+    const product = productBySlug.get(slug);
+    if (!product || reviewKeys.has(`${String(product.id)}:${author}`)) continue;
+    await db.execute(sql`INSERT INTO reviews (id,product_id,author_name,rating,title,body,status,source,is_demo,created_at,updated_at)
+      VALUES (${randomUUID()},${String(product.id)},${author},${rating},${title},${body},${status},'local',1,${now},${now})`);
+  }
+  if (!existingCharts.some((r) => String(r.title) === "Demo size chart")) {
+    await db.execute(sql`INSERT INTO size_charts (id,title,rows,is_demo,created_at,updated_at)
+      VALUES (${randomUUID()},'Demo size chart',
+        ${JSON.stringify([["Size", "Chest (in)", "Length (in)"], ["S", "38", "27"], ["M", "40", "28"], ["L", "42", "29"], ["XL", "44", "30"]])},
+        1,${now},${now})`);
+  }
 }

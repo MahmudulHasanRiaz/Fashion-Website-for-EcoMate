@@ -63,7 +63,10 @@ export default async function CustomersPage({ searchParams }: {
           </select>
         </Field>
       </form>
-      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <div className="mb-3 flex flex-wrap gap-1.5 text-xs font-medium">
+        <Badge>{total} customers</Badge><Badge>{blockedTotal} blocked</Badge>
+      </div>
+      <div className="grid items-start gap-3 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <div className="mb-2 flex items-center justify-between gap-2">
             <ResultsSummary page={page} total={total} noun="customers" />
@@ -89,14 +92,16 @@ export default async function CustomersPage({ searchParams }: {
                       </div>
                       <Badge>{c.userId ? "Account" : "Guest"}</Badge>
                     </div>
-                    <p className="mt-2 text-sm text-muted-foreground tabular-nums">
-                      {stats.get(c.phone)?.count ?? 0} orders · {formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)} spent
-                      {stats.get(c.phone)?.last ? ` · last ${formatDhakaDate(stats.get(c.phone)!.last!)}` : ""}
-                    </p>
-                    <Link href={ordersHref(c.phone)}
-                      className="mt-1 inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-ring">
-                      View orders
-                    </Link>
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <p className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
+                        {stats.get(c.phone)?.count ?? 0} orders · {formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}
+                        {stats.get(c.phone)?.last ? ` · ${formatDhakaDate(stats.get(c.phone)!.last!)}` : ""}
+                      </p>
+                      <Link href={ordersHref(c.phone)}
+                        className="shrink-0 rounded-md border border-border-strong px-2.5 py-1.5 text-xs font-semibold hover:bg-surface">
+                        Orders
+                      </Link>
+                    </div>
                   </MobileCard>
                 ))}
               </div>

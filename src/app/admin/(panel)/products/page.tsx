@@ -2,10 +2,9 @@ import Link from "next/link";
 import { and, count, desc, eq, like, or } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { products, categories } from "@/server/db/schema";
-import { deleteProduct, removeDemoData } from "@/server/admin/actions";
-import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
+import { deleteProduct, duplicateProduct, setProductStatus } from "@/server/admin/actions";
+import { DemoBanner } from "@/components/admin/DemoDataButton";
 import { requireStaff } from "@/server/auth/session";
-import { sql } from "drizzle-orm";
 export const metadata = { title: "Products" };
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
@@ -37,10 +36,7 @@ export default async function ProductsPage({ searchParams }: {
   const rows = await db.select().from(products).where(where)
     .orderBy(desc(products.createdAt)).limit(ADMIN_PER_PAGE).offset((page - 1) * ADMIN_PER_PAGE);
   const catName = new Map(cats.map((c) => [c.id, c.name]));
-  const [demoRows] = await db.execute(sql`SELECT COUNT(*) AS c FROM products WHERE is_demo = 1`);
-  const hasDemo = Number((demoRows as unknown as Record<string, unknown>[])[0]?.c ?? 0) > 0;
-  const staff = await requireStaff().catch(() => null);
-  const isOwner = (staff as { role?: string } | null)?.role === "owner";
+  await requireStaff().catch(() => null);
   const filtersActive = Boolean(q || status || category || stock);
   const params = { q, status, category, stock };
   const stockBadge = (p: typeof rows[number]) => p.inStock
@@ -48,13 +44,22 @@ export default async function ProductsPage({ searchParams }: {
   const statusBadge = (p: typeof rows[number]) => (
     <Badge tone={p.status === "published" ? "success" : "neutral"}>{p.status}</Badge>
   );
-  const deleteAction = (p: typeof rows[number]) => p.source === "ecomate" ? (
-    <span className="text-xs text-muted-foreground" title="Synced from EcoMate — manage it there">EcoMate managed</span>
-  ) : (
-    <form action={deleteProduct}>
-      <input type="hidden" name="id" value={p.id} />
-      <ConfirmButton title={`Delete “${p.name}”?`} body="The product and its variants are removed from the store. This cannot be undone." />
-    </form>
+  const actCls = "inline-flex min-h-9 items-center rounded-md border border-border-strong px-2.5 text-xs font-semibold hover:bg-surface";
+  const rowActions = (p: typeof rows[number]) => (
+    <span className="flex flex-wrap items-center justify-end gap-1.5">
+      <Link href={`/admin/products/${p.id}`} className={actCls}>{p.source === "ecomate" ? "View" : "Edit"}</Link>
+      <form action={duplicateProduct}><input type="hidden" name="id" value={p.id} />
+        <button type="submit" className={actCls}>Duplicate</button></form>
+      {p.source === "ecomate"
+        ? <span className="text-xs text-muted-foreground" title="Synced from EcoMate — manage it there">EcoMate managed</span>
+        : <>
+          <form action={setProductStatus}><input type="hidden" name="id" value={p.id} />
+            <input type="hidden" name="status" value={p.status === "archived" ? "draft" : "archived"} />
+            <button type="submit" className={actCls}>{p.status === "archived" ? "Unarchive" : "Archive"}</button></form>
+          <form action={deleteProduct}><input type="hidden" name="id" value={p.id} />
+            <ConfirmButton title={`Delete “${p.name}”?`} body="The product and its variants are removed from the store. This cannot be undone." /></form>
+        </>}
+    </span>
   );
   return (
     <div>
@@ -62,10 +67,6 @@ export default async function ProductsPage({ searchParams }: {
         {/* Actions wrap as whole buttons below the title on narrow screens:
             never squeezed, never label-wrapped mid-button. */}
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>*]:shrink-0 [&_button]:whitespace-nowrap">
-          {hasDemo
-            ? <form action={removeDemoData}><ConfirmButton label="Remove demo data" confirmLabel="Remove all demo data"
-                title="Remove all demo data?" body="Demo products, categories and content are removed. Your own data is not touched." /></form>
-            : isOwner ? <DemoDataButton returnTo="/admin/products" /> : null}
           <Link href="/admin/products/new" className={`${btnCls} shrink-0 whitespace-nowrap`}>New product</Link>
         </div>
       </PageHeader>
@@ -88,7 +89,7 @@ export default async function ProductsPage({ searchParams }: {
         <SubmitButton admin variant="outline">Filter</SubmitButton>
         <Field label="Status" className={filterFieldSmCls}>
           <select name="status" defaultValue={status} className={selectCls}>
-            <option value="">All status</option><option value="published">Published</option><option value="draft">Draft</option>
+            <option value="">All status</option><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option>
           </select>
         </Field>
         <Field label="Category" className={filterFieldCls}>
@@ -112,9 +113,7 @@ export default async function ProductsPage({ searchParams }: {
             actionHref="/admin/products" actionLabel="Clear filters" />
         ) : (
           <AdminEmptyState title="No products yet"
-            body={isOwner
-              ? "Create your first product, or add demo data to preview the store with sample products."
-              : "Create your first product to start selling."}
+            body="Create your first product to start selling. Demo data lives in Settings → Data."
             actionHref="/admin/products/new" actionLabel="Add a product" />
         )
       ) : (
@@ -135,14 +134,14 @@ export default async function ProductsPage({ searchParams }: {
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   {statusBadge(p)}{stockBadge(p)}
-                  <span className="ml-auto">{deleteAction(p)}</span>
+                  <span className="ml-auto">{rowActions(p)}</span>
                 </div>
               </MobileCard>
             ))}
           </div>
           <div className={tableWrapCls}>
             <table className={tableCls}>
-              <colgroup><col /><col className="w-[18%]" /><col className="w-[13%]" /><col className="w-[13%]" /><col className="w-[12%]" /><col className="w-24" /></colgroup>
+              <colgroup><col /><col className="w-[18%]" /><col className="w-[13%]" /><col className="w-[13%]" /><col className="w-[12%]" /><col className="w-64" /></colgroup>
               <thead><tr className="border-b border-border bg-surface">
                 <th scope="col" className={thCls}>Product</th><th scope="col" className={thCls}>Category</th>
                 <th scope="col" className={thNumCls}>Price</th><th scope="col" className={thCls}>Stock</th>
@@ -157,7 +156,7 @@ export default async function ProductsPage({ searchParams }: {
                     <td className={`${tdNumCls} font-semibold`}>{formatMoney(p.price, config.currency.symbol)}</td>
                     <td className={tdCls}>{stockBadge(p)}</td>
                     <td className={tdCls}>{statusBadge(p)}</td>
-                    <td className={`${tdCls} text-right`}>{deleteAction(p)}</td>
+                    <td className={`${tdCls} text-right`}>{rowActions(p)}</td>
                   </tr>
                 ))}
               </tbody>

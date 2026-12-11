@@ -1,59 +1,55 @@
 import Link from "next/link";
 import { requireStaffPage } from "@/server/auth/session";
 import { getDb } from "@/server/db";
-import { deliveryZones, manualGateways } from "@/server/db/schema";
+import { deliveryZones, manualGateways, products } from "@/server/db/schema";
+import { eq } from "drizzle-orm";
 import {
   deleteDeliveryZone, deleteManualGateway, saveDeliveryZone, saveManualGateway,
   saveShippingSettings, saveSmtpSettings, saveStorageSettings, saveStoreSettings,
-  saveThemeSettings, sendTestEmail, type SmtpConfig,
+  removeDemoData, saveThemeSettings, sendTestEmail, type SmtpConfig,
 } from "@/server/admin/actions";
 import { loadRawSetting, loadStoreConfig } from "@/server/settings/load";
-import { loadStorageConfig } from "@/server/storage";
+import { loadStorageConfig, type StorageConfig } from "@/server/storage";
 import { maskSecret } from "@/lib/crypto";
-import { AdminEmptyState, Badge, Card, ConfirmButton, FeedbackBanner, Field, PageHeader, SavedBanner, SearchableSelect, checkboxCls, checkboxRowCls, chipCls, fileInputCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
+import { AdminEmptyState, Badge, Card, ConfirmButton, FeedbackBanner, Field, PageHeader, SavedBanner, SearchableSelect, checkboxCls, checkboxRowCls, fileInputCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
 import { RowEditor } from "@/components/admin/list-ui";
 import { MediaPicker } from "@/components/admin/MediaPicker";
 import { GuardedForm } from "@/components/admin/guarded-form";
 import { StepUpField } from "@/components/admin/step-up-field";
 import { CheckoutFieldOrderEditor, DistrictChargesEditor, LogoModeFields, StorageDriverFields, ThemeFields } from "@/components/admin/settings-controls";
 import { FONT_OPTIONS } from "@/theme/fonts";
+import { SettingsNav, SETTINGS_TABS, type SettingsTab } from "@/components/admin/settings-nav";
+import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
 
-const TABS = [
-  ["store", "Store"], ["theme", "Theme"], ["delivery", "Delivery"],
-  ["payment", "Payment"], ["storage", "Storage"], ["email", "Email (SMTP)"],
-] as const;
-type Tab = (typeof TABS)[number][0];
+type Tab = SettingsTab;
 
 export default async function SettingsPage({ searchParams }: {
-  searchParams: Promise<{ tab?: string; saved?: string; storage?: string; smtp?: string; msg?: string }>;
+  searchParams: Promise<{ tab?: string; saved?: string; storage?: string; smtp?: string; msg?: string; demo?: string }>;
 }) {
   await requireStaffPage("owner");
   const sp = await searchParams;
-  const tab: Tab = TABS.some(([t]) => t === sp.tab) ? (sp.tab as Tab) : "store";
+  const tab: Tab = SETTINGS_TABS.some(([t]) => t === sp.tab) ? (sp.tab as Tab) : "store";
   const db = getDb();
-  const [config, zones, gateways, storage, smtp] = await Promise.all([
-    loadStoreConfig(), db.select().from(deliveryZones).limit(200), db.select().from(manualGateways).limit(50),
-    loadStorageConfig(), loadRawSetting<SmtpConfig>("smtp"),
+  // Each source falls back independently: one failing query/config must
+  // never crash the whole Settings page (Boss crash report).
+  const [config, zones, gateways, storage, smtp, demoRows] = await Promise.all([
+    loadStoreConfig(),
+    db.select().from(deliveryZones).limit(200).catch(() => []),
+    db.select().from(manualGateways).limit(50).catch(() => []),
+    loadStorageConfig().catch((): StorageConfig => ({ driver: "local" })),
+    loadRawSetting<SmtpConfig>("smtp").catch(() => null),
+    db.select({ id: products.id }).from(products).where(eq(products.isDemo, true)).limit(1).catch(() => []),
   ]);
+  const hasDemo = demoRows.length > 0;
   return (
     <div>
       <PageHeader title="Settings" /><SavedBanner saved={sp.saved} />
       {sp.msg && <FeedbackBanner show={sp.msg} message={sp.msg} tone="info" />}
       <div className="max-w-3xl">
-      <nav aria-label="Settings sections"
-        className="-mx-3 mb-4 overflow-x-auto px-3 [scrollbar-width:none] sm:-mx-4 sm:px-4 md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
-        <div className="flex gap-1.5">
-          {TABS.map(([value, label]) => (
-            <Link key={value} href={`/admin/settings?tab=${value}`}
-              aria-current={tab === value ? "page" : undefined}
-              className={chipCls(tab === value)}>
-              {label}
-            </Link>
-          ))}
-        </div>
-      </nav>
+      <SettingsNav tab={tab} />
+      <DemoBanner demo={sp.demo} />
         {tab === "store" && (
           <Card title="Store">
             <GuardedForm action={saveStoreSettings} saveLabel="Save store settings" className="grid gap-3">
@@ -264,6 +260,34 @@ export default async function SettingsPage({ searchParams }: {
               <SubmitButton admin variant="outline">Send test</SubmitButton>
             </form>
           </Card>
+        )}
+        {tab === "data" && (
+          <div className="grid gap-4">
+            <Card title="Demo data">
+              <p className="mb-3 text-sm text-muted-foreground">
+                Sample products, categories and pages for previewing the store. Demo data never
+                overwrites your own data, and removing it only deletes demo rows.
+              </p>
+              {hasDemo ? (
+                <form action={removeDemoData}>
+                  <ConfirmButton label="Remove demo data" confirmLabel="Remove all demo data"
+                    title="Remove all demo data?" body="Demo products, categories and content are removed. Your own data is not touched." />
+                </form>
+              ) : <DemoDataButton />}
+            </Card>
+            <Card title="More configuration">
+              <ul className="grid gap-1 text-sm">
+                {([["/admin/content", "Site content & copy"], ["/admin/connection", "EcoMate connection"],
+                  ["/admin/users", "Staff & roles"], ["/admin/media", "Media library"],
+                  ["/admin/taxonomy", "Categories, brands & tags"], ["/admin/reports", "Reports & exports"]] as const)
+                  .map(([href, label]) => (
+                    <li key={href}><Link href={href}
+                      className="flex min-h-11 items-center justify-between rounded-md px-2 font-medium hover:bg-surface">
+                      {label}<span aria-hidden>→</span></Link></li>
+                  ))}
+              </ul>
+            </Card>
+          </div>
         )}
       </div>
     </div>

@@ -9,7 +9,7 @@ import { onboardingSteps } from "@/lib/admin-list";
 import { LEGAL_SLUGS } from "@/features/content/legal-pages";
 import { ORDER_STATUS_LABELS } from "@/commerce/order-status";
 import { dhakaDayStart, REVENUE_EXCLUDED_STATUSES } from "@/commerce/report";
-import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
+import { DemoBanner } from "@/components/admin/DemoDataButton";
 import { requireStaff } from "@/server/auth/session";
 import { AdminAlert, Badge, Card, PageHeader, adminButtonClasses } from "@/components/admin/ui";
 import { headers } from "next/headers";
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminDashboard({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
   const { demo } = await searchParams;
   const config = await loadStoreConfig();
-  let todayOrders = 0, todayRevenue = 0, pending = 0, published = 0, totalProducts = 0, demoProducts = 0, pendingReviews = 0, pendingPayments = 0, outOfStock = 0;
+  let todayOrders = 0, todayRevenue = 0, pending = 0, published = 0, totalProducts = 0, pendingReviews = 0, pendingPayments = 0, outOfStock = 0;
   let legalReady = false, gatewayCount = 0;
   let recentOrders: (typeof orders.$inferSelect)[] = [];
   let recentProducts: (typeof products.$inferSelect)[] = [];
@@ -47,7 +47,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     todayOrders = Number(oa.today_c ?? 0); todayRevenue = Number(oa.today_s ?? 0);
     pending = Number(oa.pending_c ?? 0); pendingPayments = Number(oa.pay_c ?? 0);
     published = Number(pa.pub_c ?? 0); outOfStock = Number(pa.oos_c ?? 0);
-    totalProducts = Number(pa.c ?? 0); demoProducts = Number(pa.d ?? 0);
+    totalProducts = Number(pa.c ?? 0);
     pendingReviews = Number(pick(reviewAgg[0]).c ?? 0);
     legalReady = [...LEGAL_SLUGS].every((slug) => pages.some((p) => p.slug === slug));
     gatewayCount = gateways.length;
@@ -123,14 +123,11 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           {totalProducts === 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
               <Link href="/admin/products/new" className={adminButtonClasses("primary")}>Add a product</Link>
-              {isOwner && <DemoDataButton returnTo="/admin" />}
+              {isOwner && <Link href="/admin/settings?tab=data" className="text-sm font-semibold text-accent hover:underline">Demo data in Settings</Link>}
               <p className="text-xs text-muted-foreground">Demo data never overwrites your own data and can be removed in one click.</p>
             </div>
           )}
         </section>
-      )}
-      {totalProducts > 0 && demoProducts === 0 && isOwner && doneCount === steps.length && (
-        <div className="mb-5"><DemoDataButton returnTo="/admin" /></div>
       )}
       <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
         {cards.map((card) => (

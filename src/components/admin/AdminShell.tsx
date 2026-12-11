@@ -14,13 +14,6 @@ import { skipLinkCls } from "@/components/ui/classes";
 import { BrandIcon, BrandLogo } from "@/components/brand/BrandLogo";
 import type { BrandLogoSettings } from "@/theme/logo";
 
-/** ThemeToggle is a 44px button; in a 17px icon column it overflowed onto
- *  the "Appearance" label. Pin it to the icon column and stretch its hit
- *  area over the whole (relative) row instead. */
-const appearanceToggleCls =
-  "w-[17px] !min-w-0 shrink-0 hover:!bg-transparent active:!bg-transparent " +
-  "after:absolute after:inset-0 after:rounded-md after:content-[''] " +
-  "focus-visible:!outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring";
 
 const ICONS: Record<string, typeof LayoutDashboard> = {
   "/admin": LayoutDashboard, "/admin/orders": ShoppingCart, "/admin/products": Boxes,
@@ -39,6 +32,7 @@ export function AdminShell({ children, notice, user, storeName = "Store Admin", 
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const isActive = (href: string) =>
     href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
@@ -89,22 +83,46 @@ export function AdminShell({ children, notice, user, storeName = "Store Admin", 
           ))}
         </nav>
         <div className="mt-auto space-y-1 border-t border-border pt-3">
-          <div className="hidden lg:block">{identity}</div>
           <Link href="/" title="View store" className="flex min-h-11 items-center justify-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10 lg:justify-start lg:py-1.5">
             <ExternalLink size={17} className="shrink-0" /><span className="hidden lg:inline">View store</span>
           </Link>
-          <div className="relative flex min-h-11 items-center justify-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-surface lg:min-h-10 lg:justify-start">
-            <ThemeToggle className={appearanceToggleCls} />
-            <span className="hidden min-w-0 truncate lg:inline">Appearance</span>
-          </div>
-          <button type="button" onClick={signOut} disabled={signingOut}
-            title="Sign out"
-            className="flex min-h-11 w-full items-center justify-center gap-2.5 rounded-md px-2 py-2 text-left text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60 lg:min-h-10 lg:justify-start lg:py-1.5">
-            <LogOut size={17} className="shrink-0" /><span className="hidden lg:inline">{signingOut ? "Signing out..." : "Sign out"}</span>
-          </button>
         </div>
       </aside>
       <div className="min-w-0 flex-1">
+        {user && (
+          <div className="sticky top-0 z-(--z-sticky) flex items-center justify-end border-b border-border bg-background/95 px-3 py-1.5 backdrop-blur print:hidden sm:px-4 md:px-6">
+            <div className="relative">
+              <button type="button" onClick={() => setAccountOpen((v) => !v)} aria-expanded={accountOpen}
+                aria-haspopup="menu" aria-label={`Account: ${user.name}`}
+                className="flex min-h-10 items-center gap-2 rounded-full border border-border-strong py-0.5 pl-0.5 pr-3 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand text-xs font-bold text-brand-foreground">
+                  {user.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?"}
+                </span>
+                <span className="max-w-32 truncate text-sm font-semibold">{user.name}</span>
+              </button>
+              {accountOpen && (
+                <>
+                  <button aria-label="Close account menu" className="fixed inset-0 z-10 cursor-default" onClick={() => setAccountOpen(false)} />
+                  <div role="menu" className="absolute right-0 z-20 mt-2 w-64 rounded-lg border border-border bg-background p-3 shadow-lg">
+                    {identity}
+                    <div className="mt-3 grid gap-1 border-t border-border pt-3 text-sm">
+                      <Link href="/account" role="menuitem" onClick={() => setAccountOpen(false)}
+                        className="flex min-h-10 items-center rounded-md px-2 font-medium hover:bg-surface">My profile</Link>
+                      <Link href="/admin/settings" role="menuitem" onClick={() => setAccountOpen(false)}
+                        className="flex min-h-10 items-center rounded-md px-2 font-medium hover:bg-surface">Settings</Link>
+                    </div>
+                    <p className="mb-1.5 mt-3 px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Appearance</p>
+                    <ThemeToggle variant="segmented" />
+                    <button type="button" role="menuitem" onClick={signOut} disabled={signingOut}
+                      className="mt-3 flex min-h-10 w-full items-center gap-2 rounded-md border-t border-border px-2 pt-3 text-left text-sm font-medium hover:bg-surface disabled:opacity-60">
+                      <LogOut size={16} aria-hidden />{signingOut ? "Signing out..." : "Sign out"}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        )}
         {notice ? <div className="bg-warning-surface print:hidden"><p className="mx-auto max-w-6xl px-3 py-2 text-center text-sm font-medium sm:px-4 md:px-6">{notice}</p></div> : null}
         <a href="#admin-main" className={skipLinkCls}>Skip to content</a>
         <main id="admin-main" tabIndex={-1} className="mx-auto min-w-0 max-w-6xl overflow-x-clip [overflow-wrap:anywhere] p-3 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:p-4 md:p-6 md:pb-6 print:max-w-none print:p-0">
@@ -123,13 +141,13 @@ export function AdminShell({ children, notice, user, storeName = "Store Admin", 
         </main>
       </div>
       {/* Mobile: 4 primary sections + More sheet with the remaining 7,
-          view-store, identity and sign-out — every section reachable. */}
+          view-store — every section reachable. Account lives in the top-corner widget. */}
       {moreOpen && (
         <div className="fixed inset-0 z-(--z-drawer) md:hidden print:hidden" role="dialog" aria-modal="true" aria-label="More admin sections">
           <button aria-label="Close menu" className="absolute inset-0 bg-black/50" onClick={() => setMoreOpen(false)} />
           <div className="absolute inset-x-0 bottom-0 max-h-[85svh] overflow-y-auto rounded-t-lg bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between gap-3">
-              {identity ?? <p className="font-bold">Store Admin</p>}
+              <p className="font-bold">More</p>
               <button aria-label="Close" onClick={() => setMoreOpen(false)}
                 className="grid min-h-11 min-w-11 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                 <X size={19} />
@@ -147,15 +165,7 @@ export function AdminShell({ children, notice, user, storeName = "Store Admin", 
                 className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                 <ExternalLink size={17} className="shrink-0" /><span className="min-w-0 truncate">View store</span>
               </Link>
-              <div className="relative flex min-h-11 min-w-0 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium hover:bg-surface">
-                <ThemeToggle className={appearanceToggleCls} />
-                <span className="min-w-0 flex-1 truncate">Appearance</span>
-              </div>
-              <button type="button" onClick={signOut} disabled={signingOut}
-                className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 text-left font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60">
-                <LogOut size={17} className="shrink-0" /><span className="min-w-0 truncate">{signingOut ? "Signing out..." : "Sign out"}</span>
-              </button>
-            </nav>
+                </nav>
           </div>
         </div>
       )}

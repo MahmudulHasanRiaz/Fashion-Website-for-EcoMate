@@ -82,14 +82,15 @@ export async function saveProduct(f: FormData) {
     (colours.length ? colours : [null]).map((colour) => ({ size, colour })));
   if (combos.length > 100) fail("/admin/products", "Too many size/colour combinations (max 100).");
   const statusRaw = str(f, "status");
-  if (statusRaw !== "published" && statusRaw !== "draft")
-    fail("/admin/products", "Status must be published or draft.");
+  if (!["published", "draft", "archived"].includes(statusRaw))
+    fail("/admin/products", "Status must be published, draft or archived.");
   const values = {
     name, slug: str(f, "slug") ? slugify(str(f, "slug")) : slugify(name),
     sku: str(f, "sku") || slugify(name).toUpperCase(),
     description: str(f, "description") || null,
     categoryId: str(f, "categoryId") || null, brandId: str(f, "brandId") || null,
     status: statusRaw, price, compareAtPrice: compare,
+    costPrice: f.get("costPrice") ? Math.max(0, taka(f, "costPrice")) : null,
     inStock: stock > 0, isFeatured: f.get("isFeatured") === "on",
     seoTitle: str(f, "seoTitle") || null, seoDescription: str(f, "seoDescription") || null,
     searchText: [name, str(f, "sku")].join(" "), updatedAt: now(),
@@ -222,9 +223,50 @@ export async function deleteProduct(f: FormData) {
   await enqueueProductUpdated(str(f, "id"), sku).catch(() => false);
   done("/admin/products");
 }
-export async function addDemoData(f: FormData) {
+export async function duplicateProduct(f: FormData) {
+  await guard(); const db = getDb(); const srcId = str(f, "id");
+  const [src] = await db.select().from(t.products).where(eq(t.products.id, srcId)).limit(1);
+  if (!src) fail("/admin/products", "Product not found.");
+  const id = randomUUID(); const suffix = randomUUID().slice(0, 6);
+  const [vars, pts, imgs] = await Promise.all([
+    db.select().from(t.variants).where(eq(t.variants.productId, srcId)),
+    db.select().from(t.productTags).where(eq(t.productTags.productId, srcId)),
+    db.select().from(t.media).where(eq(t.media.productId, srcId)),
+  ]);
+  await db.transaction(async (tx) => {
+    await tx.insert(t.products).values({
+      ...src, id, name: `${src.name} (copy)`.slice(0, 255),
+      slug: `${src.slug}-copy-${suffix}`.slice(0, 255),
+      sku: `${src.sku}-COPY-${suffix.toUpperCase()}`.slice(0, 64),
+      status: "draft", source: "local", externalId: null, isDemo: false,
+      soldCount: 0, viewCount: 0, createdAt: now(), updatedAt: now(),
+    });
+    const variantMap = new Map<string, string>();
+    for (const [i, v] of vars.entries()) {
+      const vid = randomUUID(); variantMap.set(v.id, vid);
+      await tx.insert(t.variants).values({ ...v, id: vid, productId: id,
+        sku: `${src.sku}-COPY-${suffix.toUpperCase()}-${i + 1}`.slice(0, 64),
+        externalId: null, createdAt: now(), updatedAt: now() });
+    }
+    for (const pt of pts) await tx.insert(t.productTags).values({ productId: id, tagId: pt.tagId });
+    for (const m of imgs) await tx.insert(t.media).values({ ...m, id: randomUUID(), productId: id,
+      variantId: m.variantId ? variantMap.get(m.variantId) ?? null : null, externalId: null, source: "local", isDemo: false, createdAt: now(), updatedAt: now() });
+  });
+  redirect(`/admin/products/${id}?saved=1`);
+}
+export async function setProductStatus(f: FormData) {
+  await guard(); const db = getDb(); const id = str(f, "id"); const status = str(f, "status");
+  if (!["published", "draft", "archived"].includes(status)) fail("/admin/products", "Invalid status.");
+  const [existing] = await db.select().from(t.products).where(eq(t.products.id, id)).limit(1);
+  if (!existing) fail("/admin/products", "Product not found.");
+  if (existing.source === "ecomate") fail("/admin/products", "synced-readonly");
+  if (status === "published" && existing.price <= 0) fail("/admin/products", "price-needed");
+  await db.update(t.products).set({ status, updatedAt: now() }).where(eq(t.products.id, id));
+  done("/admin/products");
+}
+export async function addDemoData() {
   await guard("owner");
-  const returnTo = str(f, "returnTo") === "/admin" ? "/admin" : "/admin/products";
+  const returnTo = "/admin/settings?tab=data";
   let demo = "added";
   try {
     const { seedDemoData } = await import("@/server/demo/seed-demo");
@@ -239,6 +281,10 @@ export async function addDemoData(f: FormData) {
 }
 export async function removeDemoData() {
   await guard("owner"); const db = getDb();
+  await db.delete(t.orders).where(eq(t.orders.isDemo, true)); // items cascade
+  await db.delete(t.customers).where(eq(t.customers.isDemo, true));
+  await db.delete(t.reviews).where(eq(t.reviews.isDemo, true));
+  await db.delete(t.sizeCharts).where(eq(t.sizeCharts.isDemo, true));
   await db.delete(t.products).where(eq(t.products.isDemo, true));
   await db.delete(t.categories).where(eq(t.categories.isDemo, true));
   await db.delete(t.brands).where(eq(t.brands.isDemo, true));
@@ -250,7 +296,7 @@ export async function removeDemoData() {
   await db.delete(t.deliveryZones).where(eq(t.deliveryZones.isDemo, true));
   const stripped = stripDemoBrand(await loadRawSetting<Record<string, unknown>>("theme"));
   if (stripped) await saveSetting("theme", stripped);
-  done("/admin/products");
+  done("/admin/settings?tab=data");
 }
 
 /* ---------- Taxonomy ---------- */

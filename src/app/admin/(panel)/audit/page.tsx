@@ -1,17 +1,17 @@
-import { count, desc } from "drizzle-orm";
+import { and, count, desc, eq, gte, like, lte, or } from "drizzle-orm";
 import { formatDhakaDateTime } from "@/lib/date";
 import { getDb } from "@/server/db";
 import { adminAuditLog } from "@/server/db/schema";
 import { requireStaffPage } from "@/server/auth/session";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
-import { AdminEmptyState, Card, PageHeader } from "@/components/admin/ui";
-import { Pagination, ResultsSummary } from "@/components/admin/list-ui";
+import { AdminEmptyState, Card, Field, PageHeader, SubmitButton, filterBarCls, filterFieldCls, filterSearchCls, inputCls, selectCls } from "@/components/admin/ui";
+import { ClearFilters, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Audit log" };
 /** Owner-only admin audit log (audit M7): who changed gateways, coupons,
  *  payment verdicts, staff, settings and bridge secrets. */
 export default async function AuditPage({ searchParams }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; action?: string; actor?: string; from?: string; to?: string }>;
 }) {
   await requireStaffPage("owner");
   const sp = await searchParams;
@@ -19,11 +19,28 @@ export default async function AuditPage({ searchParams }: {
   let rows: (typeof adminAuditLog.$inferSelect)[] = [];
   let total = 0;
   let unavailable = false;
+  const q = sp.q ?? "", action = sp.action ?? "", actor = sp.actor ?? "";
+  const from = sp.from ? new Date(`${sp.from}T00:00:00+06:00`) : null;
+  const to = sp.to ? new Date(`${sp.to}T23:59:59+06:00`) : null;
+  const conds = [
+    q ? or(like(adminAuditLog.action, `%${q}%`), like(adminAuditLog.target, `%${q}%`),
+      like(adminAuditLog.detail, `%${q}%`), like(adminAuditLog.actorEmail, `%${q}%`)) : undefined,
+    action ? eq(adminAuditLog.action, action) : undefined,
+    actor ? like(adminAuditLog.actorEmail, `%${actor}%`) : undefined,
+    from && !Number.isNaN(from.getTime()) ? gte(adminAuditLog.createdAt, from) : undefined,
+    to && !Number.isNaN(to.getTime()) ? lte(adminAuditLog.createdAt, to) : undefined,
+  ].filter(Boolean);
+  const where = conds.length ? and(...conds) : undefined;
+  let actions: string[] = [];
   try {
-    const totalRows = await db.select({ c: count() }).from(adminAuditLog);
+    const [totalRows, actionRows] = await Promise.all([
+      db.select({ c: count() }).from(adminAuditLog).where(where),
+      db.selectDistinct({ action: adminAuditLog.action }).from(adminAuditLog).limit(100),
+    ]);
+    actions = actionRows.map((r) => r.action).sort();
     total = totalRows[0]?.c ?? 0;
     const page = clampPage(parsePage(sp.page), total);
-    rows = await db.select().from(adminAuditLog)
+    rows = await db.select().from(adminAuditLog).where(where)
       .orderBy(desc(adminAuditLog.id)).limit(ADMIN_PER_PAGE).offset((page - 1) * ADMIN_PER_PAGE);
   } catch {
     unavailable = true;
@@ -45,9 +62,29 @@ export default async function AuditPage({ searchParams }: {
         Sensitive admin actions (payment gateways, coupons, payment verification,
         staff, settings, bridge secrets). Kept for 12 months.
       </p>
-      <div className="mb-2"><ResultsSummary page={page} total={total} noun="entries" /></div>
+      <form className={filterBarCls} role="search">
+        <Field label="Search" className={filterSearchCls}>
+          <input name="q" defaultValue={q} placeholder="Action, entity, detail or user" className={inputCls} />
+        </Field>
+        <SubmitButton admin variant="outline">Filter</SubmitButton>
+        <Field label="Action" className={filterFieldCls}>
+          <select name="action" defaultValue={action} className={selectCls}>
+            <option value="">All actions</option>
+            {actions.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        </Field>
+        <Field label="User" className={filterFieldCls}>
+          <input name="actor" defaultValue={actor} placeholder="Email contains" className={inputCls} />
+        </Field>
+        <Field label="From"><input type="date" name="from" defaultValue={sp.from ?? ""} className={inputCls} /></Field>
+        <Field label="To"><input type="date" name="to" defaultValue={sp.to ?? ""} className={inputCls} /></Field>
+      </form>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <ResultsSummary page={page} total={total} noun="entries" />
+        <ClearFilters href="/admin/audit" active={Boolean(q || action || actor || sp.from || sp.to)} />
+      </div>
       {rows.length === 0 ? (
-        <AdminEmptyState title="No audit entries yet" body="Sensitive actions will be recorded here." />
+        <AdminEmptyState title="No audit entries match" body="Sensitive actions are recorded here. Try clearing the filters." />
       ) : (
         <Card>
           <ul className="divide-y divide-border text-sm">
@@ -68,7 +105,7 @@ export default async function AuditPage({ searchParams }: {
           </ul>
         </Card>
       )}
-      <Pagination basePath="/admin/audit" params={{}} page={page} total={total} label="Audit pages" />
+      <Pagination basePath="/admin/audit" params={{ q, action, actor, from: sp.from ?? "", to: sp.to ?? "" }} page={page} total={total} label="Audit pages" />
     </div>
   );
 }
