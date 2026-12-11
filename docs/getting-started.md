@@ -7,7 +7,7 @@ then optionally a VPS, and Cloudflare (vinext) last — see
 
 ## Requirements
 
-- **Node.js 26 or newer** (26 LTS recommended; `engines.node >= 26` in `package.json`).
+- **Node.js 24 or newer** (26 LTS recommended where available; some shared hosts such as Hostinger currently cap at 24, which is fully supported).
 - **MySQL 8 or MariaDB 10.6+** — the only database. No Redis is needed or used;
   background work runs from a database outbox plus a cron endpoint (below).
 - A host that can run a long-lived Node.js process. On shared hosting this
