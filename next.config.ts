@@ -37,6 +37,11 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  experimental: {
+    // Shared hosting (Hostinger) blocks loopback TCP between Turbopack and its
+    // loader child processes; worker threads avoid that connection entirely.
+    turbopackPluginRuntimeStrategy: "workerThreads",
+  },
   output: "standalone",
   poweredByHeader: false,
   compress: true,
