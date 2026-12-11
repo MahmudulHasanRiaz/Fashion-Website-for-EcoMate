@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { loadStoreConfig, saveSetting } from "@/server/settings/load";
-import { bearerOk, poishaToPrice, priceToPoisha, verifyDelivery } from "./crypto";
+import { bearerOk, poishaToPrice, priceToPoisha, scrubSecretText, verifyDelivery } from "./crypto";
 import { assertPublicUrl, privateOutboundAllowed } from "@/server/ssrf";
 import { err, loadBridgeConfig, manifest } from "./config";
 
@@ -19,7 +19,7 @@ const rows = async (q: ReturnType<typeof sql>): Promise<Row[]> => {
 };
 const exec = async (q: ReturnType<typeof sql>) => { await getDb().execute(q); };
 export async function bridgeLog(direction: "inbound" | "outbound", topic: string, status: "ok" | "error", detail?: string) {
-  try { await exec(sql`INSERT INTO bridge_logs (direction,topic,status,detail,created_at) VALUES (${direction},${topic},${status},${detail?.slice(0, 500) ?? null},${new Date()})`); } catch { /* log must never break flow */ }
+  try { await exec(sql`INSERT INTO bridge_logs (direction,topic,status,detail,created_at) VALUES (${direction},${topic},${status},${detail ? scrubSecretText(detail).slice(0, 500) : null},${new Date()})`); } catch { /* log must never break flow */ }
 }
 const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || randomUUID().slice(0, 8);
 const CUSTOM_FIELD_ALLOW = ["material", "care", "fit", "origin", "warranty", "purchaseNote", "visibility", "taxClass", "taxStatus", "size_chart"];

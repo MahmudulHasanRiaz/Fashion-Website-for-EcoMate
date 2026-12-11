@@ -22,11 +22,18 @@ reinstall — it is three values copied from this store into EcoMate.
   order webhooks are delivered through it.
 - You need access to the EcoMate tenant admin for the store you are connecting.
 
+The admin **EcoMate** page (`/admin/connection`) walks you through this as a
+guided 5-step flow with copy buttons. Secrets are masked by default; use the
+eye button to reveal (auto re-masks) or Copy to copy without revealing.
+After connecting, the same page becomes the manage view: health check
+(**Test connection**), outbox retry, logs, and a danger zone for
+regenerate/disconnect.
+
 ## Step 1 — Generate keys in this store
 
 1. Sign in to this store's admin and open **EcoMate** (`/admin/connection`).
 2. Click **Generate keys**. This creates the bridge key and the webhook secret
-   together and shows the **Paste into EcoMate** card:
+   together and shows the three values to paste into EcoMate:
    - **Bridge endpoint URL** — this store's public origin.
    - **Bridge key** — EcoMate uses it as a bearer token when calling this store.
    - **Webhook secret (required)** — shared secret used to sign order
@@ -46,19 +53,20 @@ reinstall — it is three values copied from this store into EcoMate.
    manifest (`/.well-known/ecomate-bridge`), verifies the key, and registers
    its webhook callback URL with this store. Once the webhook is registered,
    this store switches to connected mode automatically.
-4. In this store's admin, on the **EcoMate** page, also fill in the
-   **EcoMate API (contact-check)** card — EcoMate API base URL and store key —
-   and save. This enables the checkout contact check against EcoMate.
+4. Step 3 of the flow detects EcoMate's webhook registration automatically
+   (the page refreshes itself while waiting).
+5. In Step 4 of the flow, fill in the EcoMate API base URL (https) and store
+   key from EcoMate and save. This enables the checkout contact check.
 
 ## Step 3 — Test checklist
 
-On **Admin → EcoMate**, the **Status** card shows a live checklist. All four
-items should be ticked:
+In Step 5 of the flow (or **Health check** in the manage view), click
+**Test connection**. All four checks should pass:
 
-- [ ] Bridge key + webhook secret generated
+- [ ] Bridge key + webhook secret
 - [ ] Webhook registered by EcoMate
-- [ ] EcoMate API base + store key saved (contact-check)
-- [ ] Connected mode active
+- [ ] EcoMate API reachable (contact-check)
+- [ ] Recent successful sync
 
 Then verify end to end:
 

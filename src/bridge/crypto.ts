@@ -39,3 +39,11 @@ export function priceToPoisha(v: unknown): number {
   return neg ? -poisha : poisha;
 }
 export const poishaToPrice = (p: number) => (p / 100).toFixed(2);
+
+/** Scrub token-like strings from log detail — secrets must never reach logs. */
+export function scrubSecretText(text: string): string {
+  return text
+    .replace(/([?&](?:signature|token|key|secret)=)[^&\s]+/gi, "$1[redacted]")
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/[A-Za-z0-9_-]{24,}/g, "[redacted]");
+}

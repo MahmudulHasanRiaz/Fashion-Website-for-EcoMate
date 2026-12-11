@@ -1,10 +1,12 @@
 import { requireStaffPage } from "@/server/auth/session";
 import { headers } from "next/headers";
 import { sql } from "drizzle-orm";
+import { Check } from "lucide-react";
 import { getDb, isDbConfigured } from "@/server/db";
 import { loadStoreConfig } from "@/server/settings/load";
-import { loadBridgeConfig, manifest } from "@/bridge/config";
-import { Card, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
+import { loadBridgeConfig, manifest, type BridgeConfig } from "@/bridge/config";
+import { Card, ConfirmButton, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
+import { CopyField, SecretField, TestConnection, WaitingRefresh } from "@/components/admin/connection-ui";
 import { disconnectBridge, generateBridgeKeys, retryOutbox, saveBridgeConnection } from "@/server/admin/bridge-actions";
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,8 @@ async function query(q: ReturnType<typeof sql>): Promise<Row[]> {
   if (!isDbConfigured()) return [];
   try { const [r] = await getDb().execute(q); return r as unknown as Row[]; } catch { return []; }
 }
+const fmt = (v: unknown) => (v ? new Date(v as string).toLocaleString() : "—");
+
 export default async function ConnectionPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   await requireStaffPage("owner");
   const { saved, error } = await searchParams;
@@ -22,87 +26,206 @@ export default async function ConnectionPage({ searchParams }: { searchParams: P
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("host") ?? "your-store.example.com"}`;
   const logs = await query(sql`SELECT * FROM bridge_logs ORDER BY id DESC LIMIT 20`);
   const outbox = await query(sql`SELECT status, COUNT(*) c FROM outbox GROUP BY status`);
-  const caps = manifest(bridge?.storeId ?? "-", config.storeName).capabilities;
-  const checklist: [string, boolean][] = [
-    ["Bridge key + webhook secret generated", Boolean(bridge)],
-    ["Webhook registered by EcoMate", Boolean(bridge?.webhookUrl)],
-    ["EcoMate API base + store key saved (contact-check)", Boolean(bridge?.ecomateApiBase && bridge?.storeKey)],
-    ["Connected mode active", config.ecomateConnected],
-  ];
+  const lastOk = logs.find((l) => l.status === "ok" && !String(l.topic).startsWith("admin."));
+  const connected = Boolean(bridge?.webhookUrl) && config.ecomateConnected;
+
   return (
     <div>
       <PageHeader title="EcoMate connection" />
       <SavedBanner saved={saved} />
-      {error && <p className="mb-4 rounded-md bg-surface px-3 py-2 text-sm font-medium">Generate keys first.</p>}
+      {error && <p className="mb-4 rounded-md bg-surface px-3 py-2 text-sm font-medium">{{
+        "generate-first": "Generate keys first (Step 1).",
+        "https-required": "EcoMate API base URL must start with https://.",
+        "bad-url": "EcoMate API base URL is not valid.",
+        "rate-limited": "Too many attempts. Wait a while and try again.",
+      }[error] ?? "Something went wrong. Try again."}</p>}
+      {connected
+        ? <ManageView bridge={bridge!} config={config} origin={origin} logs={logs} outbox={outbox} lastOk={lastOk} />
+        : <ConnectFlow bridge={bridge} origin={origin} logs={logs} />}
+    </div>
+  );
+}
+
+/* ---------- Guided connect flow (not connected yet) ---------- */
+
+function Step({ n, title, state, children }: { n: number; title: string; state: "done" | "current" | "pending"; children?: React.ReactNode }) {
+  return (
+    <section className={`rounded-xl border bg-background p-4 ${state === "current" ? "border-brand" : "border-border"} ${state === "pending" ? "opacity-60" : ""}`}>
+      <div className="flex items-center gap-2.5">
+        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${state === "done" ? "bg-brand text-brand-foreground" : state === "current" ? "bg-accent text-white" : "bg-surface text-muted-foreground"}`}>
+          {state === "done" ? <Check size={14} /> : n}
+        </span>
+        <h2 className="text-sm font-bold">{title}</h2>
+        <span className="ml-auto text-xs font-medium text-muted-foreground">{state === "done" ? "Done" : state === "current" ? "Now" : "Next"}</span>
+      </div>
+      {children && <div className="mt-3 pl-8.5">{children}</div>}
+    </section>
+  );
+}
+
+function ConnectFlow({ bridge, origin, logs }: { bridge: BridgeConfig | null; origin: string; logs: Row[] }) {
+  const hasKeys = Boolean(bridge);
+  const registered = Boolean(bridge?.webhookUrl);
+  const apiSaved = Boolean(bridge?.ecomateApiBase && bridge?.storeKey);
+  const current = !hasKeys ? 1 : !registered ? 2 : !apiSaved ? 4 : 5;
+  const state = (n: number): "done" | "current" | "pending" =>
+    n < current || (n === 3 && registered) ? "done" : n === current || (n === 3 && current === 2) ? "current" : "pending";
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Connect this store to EcoMate in five short steps. Until then the store runs standalone — nothing breaks.
+      </p>
+
+      <Step n={1} title="Generate keys" state={state(1)}>
+        {hasKeys
+          ? <p className="text-sm text-muted-foreground">Bridge key and webhook secret are generated and stored encrypted.</p>
+          : <>
+              <p className="mb-3 text-sm text-muted-foreground">Creates the bridge key and the webhook secret. The secret is mandatory — without it EcoMate rejects order webhooks.</p>
+              <form action={generateBridgeKeys}><button className={btnCls}>Generate keys</button></form>
+            </>}
+      </Step>
+
+      <Step n={2} title="Paste these into EcoMate" state={state(2)}>
+        {hasKeys ? (
+          <div className="space-y-3">
+            <p className="text-sm text-muted-foreground">
+              In EcoMate tenant admin go to <span className="font-medium text-foreground">External Stores → Add store → Custom</span>, paste the three values, and save.
+            </p>
+            <CopyField label="Bridge endpoint URL" value={origin} />
+            <SecretField label="Bridge key" kind="bridgeKey" />
+            <SecretField label="Webhook secret (required)" kind="webhookSecret" />
+          </div>
+        ) : <p className="text-sm text-muted-foreground">Values appear here after Step 1.</p>}
+      </Step>
+
+      <Step n={3} title="EcoMate connects back" state={state(3)}>
+        {registered
+          ? <p className="text-sm text-muted-foreground">EcoMate registered its webhook{bridge!.connectedAt ? ` on ${fmt(bridge!.connectedAt)}` : ""}. First product sync follows from EcoMate.</p>
+          : hasKeys
+            ? <div className="flex flex-wrap items-center gap-3">
+                <p className="text-sm text-muted-foreground">Waiting for EcoMate to register… this page checks automatically.</p>
+                <WaitingRefresh />
+              </div>
+            : <p className="text-sm text-muted-foreground">Detected automatically once EcoMate saves the connection.</p>}
+      </Step>
+
+      <Step n={4} title="EcoMate API details" state={state(4)}>
+        <p className="mb-3 text-sm text-muted-foreground">
+          From the same EcoMate screen, copy the API base URL and store key back here. This enables blocked-contact checks at checkout.
+        </p>
+        <form action={saveBridgeConnection} className="space-y-3">
+          <label className="block text-sm"><span className="mb-1 block font-medium">EcoMate API base URL</span>
+            <input name="ecomateApiBase" defaultValue={bridge?.ecomateApiBase ?? ""} placeholder="https://api.staging.ecomate.bd" className={inputCls} disabled={!hasKeys} /></label>
+          <label className="block text-sm"><span className="mb-1 block font-medium">Store key (EcoMate Store ID)</span>
+            <input name="storeKey" defaultValue={bridge?.storeKey ?? ""} className={inputCls} disabled={!hasKeys} /></label>
+          <button className={btnCls} disabled={!hasKeys}>Save</button>
+        </form>
+      </Step>
+
+      <Step n={5} title="Test and finish" state={state(5)}>
+        <p className="mb-3 text-sm text-muted-foreground">Runs four checks: keys, webhook registration, EcoMate API, and recent sync.</p>
+        <TestConnection />
+      </Step>
+
+      {logs.length > 0 && <LogCard logs={logs} />}
+    </div>
+  );
+}
+
+/* ---------- Manage view (connected) ---------- */
+
+function ManageView({ bridge, config, origin, logs, outbox, lastOk }: {
+  bridge: BridgeConfig; config: Awaited<ReturnType<typeof loadStoreConfig>>; origin: string;
+  logs: Row[]; outbox: Row[]; lastOk?: Row;
+}) {
+  const caps = manifest(bridge.storeId, config.storeName).capabilities;
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand bg-background p-4">
+        <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-brand-foreground"><Check size={14} /></span>
+        <p className="text-sm"><span className="font-bold">Connected to EcoMate.</span>{" "}
+          <span className="text-muted-foreground">
+            Since {fmt(bridge.connectedAt)} · last successful activity {fmt(lastOk?.created_at)}.
+            Synced catalogue is managed in EcoMate; orders and Purchase tracking follow EcoMate.
+          </span></p>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Status">
-          <p className="text-sm">{config.ecomateConnected
-            ? "Connected to EcoMate. Synced catalogue is managed in EcoMate; orders and Purchase tracking follow EcoMate."
-            : "Standalone mode. Generate keys, then connect this store from EcoMate tenant admin (External Stores, Custom)."}</p>
-          <ul className="mt-3 space-y-1.5 text-sm">
-            {checklist.map(([label, done]) => (
-              <li key={label} className="flex items-center gap-2">
-                <span aria-hidden>{done ? "✓" : "○"}</span><span className={done ? "" : "text-muted-foreground"}>{label}</span>
-              </li>
-            ))}
-          </ul>
+        <Card title="Connection values">
+          <div className="space-y-3">
+            <CopyField label="Bridge endpoint URL" value={origin} />
+            <SecretField label="Bridge key" kind="bridgeKey" />
+            <SecretField label="Webhook secret" kind="webhookSecret" />
+            <CopyField label="EcoMate webhook URL" value={bridge.webhookUrl} hint={`Topics: ${bridge.webhookTopics.join(", ") || "—"}`} />
+          </div>
         </Card>
-        <Card title="Paste into EcoMate">
-          {bridge ? (
-            <dl className="space-y-2 text-sm">
-              <div><dt className="font-medium">Bridge endpoint URL</dt><dd className="break-all rounded bg-surface px-2 py-1 font-mono text-xs">{origin}</dd></div>
-              <div><dt className="font-medium">Bridge key</dt><dd className="break-all rounded bg-surface px-2 py-1 font-mono text-xs">{bridge.bridgeKey}</dd></div>
-              <div><dt className="font-medium">Webhook secret (required)</dt><dd className="break-all rounded bg-surface px-2 py-1 font-mono text-xs">{bridge.webhookSecret}</dd></div>
-            </dl>
-          ) : <p className="text-sm text-muted-foreground">No keys yet. The webhook secret is mandatory — without it EcoMate rejects order webhooks.</p>}
-          <form action={generateBridgeKeys} className="mt-3">
-            <button className={bridge ? btnGhost : btnCls}>{bridge ? "Regenerate keys" : "Generate keys"}</button>
-          </form>
-          {bridge && <p className="mt-2 text-xs text-muted-foreground">Regenerating breaks the current connection until EcoMate is updated with the new values.</p>}
+
+        <Card title="Health check">
+          <TestConnection />
+          <div className="mt-4 border-t border-border pt-3 text-sm">
+            <p className="font-medium">Webhook outbox</p>
+            <p className="text-muted-foreground">{outbox.length ? outbox.map((o) => `${o.status}: ${o.c}`).join(" · ") : "No deliveries yet."}</p>
+            <form action={retryOutbox} className="mt-2"><button className={btnGhost}>Retry failed now</button></form>
+          </div>
         </Card>
+
         <Card title="EcoMate API (contact-check)">
           <form action={saveBridgeConnection} className="space-y-3">
             <label className="block text-sm"><span className="mb-1 block font-medium">EcoMate API base URL</span>
-              <input name="ecomateApiBase" defaultValue={bridge?.ecomateApiBase ?? ""} placeholder="https://api.staging.ecomate.bd" className={inputCls} /></label>
+              <input name="ecomateApiBase" defaultValue={bridge.ecomateApiBase} placeholder="https://api.staging.ecomate.bd" className={inputCls} /></label>
             <label className="block text-sm"><span className="mb-1 block font-medium">Store key (EcoMate Store ID)</span>
-              <input name="storeKey" defaultValue={bridge?.storeKey ?? ""} className={inputCls} /></label>
+              <input name="storeKey" defaultValue={bridge.storeKey} className={inputCls} /></label>
             <button className={btnCls}>Save</button>
           </form>
-          {config.ecomateConnected && (
-            <form action={disconnectBridge} className="mt-4"><button className={btnGhost}>Disconnect (back to standalone)</button></form>
-          )}
         </Card>
+
         <Card title="Capabilities and limits">
           <ul className="space-y-1 text-sm">
             <li>Products, variants, categories, media, SEO: {caps.products ? "synced" : "off"}</li>
             <li>Stock: status only (in/out) — quantity stays in EcoMate</li>
             <li>Combo products: not supported over bridge</li>
             <li>Order status from EcoMate: cancelled, completed, on-hold</li>
-            <li>Purchase tracking: {config.ecomateConnected ? "sent by EcoMate" : "sent by this store"}</li>
+            <li>Purchase tracking: sent by EcoMate</li>
           </ul>
-          <div className="mt-3 text-sm">
-            <p className="font-medium">Webhook outbox</p>
-            <p className="text-muted-foreground">{outbox.length ? outbox.map((o) => `${o.status}: ${o.c}`).join(" · ") : "No deliveries yet."}</p>
-            <form action={retryOutbox} className="mt-2"><button className={btnGhost}>Retry failed now</button></form>
-          </div>
         </Card>
       </div>
-      <div className="mt-4">
-      <Card title="Sync and webhook log">
-        {logs.length ? (
-          <ul className="divide-y divide-border text-sm">
-            {logs.map((l) => (
-              <li key={String(l.id)} className="flex flex-wrap gap-x-3 py-1.5">
-                <span className="font-medium">{String(l.direction)}</span><span>{String(l.topic)}</span>
-                <span className={l.status === "ok" ? "" : "text-accent"}>{String(l.status)}</span>
-                <span className="text-muted-foreground">{String(l.detail ?? "")}</span>
-                <span className="ml-auto text-xs text-muted-foreground">{new Date(l.created_at as string).toLocaleString()}</span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="text-sm text-muted-foreground">No bridge activity yet.</p>}
+
+      <LogCard logs={logs} />
+
+      <Card title="Danger zone">
+        <div className="space-y-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p><span className="font-medium">Regenerate keys</span>
+              <span className="block text-muted-foreground">Breaks the connection until the new values are pasted into EcoMate.</span></p>
+            <form action={generateBridgeKeys}><ConfirmButton label="Regenerate keys" confirmLabel="Confirm regenerate" /></form>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <p><span className="font-medium">Disconnect</span>
+              <span className="block text-muted-foreground">Back to standalone mode. Products and orders stay; sync and EcoMate Purchase tracking stop.</span></p>
+            <form action={disconnectBridge}><ConfirmButton label="Disconnect" confirmLabel="Confirm disconnect" /></form>
+          </div>
+        </div>
       </Card>
-      </div>
     </div>
+  );
+}
+
+function LogCard({ logs }: { logs: Row[] }) {
+  return (
+    <Card title="Sync and webhook log">
+      {logs.length ? (
+        <ul className="divide-y divide-border text-sm">
+          {logs.map((l) => (
+            <li key={String(l.id)} className="flex flex-wrap gap-x-3 py-1.5">
+              <span className="font-medium">{String(l.direction)}</span><span>{String(l.topic)}</span>
+              <span className={l.status === "ok" ? "" : "text-accent"}>{String(l.status)}</span>
+              <span className="text-muted-foreground">{String(l.detail ?? "")}</span>
+              <span className="ml-auto text-xs text-muted-foreground">{fmt(l.created_at)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-muted-foreground">No bridge activity yet.</p>}
+    </Card>
   );
 }

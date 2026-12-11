@@ -4,17 +4,33 @@ import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { requireStaff } from "@/server/auth/session";
+import { rateLimit } from "@/server/rate-limit";
 import { loadBridgeConfig, newStoreId, saveBridgeConfig } from "@/bridge/config";
 import { generateBridgeSecret } from "@/bridge/crypto";
+import { bridgeLog } from "@/bridge/handler";
 import { drainOutbox } from "@/bridge/outbound";
 import { saveSetting } from "@/server/settings/load";
+import { runConnectionTest, type ConnectionTestResult } from "@/bridge/connection-test";
 
-async function guard() { const s = await requireStaff("owner"); if (!s) redirect("/admin/login"); }
+/**
+ * Every action re-checks owner role server-side (page guard is not enough).
+ * Next.js server actions are POST-only with built-in Origin/Host CSRF check;
+ * no allowedOrigins weakening is configured. Sensitive actions are
+ * rate-limited per owner account. Secret values are never logged.
+ */
+async function guard() {
+  const s = await requireStaff("owner");
+  if (!s) redirect("/admin/login");
+  return s!;
+}
 const done = () => { revalidatePath("/admin/connection"); redirect("/admin/connection?saved=1"); };
+const limited = (bucket: string, userId: string, limit: number, windowMs: number) =>
+  !rateLimit(`bridge-${bucket}`, userId, limit, windowMs);
 
-/** Generate bridge key + webhook secret together — secret is mandatory, never optional. */
+/** Generate/regenerate bridge key + webhook secret together — secret is mandatory, never optional. */
 export async function generateBridgeKeys() {
-  await guard();
+  const user = await guard();
+  if (limited("generate", user.id, 5, 60 * 60 * 1000)) redirect("/admin/connection?error=rate-limited");
   const existing = await loadBridgeConfig();
   await saveBridgeConfig({
     storeId: existing?.storeId ?? newStoreId(),
@@ -23,24 +39,70 @@ export async function generateBridgeKeys() {
     ecomateApiBase: existing?.ecomateApiBase ?? "", storeKey: existing?.storeKey ?? "",
     connectedAt: existing?.connectedAt ?? null,
   });
+  await bridgeLog("outbound", "admin.keys-regenerated", "ok", existing ? "regenerated" : "generated");
   done();
 }
+
+export type BridgeSecretKind = "bridgeKey" | "webhookSecret";
+/**
+ * Reveal one secret on explicit owner action. The value is never embedded in
+ * the page payload — it is fetched only here, rate-limited, and audited in
+ * bridge_logs by kind + purpose only (never the value).
+ */
+export async function revealBridgeSecret(kind: BridgeSecretKind, purpose: "reveal" | "copy"): Promise<{ value: string } | { error: string }> {
+  const user = await guard();
+  if (kind !== "bridgeKey" && kind !== "webhookSecret") return { error: "Unknown secret." };
+  if (limited("reveal", user.id, 10, 5 * 60 * 1000)) return { error: "Too many reveals. Wait a few minutes." };
+  const config = await loadBridgeConfig();
+  if (!config) return { error: "No keys generated yet." };
+  await bridgeLog("outbound", "admin.secret-reveal", "ok", `${kind}:${purpose}`);
+  return { value: config[kind] };
+}
+
 export async function saveBridgeConnection(f: FormData) {
   await guard();
   const existing = await loadBridgeConfig();
   if (!existing) redirect("/admin/connection?error=generate-first");
+  const ecomateApiBase = String(f.get("ecomateApiBase") ?? "").trim().replace(/\/$/, "");
+  if (ecomateApiBase) {
+    let url: URL;
+    try { url = new URL(ecomateApiBase); } catch { redirect("/admin/connection?error=bad-url"); }
+    const localDev = ["localhost", "127.0.0.1"].includes(url!.hostname);
+    if (url!.protocol !== "https:" && !(localDev && process.env.NODE_ENV !== "production"))
+      redirect("/admin/connection?error=https-required");
+    if (url!.username || url!.password) redirect("/admin/connection?error=bad-url");
+  }
   await saveBridgeConfig({ ...existing!,
-    ecomateApiBase: String(f.get("ecomateApiBase") ?? "").trim().replace(/\/$/, ""),
+    ecomateApiBase,
     storeKey: String(f.get("storeKey") ?? "").trim() });
   done();
 }
 export async function disconnectBridge() {
-  await guard();
+  const user = await guard();
+  if (limited("disconnect", user.id, 5, 60 * 60 * 1000)) redirect("/admin/connection?error=rate-limited");
   await saveSetting("ecomate_connected", false);
   const existing = await loadBridgeConfig();
   if (existing) await saveBridgeConfig({ ...existing, webhookUrl: "", webhookTopics: [], connectedAt: null });
   await saveSetting("ecomate_connected", false);
+  await bridgeLog("outbound", "admin.disconnected", "ok");
   done();
+}
+/** Guided-flow test: keys, webhook registration, EcoMate API, recent sync. */
+export async function testBridgeConnection(): Promise<ConnectionTestResult> {
+  const user = await guard();
+  if (limited("test", user.id, 10, 5 * 60 * 1000)) {
+    return { ok: false, checkedAt: new Date().toISOString(), checks: [
+      { id: "rate", label: "Test connection", ok: false, detail: "Too many tests. Wait a few minutes and try again." },
+    ] };
+  }
+  const config = await loadBridgeConfig();
+  let lastOkLogAt: string | null = null;
+  try {
+    const [r] = await getDb().execute(sql`SELECT created_at FROM bridge_logs WHERE status='ok' AND topic NOT LIKE 'admin.%' ORDER BY id DESC LIMIT 1`);
+    const row = (r as unknown as Record<string, unknown>[])[0];
+    if (row?.created_at) lastOkLogAt = new Date(row.created_at as string).toISOString();
+  } catch { /* log table unavailable — check reports it plainly */ }
+  return runConnectionTest({ config, lastOkLogAt });
 }
 export async function retryOutbox() {
   await guard();
