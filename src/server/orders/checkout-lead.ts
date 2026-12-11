@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
-import { normalizePhone } from "./place-order";
+import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 import { pickAttribution } from "@/bridge/tracking";
 
 export interface LeadInput {
@@ -9,14 +9,13 @@ export interface LeadInput {
   items?: { variantId: string; qty: number }[];
   attribution?: Record<string, string>;
 }
-const PHONE_RE = /^(\+880|880|0)1[3-9]\d{8}$/;
 
 /** Capture/update an incomplete-checkout lead. Prices resolved server-side,
  *  never trusted from the client. One open lead per phone (updated in place).
  *  When EcoMate-connected, enqueues the checkout.lead webhook (deduped). */
 export async function captureCheckoutLead(input: LeadInput): Promise<{ ok: boolean }> {
   const phone = normalizePhone(input.phone ?? "");
-  if (!PHONE_RE.test(phone.replace("+", "")) && !PHONE_RE.test(input.phone ?? "")) return { ok: false };
+  if (!isValidBdPhone(input.phone ?? "")) return { ok: false };
   const items = Array.isArray(input.items) ? input.items.slice(0, 50) : [];
   if (!items.length || items.some((i) => !i?.variantId)) return { ok: false };
   const db = getDb();

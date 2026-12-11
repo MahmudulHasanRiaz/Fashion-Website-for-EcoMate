@@ -1,7 +1,7 @@
 import { rateLimit, clientIp, tooManyRequests } from "@/server/rate-limit";
 import { loadStoreConfig } from "@/server/settings/load";
 import { sendStoreEmail } from "@/server/mail";
-import { isValidBdPhone } from "@/lib/phone";
+import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 import { BodyTooLargeError, bodyTooLarge, forbiddenOrigin, originAllowed, readJsonCapped } from "@/server/http";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     subject: `Website message from ${name}`,
     text: [
       `Name: ${name}`,
-      phone ? `Mobile: ${phone}` : null,
+      phone ? `Mobile: ${normalizePhone(phone)}` : null,
       email ? `Email: ${email}` : null,
       "",
       message,

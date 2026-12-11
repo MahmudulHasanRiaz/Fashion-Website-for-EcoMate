@@ -1,6 +1,6 @@
 "use server";
 import { parseDhakaDateTimeLocal } from "@/lib/date";
-import { normalizePhone } from "@/server/orders/place-order";
+import { formatBdPhoneNational, isValidBdPhone, normalizePhone } from "@/lib/phone";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -330,9 +330,14 @@ export async function verifyManualPayment(f: FormData) {
 /* ---------- Customers / blocked ---------- */
 export async function saveBlocked(f: FormData) {
   await guard();
+  const rawPhone = str(f, "phone");
+  if (rawPhone && !isValidBdPhone(rawPhone))
+    fail("/admin/customers", "Enter a valid mobile number, e.g. 01712345678");
+  if (!rawPhone && !str(f, "ip"))
+    fail("/admin/customers", "Enter a phone number or an IP address to block.");
   await getDb().insert(t.blockedContacts).values({
     id: randomUUID(),
-    phone: str(f, "phone") ? normalizePhone(str(f, "phone")) : null,
+    phone: rawPhone ? normalizePhone(rawPhone) : null,
     ip: str(f, "ip") || null,
     reason: str(f, "reason") || null, createdAt: now(),
   });
@@ -480,7 +485,10 @@ export async function deleteDeliveryZone(f: FormData) {
 export async function saveManualGateway(f: FormData) {
   // Owner-only: this is the account number customers send money to (M7).
   const actor = await guard("owner"); const db = getDb(); const id = str(f, "id") || randomUUID();
-  const v = { name: str(f, "name"), accountNumber: str(f, "accountNumber"), accountType: str(f, "accountType") || null,
+  // bKash/Nagad account numbers are BD mobiles: store national form
+  // however typed; bank account numbers pass through untouched.
+  const rawAccount = str(f, "accountNumber");
+  const v = { name: str(f, "name"), accountNumber: isValidBdPhone(rawAccount) ? formatBdPhoneNational(rawAccount) : rawAccount, accountType: str(f, "accountType") || null,
     instructions: str(f, "instructions") || null, enabled: f.get("enabled") === "on", sortOrder: num(f, "sortOrder"), updatedAt: now() };
   const ex = await db.select().from(t.manualGateways).where(eq(t.manualGateways.id, id)).limit(1);
   if (ex.length) await db.update(t.manualGateways).set(v).where(eq(t.manualGateways.id, id));
@@ -505,7 +513,7 @@ export async function saveStoreSettings(f: FormData) {
   }
   await saveSetting("store_name", str(f, "storeName"));
   await saveSetting("store_email", str(f, "storeEmail"));
-  await saveSetting("store_phone", str(f, "storePhone"));
+  await saveSetting("store_phone", str(f, "storePhone") ? normalizePhone(str(f, "storePhone")) : "");
   await saveSetting("store_address", str(f, "storeAddress"));
   await saveSetting("currency", { code: str(f, "currencyCode") || "BDT", symbol: str(f, "currencySymbol") || "৳" });
   await saveSetting("cod_enabled", f.get("codEnabled") === "on");
