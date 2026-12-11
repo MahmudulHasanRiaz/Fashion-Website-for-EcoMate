@@ -14,7 +14,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   ]);
   return <div><PageHeader title="Content" /><SavedBanner saved={saved} />
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="Pages (CMS)">
+      <Card title="Pages (CMS)"><p className="mb-3 text-xs text-muted-foreground">Formatting: ## heading, - bullet list, 1. numbered list, **bold**, [link text](/shop), ![alt](image-url). Legal pages are editable here like any page.</p>
         <div className="grid gap-4">
           {pages.map((p) => <form key={p.id} action={saveCmsPage} className="grid gap-2 border-b border-border pb-4">
             <input type="hidden" name="id" value={p.id} />
@@ -33,7 +33,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
           </form>
         </div>
       </Card>
-      <Card title="Hero, sections, testimonials, locations, banners">
+      <Card title="Hero, sections, testimonials, locations, banners"><p className="mb-3 text-xs text-muted-foreground">Hero: title is the headline, text is the sub-line, image fills the banner, link is the Shop now destination. Add several hero slides for a carousel. A banner block shows as the promo strip under the hero.</p>
         <div className="grid gap-4">
           {blocks.map((b) => <form key={b.id} action={saveContentBlock} encType="multipart/form-data" className="grid gap-2 border-b border-border pb-4">
             <input type="hidden" name="id" value={b.id} />

@@ -6,14 +6,28 @@ import { formatMoney } from "@/lib/money";
 import { PasswordField, PASSWORD_HINT } from "@/components/PasswordField";
 import { fetchJson, NETWORK_ERROR } from "@/lib/fetch-json";
 import { buttonClasses, inputCls as sharedInputCls } from "@/components/ui/classes";
+import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
+import { SearchableField } from "./SearchableField";
+import { DISTRICTS } from "@/features/checkout/districts";
+import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
+import { EmptyState } from "@/components/ui/empty-state";
 interface OrderRow { number: string; status: string; total: number; createdAt: string; phone: string; }
+interface AddressRow { id: string; label: string; name: string; phone: string; district: string; thana: string | null; addressLine: string; isDefault: boolean; }
 export function AccountPanel() {
   const { data: session, isPending } = authClient.useSession();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
   const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [busy, setBusy] = useState(false);
-  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [orders, setOrders] = useState<OrderRow[] | null>(null);
   const [ordersError, setOrdersError] = useState(false);
+  const [ordersRetry, setOrdersRetry] = useState(0);
+  const [profileName, setProfileName] = useState("");
+  const [profileMsg, setProfileMsg] = useState("");
+  const [addressList, setAddressList] = useState<AddressRow[] | null>(null);
+  const [addressError, setAddressError] = useState("");
+  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [addr, setAddr] = useState({ label: "Home", name: "", phone: "", district: "", thana: "", addressLine: "" });
+  const [addrBusy, setAddrBusy] = useState(false);
   useEffect(() => {
     if (!session?.user) return;
     let cancelled = false;
@@ -23,7 +37,51 @@ export function AccountPanel() {
       else setOrdersError(true);
     });
     return () => { cancelled = true; };
+  }, [session?.user, ordersRetry]);
+  useEffect(() => {
+    if (!session?.user) return;
+    let cancelled = false;
+    fetchJson<{ addresses: AddressRow[] }>("/api/account/addresses").then((res) => {
+      if (cancelled) return;
+      if (res.ok) setAddressList(res.data.addresses ?? []);
+      else setAddressError("Could not load your saved addresses.");
+    });
+    return () => { cancelled = true; };
   }, [session?.user]);
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    const next = profileName.trim();
+    if (!next) return;
+    setProfileMsg("");
+    try {
+      const res = await authClient.updateUser({ name: next });
+      setProfileMsg(res.error ? (res.error.message ?? "Could not update your name.") : "Name updated.");
+    } catch { setProfileMsg(NETWORK_ERROR); }
+  }
+  async function saveAddress(e: React.FormEvent) {
+    e.preventDefault();
+    setAddressError("");
+    if (!addr.name.trim() || !addr.addressLine.trim()) { setAddressError("Name and address are required."); return; }
+    if (!isValidBdPhone(addr.phone)) { setAddressError(BD_PHONE_HINT); return; }
+    if (!addr.district) { setAddressError("Please choose your district."); return; }
+    setAddrBusy(true);
+    try {
+      const res = await fetchJson<{ ok: boolean }>("/api/account/addresses", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(addr),
+      });
+      if (!res.ok) { setAddressError(res.error); return; }
+      const list = await fetchJson<{ addresses: AddressRow[] }>("/api/account/addresses");
+      if (list.ok) setAddressList(list.data.addresses ?? []);
+      setShowAddressForm(false);
+      setAddr({ label: "Home", name: "", phone: "", district: "", thana: "", addressLine: "" });
+    } finally { setAddrBusy(false); }
+  }
+  async function deleteAddress(id: string) {
+    setAddressError("");
+    const res = await fetchJson<{ ok: boolean }>(`/api/account/addresses?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (!res.ok) { setAddressError(res.error); return; }
+    setAddressList((prev) => (prev ?? []).filter((a) => a.id !== id));
+  }
   const inputCls = `mt-1 ${sharedInputCls}`;
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(""); setNotice("");
@@ -83,23 +141,120 @@ export function AccountPanel() {
         <div className="min-w-0"><h1 className="truncate font-bold">Hi, {session.user.name}</h1>
         <p className="truncate text-sm text-muted-foreground">{session.user.email}</p></div>
         <button onClick={() => authClient.signOut()}
-          className="min-h-11 rounded-full border border-border px-5 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring">Sign out</button>
+          className="min-h-11 rounded-full border border-border px-5 py-2 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">Sign out</button>
       </div>
+      {notice ? <p role="status" className="mt-4 rounded-xl border border-success bg-success-surface p-4 text-sm font-medium">{notice}</p> : null}
+
       <h2 className="mt-8 font-bold">Your orders</h2>
-      {ordersError
-        ? <p role="alert" className="mt-3 text-sm font-medium text-danger">Could not load your orders. Please reload the page.</p>
-        : orders.length === 0
-          ? <p className="mt-3 text-sm text-muted-foreground">No orders yet. <Link href="/shop" className="font-medium underline">Start shopping</Link></p>
-          : <ul className="mt-3 space-y-2">{orders.map((o) => (
-              <li key={o.number}>
-                <Link href={`/order/${o.number}?phone=${encodeURIComponent(o.phone)}`}
-                  className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 text-sm focus-visible:outline-2 focus-visible:outline-ring">
-                  <span className="font-semibold">{o.number}</span>
-                  <span className="capitalize text-muted-foreground">{o.status.replaceAll("_", " ")}</span>
-                  <span className="font-bold">{formatMoney(o.total)}</span>
-                </Link>
-              </li>))}</ul>}
-      <p className="mt-6 text-sm"><Link href="/wishlist" className="font-medium underline">Wishlist</Link> · <Link href="/orders" className="font-medium underline">Track an order</Link></p>
+      {ordersError ? (
+        <div role="alert" className="mt-3 rounded-xl border border-danger bg-danger-surface p-4 text-sm">
+          <p className="font-semibold">Could not load your orders.</p>
+          <button onClick={() => { setOrdersError(false); setOrders(null); setOrdersRetry((n) => n + 1); }}
+            className={buttonClasses("primary", "mt-3")}>Try again</button>
+        </div>
+      ) : orders === null ? (
+        <p className="mt-3 text-sm text-muted-foreground" role="status">Loading your orders...</p>
+      ) : orders.length === 0 ? (
+        <div className="mt-3"><EmptyState title="No orders yet" body="Orders you place while signed in will show up here."
+          actionHref="/shop" actionLabel="Start shopping" /></div>
+      ) : (
+        <ul className="mt-3 space-y-2">{orders.map((o) => (
+          <li key={o.number}>
+            <Link href={`/order/${o.number}?phone=${encodeURIComponent(o.phone)}`}
+              className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-border px-4 py-3 text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+              <span className="font-semibold">{o.number}</span>
+              <span className="text-muted-foreground">
+                {ORDER_STATUS_LABELS[o.status as OrderStatus] ?? o.status.replaceAll("_", " ")}
+                {" · "}
+                {new Date(o.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
+              </span>
+              <span className="font-bold">{formatMoney(o.total)}</span>
+            </Link>
+          </li>))}
+        </ul>
+      )}
+      <p className="mt-3 text-sm text-muted-foreground">
+        Ordered as a guest? <Link href="/orders" className="inline-flex min-h-11 items-center font-semibold text-foreground underline">Track with order number</Link>
+      </p>
+
+      <h2 className="mt-10 font-bold">Saved addresses</h2>
+      {addressError ? <p role="alert" className="mt-3 text-sm font-medium text-danger">{addressError}</p> : null}
+      {addressList === null && !addressError ? (
+        <p className="mt-3 text-sm text-muted-foreground" role="status">Loading addresses...</p>
+      ) : addressList && addressList.length > 0 ? (
+        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+          {addressList.map((a) => (
+            <li key={a.id} className="rounded-xl border border-border p-4 text-sm">
+              <p className="font-bold">{a.label}{a.isDefault ? <span className="ml-2 rounded-full bg-success-surface px-2 py-0.5 text-xs font-semibold text-success">Default</span> : null}</p>
+              <p className="mt-1 font-medium">{a.name} · {a.phone}</p>
+              <p className="mt-0.5 text-muted-foreground">{a.addressLine}{a.thana ? `, ${a.thana}` : ""}, {a.district}</p>
+              <button onClick={() => deleteAddress(a.id)}
+                className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-danger underline">Remove</button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">No saved addresses yet. Save one to check out faster next time.</p>
+      )}
+      {showAddressForm ? (
+        <form onSubmit={saveAddress} className="mt-4 grid gap-4 rounded-xl border border-border p-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="addr-label" className="block text-sm font-medium">Label</label>
+              <input id="addr-label" value={addr.label} onChange={(e) => setAddr({ ...addr, label: e.target.value })} className={inputCls} placeholder="Home" />
+            </div>
+            <div>
+              <label htmlFor="addr-name" className="block text-sm font-medium">Name</label>
+              <input id="addr-name" required autoComplete="name" value={addr.name} onChange={(e) => setAddr({ ...addr, name: e.target.value })} className={inputCls} />
+            </div>
+            <div>
+              <label htmlFor="addr-phone" className="block text-sm font-medium">Mobile number</label>
+              <input id="addr-phone" required type="tel" inputMode="tel" autoComplete="tel" value={addr.phone}
+                onChange={(e) => setAddr({ ...addr, phone: e.target.value })} className={inputCls} placeholder="01XXXXXXXXX" />
+            </div>
+            <SearchableField id="addr-district" label="District" value={addr.district} options={[...DISTRICTS]}
+              placeholder="Choose district" onChange={(district) => setAddr((prev) => ({ ...prev, district }))} />
+          </div>
+          <div>
+            <label htmlFor="addr-thana" className="block text-sm font-medium">Thana / area (optional)</label>
+            <input id="addr-thana" value={addr.thana} onChange={(e) => setAddr({ ...addr, thana: e.target.value })} className={inputCls} />
+          </div>
+          <div>
+            <label htmlFor="addr-line" className="block text-sm font-medium">Address</label>
+            <textarea id="addr-line" required rows={2} autoComplete="street-address" value={addr.addressLine}
+              onChange={(e) => setAddr({ ...addr, addressLine: e.target.value })} className={inputCls}
+              placeholder="House, road, area" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button disabled={addrBusy} className={buttonClasses("primary")}>{addrBusy ? "Saving..." : "Save address"}</button>
+            <button type="button" onClick={() => setShowAddressForm(false)} className={buttonClasses("outline")}>Cancel</button>
+          </div>
+        </form>
+      ) : (
+        <button onClick={() => setShowAddressForm(true)} className={buttonClasses("outline", "mt-4")}>Add address</button>
+      )}
+
+      <h2 className="mt-10 font-bold">Profile</h2>
+      <form onSubmit={saveProfile} className="mt-3 grid max-w-md gap-3">
+        <div>
+          <label htmlFor="profile-name" className="block text-sm font-medium">Name</label>
+          <input id="profile-name" autoComplete="name" value={profileName} placeholder={session.user.name}
+            onChange={(e) => setProfileName(e.target.value)} className={inputCls} />
+        </div>
+        <div>
+          <label htmlFor="profile-email" className="block text-sm font-medium">Email</label>
+          <input id="profile-email" value={session.user.email} disabled className={inputCls} />
+        </div>
+        {profileMsg ? <p role="status" className="text-sm font-medium">{profileMsg}</p> : null}
+        <button disabled={!profileName.trim()} className={buttonClasses("primary", "justify-self-start")}>Save profile</button>
+      </form>
+      <p className="mt-8 text-sm">
+        <Link href="/wishlist" className="inline-flex min-h-11 items-center font-medium underline">Wishlist</Link>
+        {" · "}
+        <Link href="/cart" className="inline-flex min-h-11 items-center font-medium underline">My bag</Link>
+        {" · "}
+        <Link href="/contact" className="inline-flex min-h-11 items-center font-medium underline">Contact us</Link>
+      </p>
     </div>
   );
 }

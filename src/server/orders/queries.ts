@@ -6,14 +6,18 @@ export interface OrderView {
   customerName: string; phone: string; district: string | null; thana: string | null; addressLine: string;
   subtotal: number; discount: number; deliveryCharge: number; total: number; createdAt: string;
   courierName: string | null; courierTrackingId: string | null; courierTrackingUrl: string | null; statusNote: string | null;
-  items: { name: string; sku: string; size: string | null; colour: string | null; price: number; qty: number }[];
+  items: { name: string; sku: string; size: string | null; colour: string | null; price: number; qty: number; image: string; slug: string | null }[];
 }
 export async function getOrder(number: string, phone: string): Promise<OrderView | null> {
   if (!isDbConfigured()) return null;
   const [rows] = await getDb().execute(sql`SELECT * FROM orders WHERE number = ${number} AND (phone = ${normalizePhone(phone)} OR phone = ${phone}) LIMIT 1`);
   const o = (rows as unknown as Record<string, unknown>[])[0];
   if (!o) return null;
-  const [itemRows] = await getDb().execute(sql`SELECT name,sku,size,colour,price,qty FROM order_items WHERE order_id = ${Number(o.id)}`);
+  const [itemRows] = await getDb().execute(sql`
+    SELECT oi.name,oi.sku,oi.size,oi.colour,oi.price,oi.qty,p.slug AS slug,
+      (SELECT m.url FROM media m WHERE m.product_id = oi.product_id ORDER BY m.sort_order LIMIT 1) AS image
+    FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
+    WHERE oi.order_id = ${Number(o.id)}`);
   return {
     number: String(o.number), status: String(o.status), paymentMethod: String(o.payment_method),
     paymentStatus: String(o.payment_status), customerName: String(o.customer_name), phone: String(o.phone),
@@ -28,6 +32,7 @@ export async function getOrder(number: string, phone: string): Promise<OrderView
     items: (itemRows as unknown as Record<string, unknown>[]).map((i) => ({
       name: String(i.name), sku: String(i.sku), size: i.size ? String(i.size) : null,
       colour: i.colour ? String(i.colour) : null, price: Number(i.price), qty: Number(i.qty),
+      image: i.image ? String(i.image) : "", slug: i.slug ? String(i.slug) : null,
     })),
   };
 }

@@ -1,0 +1,23 @@
+"use client";
+import { Truck } from "lucide-react";
+import { formatMoney } from "@/lib/money";
+/** Free-delivery progress toward the store threshold (hidden when disabled). */
+export function FreeDeliveryProgress({ subtotal, freeDeliveryMin }: { subtotal: number; freeDeliveryMin: number }) {
+  if (freeDeliveryMin <= 0) return null;
+  const remaining = freeDeliveryMin - subtotal;
+  const pct = Math.min(100, Math.round((subtotal / freeDeliveryMin) * 100));
+  return (
+    <div className="rounded-xl bg-surface p-3 text-sm">
+      <p className="flex items-center gap-2 font-medium">
+        <Truck size={16} aria-hidden className="shrink-0 text-success" />
+        {remaining > 0
+          ? <span>Add <strong>{formatMoney(remaining)}</strong> more for free delivery</span>
+          : <span>You have unlocked <strong>free delivery</strong></span>}
+      </p>
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-hover" role="progressbar"
+        aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progress to free delivery">
+        <div className="h-full rounded-full bg-success transition-[width] duration-(--motion-slow)" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}

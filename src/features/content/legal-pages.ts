@@ -1,0 +1,124 @@
+/**
+ * Default legal/policy pages for a Bangladesh fashion store. Seeded as
+ * admin-editable CMS pages (Admin → Content); seeding only inserts missing
+ * slugs and never overwrites an admin's edits. Bodies use the RichText
+ * markdown-lite subset. Store-specific facts stay generic ("this store")
+ * so nothing false is published before the owner edits them.
+ */
+export interface LegalPage { title: string; slug: string; body: string }
+export const LEGAL_PAGES: LegalPage[] = [
+  {
+    title: "Privacy policy", slug: "privacy-policy",
+    body: `## What we collect
+
+- Your name, mobile number and delivery address, so we can deliver your order.
+- Your email address, if you give one, for order updates.
+- Order details such as items, sizes and payment method.
+
+## How we use it
+
+- To confirm, pack and deliver your order, and to contact you about it.
+- To handle exchanges, returns and refunds.
+- To improve our products and service.
+
+## What we never do
+
+- We never sell your personal information.
+- We never ask for your bKash, Nagad or bank PIN, password or OTP. Anyone asking for those is not us.
+
+## Sharing
+
+Your name, mobile number and address are shared with the courier company only so they can deliver your parcel.
+
+## Your choices
+
+Message us through the [contact page](/contact) to see, correct or delete the information we hold about you.`,
+  },
+  {
+    title: "Terms and conditions", slug: "terms-and-conditions",
+    body: `## Ordering
+
+- Placing an order is an offer to buy. We confirm your order by phone or message before dispatch.
+- Please give a mobile number you actually use — if we cannot reach you, your order may be cancelled.
+- Prices are in Bangladeshi taka (BDT) and include VAT where applicable. Delivery charge is shown at checkout before you confirm.
+
+## Product information
+
+- We try to show colours and sizes accurately, but screen settings can change how a colour looks.
+- Size charts on product pages are the best guide to fit. If you are between sizes, message us before ordering.
+
+## Availability
+
+If an item goes out of stock after you order, we will contact you and offer an alternative or a full refund of any amount paid.
+
+## Fair use
+
+Repeated fake orders or refused deliveries without a valid reason may lead us to require advance payment for future orders.`,
+  },
+  {
+    title: "Shipping and delivery", slug: "shipping-and-delivery",
+    body: `## Delivery areas
+
+We deliver all over Bangladesh through courier partners.
+
+## Delivery time
+
+- Inside Dhaka: usually 1–2 working days after confirmation.
+- Outside Dhaka: usually 2–4 working days after confirmation.
+
+During Eid and other peak seasons delivery can take longer. We will let you know if your parcel is delayed.
+
+## Delivery charge
+
+The delivery charge depends on your district and is shown at checkout before you place the order. Orders above the free-delivery limit shown in the store are delivered free.
+
+## Receiving your parcel
+
+- Please check the parcel in front of the delivery person where possible.
+- If the parcel looks damaged or the wrong item is inside, contact us the same day with your order number and a photo.
+
+Track your parcel any time from the [order tracking page](/orders).`,
+  },
+  {
+    title: "Returns, exchange and refunds", slug: "returns-and-refunds",
+    body: `## Size exchange
+
+Wrong size? We exchange sizes within **7 days** of delivery, as long as the item is unworn, unwashed and the tags are intact.
+
+## Damaged or wrong item
+
+If we sent a damaged, defective or wrong item, tell us within **48 hours** of delivery with your order number and a photo. We will replace it or refund you — the return delivery charge is on us.
+
+## How to start
+
+Message us through the [contact page](/contact) or WhatsApp with your order number. We will confirm the process before you send anything back.
+
+## Refunds
+
+- Cash on delivery orders: refund by bKash/Nagad or bank transfer after we receive and check the returned item.
+- Advance payments: refunded to the same number or account you paid from.
+- Refunds are processed within 3–5 working days of approval.
+
+## Not eligible
+
+Worn, washed, altered or tag-less items, and items returned after the exchange window, cannot be exchanged or refunded unless they are defective.`,
+  },
+  {
+    title: "Payment and cash on delivery", slug: "payment-and-cod",
+    body: `## Cash on delivery (COD)
+
+Order now, pay when your parcel arrives. Please keep the exact amount ready and check your parcel before paying where possible.
+
+## Mobile banking
+
+Where shown at checkout, you can pay in advance by bKash or Nagad using the number given on the checkout page. Enter your transaction ID so we can verify your payment.
+
+- Only pay to the number shown at checkout.
+- We never ask for your PIN, password or OTP.
+
+## Payment verification
+
+Advance payments are verified before dispatch. If we cannot verify a payment, we will contact you — keep your transaction ID safe until your order is delivered.`,
+  },
+];
+export const LEGAL_SLUGS = new Set(LEGAL_PAGES.map((p) => p.slug));

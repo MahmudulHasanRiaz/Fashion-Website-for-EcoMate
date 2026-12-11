@@ -6,11 +6,12 @@ import { useCart } from "@/features/cart/CartProvider";
 import { formatMoney } from "@/lib/money";
 import { buttonClasses, iconButtonCls } from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FreeDeliveryProgress } from "./FreeDeliveryProgress";
 
 /** Bag drawer as a proper modal dialog: role/aria-modal, Esc, focus trap,
  *  scroll lock, slide-in animation (reduced-motion safe via tokens). */
 export function CartDrawer() {
-  const { items, subtotal, drawerOpen, setDrawerOpen, updateQty, remove } = useCart();
+  const { items, subtotal, drawerOpen, setDrawerOpen, updateQty, remove, freeDeliveryMin } = useCart();
   const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -48,6 +49,9 @@ export function CartDrawer() {
           <h2 className="text-lg font-bold">Your bag ({items.length})</h2>
           <button data-autofocus aria-label="Close" onClick={() => setDrawerOpen(false)} className={iconButtonCls}><X size={19} /></button>
         </div>
+        {items.length > 0 && freeDeliveryMin > 0 ? (
+          <div className="border-b border-border p-4 pb-3"><FreeDeliveryProgress subtotal={subtotal} freeDeliveryMin={freeDeliveryMin} /></div>
+        ) : null}
         <div className="flex-1 overflow-y-auto p-4">
           {items.length === 0 ? (
             <EmptyState title="Your bag is empty" body="Add something you love and it will show up here."

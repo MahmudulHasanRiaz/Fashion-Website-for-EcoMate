@@ -5,6 +5,9 @@ import { formatMoney } from "@/lib/money";
 import { loadStoreConfig } from "@/server/settings/load";
 import { PurchaseTrack } from "@/components/storefront/PurchaseTrack";
 import { buttonClasses } from "@/components/ui/classes";
+import { Check } from "lucide-react";
+import { deliveryEstimate, orderTimeline } from "@/features/orders/timeline";
+import { normalizePhone } from "@/lib/phone";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ number: string }> }) {
   const { number } = await params;
@@ -25,6 +28,11 @@ export default async function OrderPage({ params, searchParams }: {
   );
   const label = ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status;
   const config = await loadStoreConfig();
+  const timeline = orderTimeline(order.status);
+  const estimate = deliveryEstimate(order.status, order.createdAt);
+  const whatsapp = config.storePhone
+    ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}?text=${encodeURIComponent(`Hi, I need help with order ${order.number}`)}`
+    : null;
   return (
     <div className="mx-auto max-w-xl px-4 py-8">
       <PurchaseTrack items={order.items.map((i) => ({ sku: i.sku, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
@@ -52,6 +60,33 @@ export default async function OrderPage({ params, searchParams }: {
               : "Your payment is being verified."}
         </p>
       </div>
+      {timeline.length > 0 && (
+        <section aria-label="Order progress" className="mt-4 rounded-2xl border border-border p-5">
+          <ol className="grid">
+            {timeline.map((step, i) => (
+              <li key={step.key} className="relative flex gap-3 pb-5 last:pb-0">
+                {i < timeline.length - 1 && (
+                  <span aria-hidden className={`absolute left-[13px] top-7 h-[calc(100%-1.5rem)] w-0.5 ${step.state === "done" ? "bg-success" : "bg-border"}`} />
+                )}
+                <span aria-hidden className={`z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 ${
+                  step.state === "done" ? "border-success bg-success text-success-foreground"
+                    : step.state === "current" ? "border-brand bg-brand text-brand-foreground"
+                    : "border-border-strong bg-background text-muted-foreground"}`}>
+                  {step.state === "done" ? <Check size={14} /> : <span className="h-2 w-2 rounded-full bg-current" />}
+                </span>
+                <span className={step.state === "upcoming" ? "text-muted-foreground" : "font-semibold"}>
+                  {step.label}
+                  {step.state === "current" && order.status === "on_hold" ? <span className="block text-sm font-normal text-warning">On hold — we will contact you if anything is needed.</span> : null}
+                  {i === 0 ? <span className="block text-xs font-normal text-muted-foreground">
+                    {new Date(order.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
+                  </span> : null}
+                </span>
+              </li>
+            ))}
+          </ol>
+          {estimate ? <p className="mt-4 rounded-xl bg-surface p-3 text-sm font-medium">{estimate}</p> : null}
+        </section>
+      )}
       {(order.courierName || order.courierTrackingId || order.statusNote) && (
         <div className="mt-4 rounded-2xl bg-surface p-5 text-sm">
           <p className="font-bold">Delivery update</p>
@@ -66,9 +101,17 @@ export default async function OrderPage({ params, searchParams }: {
       )}
       <ul className="mt-6 space-y-3 text-sm">
         {order.items.map((i, idx) => (
-          <li key={idx} className="flex justify-between gap-3">
-            <span>{i.name} <span className="text-muted-foreground">{[i.size, i.colour].filter(Boolean).join(" · ")} × {i.qty}</span></span>
-            <span className="font-medium">{formatMoney(i.price * i.qty)}</span>
+          <li key={idx} className="flex items-center gap-3">
+            {i.image
+              ? <img src={i.image} alt="" className="product-image w-12 shrink-0 rounded-md object-cover" />
+              : <span aria-hidden className="product-image w-12 shrink-0 rounded-md bg-surface" />}
+            <span className="min-w-0 flex-1">
+              {i.slug
+                ? <Link href={`/product/${i.slug}`} className="font-medium hover:underline">{i.name}</Link>
+                : <span className="font-medium">{i.name}</span>}
+              <span className="block text-muted-foreground">{[i.size, i.colour].filter(Boolean).join(" · ")} × {i.qty}</span>
+            </span>
+            <span className="shrink-0 font-medium">{formatMoney(i.price * i.qty)}</span>
           </li>
         ))}
       </ul>
@@ -79,7 +122,17 @@ export default async function OrderPage({ params, searchParams }: {
         <div className="flex justify-between border-t border-border pt-2 font-bold"><dt>Total</dt><dd>{formatMoney(order.total)}</dd></div>
       </dl>
       <p className="mt-4 text-sm text-muted-foreground">Deliver to: {order.addressLine}{order.thana ? `, ${order.thana}` : ""}{order.district ? `, ${order.district}` : ""} · {order.phone}</p>
-      <Link href="/shop" className={buttonClasses("primary", "mt-6 w-full")}>Continue shopping</Link>
+      <div className="mt-6 grid gap-2">
+        <Link href="/shop" className={buttonClasses("primary", "w-full")}>Continue shopping</Link>
+        <div className="flex flex-wrap justify-center gap-x-5">
+          {whatsapp ? (
+            <a href={whatsapp} target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center text-sm font-semibold underline">WhatsApp us about this order</a>
+          ) : null}
+          <Link href="/contact" className="inline-flex min-h-11 items-center text-sm font-semibold underline">Contact us</Link>
+          <Link href="/pages/returns-and-refunds" className="inline-flex min-h-11 items-center text-sm font-semibold underline">Exchange &amp; returns</Link>
+        </div>
+      </div>
     </div>
   );
 }

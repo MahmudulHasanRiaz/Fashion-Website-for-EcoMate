@@ -75,13 +75,14 @@ export function subtreeIds(
   }
   return out;
 }
-async function allCategories(): Promise<{ id: string; parentId: string | null; slug: string; name: string }[]> {
-  const r = await rows(sql`SELECT id, parent_id, slug, name FROM categories ORDER BY sort_order, name`);
+async function allCategories(): Promise<{ id: string; parentId: string | null; slug: string; name: string; image: string | null }[]> {
+  const r = await rows(sql`SELECT id, parent_id, slug, name, image FROM categories ORDER BY sort_order, name`);
   return r.map((x) => ({
     id: String(x.id),
     parentId: x.parent_id ? String(x.parent_id) : null,
     slug: String(x.slug),
     name: String(x.name),
+    image: x.image ? String(x.image) : null,
   }));
 }
 export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductSummary[]; total: number; page: number; pages: number }> {
@@ -127,19 +128,39 @@ export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductS
   return { items: items.map(toSummary), total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
 }
 export interface Facet { slug: string; name: string; count: number; }
-export async function categoryTree(): Promise<(Facet & { id: string; parentId: string | null })[]> {
+export type CategoryNode = Facet & { id: string; parentId: string | null; image: string | null };
+export async function categoryTree(): Promise<CategoryNode[]> {
   if (!isDbConfigured()) return [];
   const cats = await allCategories();
   if (cats.length === 0) return [];
   // Published-product count per category, rolled up over each subtree in JS.
-  const counts = await rows(sql`
-    SELECT category_id, COUNT(*) AS count FROM products
-    WHERE status='published' AND category_id IS NOT NULL GROUP BY category_id`);
+  const [counts, productImages] = await Promise.all([
+    rows(sql`
+      SELECT category_id, COUNT(*) AS count FROM products
+      WHERE status='published' AND category_id IS NOT NULL GROUP BY category_id`),
+    // Representative image per category (best seller first) for tiles when
+    // the category itself has no admin-set image.
+    rows(sql`
+      SELECT p.category_id AS category_id,
+        (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image
+      FROM products p
+      WHERE p.status='published' AND p.category_id IS NOT NULL
+      ORDER BY p.sold_count DESC, p.created_at DESC LIMIT 300`),
+  ]);
   const direct = new Map(counts.map((x) => [String(x.category_id), Number(x.count)]));
-  return cats.map((c) => ({
-    ...c,
-    count: subtreeIds(cats, c.id).reduce((sum, id) => sum + (direct.get(id) ?? 0), 0),
-  }));
+  const repImage = new Map<string, string>();
+  for (const r of productImages) {
+    const catId = String(r.category_id);
+    if (r.image && !repImage.has(catId)) repImage.set(catId, String(r.image));
+  }
+  return cats.map((c) => {
+    const subtree = subtreeIds(cats, c.id);
+    return {
+      ...c,
+      count: subtree.reduce((sum, id) => sum + (direct.get(id) ?? 0), 0),
+      image: c.image ?? subtree.map((id) => repImage.get(id)).find(Boolean) ?? null,
+    };
+  });
 }
 async function categoryScopeIds(categorySlug?: string): Promise<string[] | null> {
   if (!categorySlug) return null;
@@ -186,11 +207,37 @@ export async function priceRange(): Promise<{ min: number; max: number }> {
   const [r] = await rows(sql`SELECT MIN(price) AS min, MAX(price) AS max FROM products WHERE status='published'`);
   return { min: Number(r?.min ?? 0), max: Number(r?.max ?? 0) };
 }
-/** FULLTEXT search; exact SKU match always first. */
-export async function searchProducts(q: string, limit = 24): Promise<ProductSummary[]> {
-  if (!isDbConfigured() || !q.trim()) return [];
+export type SearchSort = "relevance" | "price-low" | "price-high" | "newest" | "best-selling";
+export const SEARCH_SORTS: { value: SearchSort; label: string }[] = [
+  { value: "relevance", label: "Best match" },
+  { value: "best-selling", label: "Best selling" },
+  { value: "price-low", label: "Price: low to high" },
+  { value: "price-high", label: "Price: high to low" },
+  { value: "newest", label: "Newest" },
+];
+const SEARCH_ORDER: Record<SearchSort, string> = {
+  relevance: "exact_sku DESC, score DESC",
+  "best-selling": "exact_sku DESC, p.sold_count DESC",
+  "price-low": "exact_sku DESC, p.price ASC",
+  "price-high": "exact_sku DESC, p.price DESC",
+  newest: "exact_sku DESC, p.created_at DESC",
+};
+/** FULLTEXT search with honest total + pagination; exact SKU always first. */
+export async function searchProductsPaged(
+  q: string, opts: { page?: number; perPage?: number; sort?: SearchSort } = {},
+): Promise<{ items: ProductSummary[]; total: number; page: number; pages: number }> {
+  const page = Math.max(1, opts.page ?? 1);
+  const perPage = Math.min(60, Math.max(1, opts.perPage ?? 24));
+  const empty = { items: [], total: 0, page, pages: 1 };
+  if (!isDbConfigured() || !q.trim()) return empty;
   const terms = q.trim().split(/\s+/).map((t) => t.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+  if (terms.length === 0) return empty;
   const booleanQuery = terms.map((t) => `+${t}*`).join(" ");
+  const match = sql`(p.sku = ${q.trim()} OR MATCH(p.name, p.sku, p.search_text) AGAINST (${booleanQuery} IN BOOLEAN MODE))`;
+  const [countRow] = await rows(sql`SELECT COUNT(*) AS total FROM products p WHERE p.status='published' AND ${match}`);
+  const total = Number(countRow?.total ?? 0);
+  if (total === 0) return empty;
+  const order = SEARCH_ORDER[opts.sort ?? "relevance"];
   const r = await rows(sql`
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock, c.name AS category_name,
       (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
@@ -203,9 +250,25 @@ export async function searchProducts(q: string, limit = 24): Promise<ProductSumm
       (p.sku = ${q.trim()}) AS exact_sku,
       MATCH(p.name, p.sku, p.search_text) AGAINST (${booleanQuery} IN BOOLEAN MODE) AS score
     FROM products p LEFT JOIN categories c ON c.id = p.category_id
-    WHERE p.status='published' AND (p.sku = ${q.trim()} OR MATCH(p.name, p.sku, p.search_text) AGAINST (${booleanQuery} IN BOOLEAN MODE))
-    ORDER BY exact_sku DESC, score DESC LIMIT ${limit}`);
-  return r.map(toSummary);
+    WHERE p.status='published' AND ${match}
+    ORDER BY ${sql.raw(order)} LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`);
+  return { items: r.map(toSummary), total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
+}
+export async function searchProducts(q: string, limit = 24): Promise<ProductSummary[]> {
+  return (await searchProductsPaged(q, { perPage: limit })).items;
+}
+/** Popular search suggestions from real catalogue data (tags + categories
+ *  that actually have products) — never invented terms. */
+export async function popularSearches(limit = 8): Promise<string[]> {
+  if (!isDbConfigured()) return [];
+  try {
+    const [tags, cats] = await Promise.all([tagFacets(), categoryTree()]);
+    const terms = [
+      ...tags.filter((t) => t.count > 0).sort((a, b) => b.count - a.count).map((t) => t.name),
+      ...cats.filter((c) => !c.parentId && c.count > 0).map((c) => c.name),
+    ];
+    return [...new Set(terms)].slice(0, limit);
+  } catch { return []; }
 }
 export interface ProductDetail extends ProductSummary {
   description: string | null; brand: string | null; categorySlug: string | null;
@@ -240,7 +303,7 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
     })),
   };
 }
-export async function relatedProducts(productId: string, categorySlug: string | null, limit = 4): Promise<ProductSummary[]> {
+export async function relatedProducts(productId: string, categorySlug: string | null, limit = 8): Promise<ProductSummary[]> {
   if (!categorySlug) return [];
   const { items } = await listProducts({ categorySlug, perPage: limit + 1, sort: "best-selling" });
   return items.filter((i) => i.id !== productId).slice(0, limit);

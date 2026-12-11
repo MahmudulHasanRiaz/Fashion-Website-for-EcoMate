@@ -39,9 +39,12 @@ export function ContactForm() {
 
   if (sent) {
     return (
-      <p role="status" className="rounded-xl bg-surface p-5 text-sm font-medium">
-        Thank you, {name.split(" ")[0]}. Your message has been sent — we will reply as soon as we can.
-      </p>
+      <div role="status" className="rounded-xl border border-success bg-success-surface p-5 text-sm">
+        <p className="font-semibold">Message sent. Thank you, {name.split(" ")[0]}.</p>
+        <p className="mt-1 text-muted-foreground">We will reply as soon as we can. For anything urgent, WhatsApp or call us.</p>
+        <button onClick={() => { setSent(false); setMessage(""); }}
+          className="mt-3 inline-flex min-h-11 items-center font-semibold underline">Send another message</button>
+      </div>
     );
   }
   return (

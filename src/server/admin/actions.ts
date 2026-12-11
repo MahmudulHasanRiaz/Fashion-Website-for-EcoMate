@@ -125,7 +125,7 @@ export async function saveTaxonomy(f: FormData) {
   await guard(); const db = getDb(); const kind = str(f, "kind"); const id = str(f, "id") || randomUUID();
   const name = str(f, "name"); const slug = str(f, "slug") || slugify(name);
   if (kind === "category") {
-    const v = { name, slug, parentId: str(f, "parentId") || null, sortOrder: num(f, "sortOrder"), updatedAt: now() };
+    const v = { name, slug, parentId: str(f, "parentId") || null, image: str(f, "image") || null, sortOrder: num(f, "sortOrder"), updatedAt: now() };
     const ex = await db.select().from(t.categories).where(eq(t.categories.id, id)).limit(1);
     if (ex.length) await db.update(t.categories).set(v).where(eq(t.categories.id, id));
     else await db.insert(t.categories).values({ id, ...v, createdAt: now() });
@@ -275,6 +275,12 @@ export async function saveStoreSettings(f: FormData) {
   await saveSetting("currency", { code: str(f, "currencyCode") || "BDT", symbol: str(f, "currencySymbol") || "৳" });
   await saveSetting("cod_enabled", f.get("codEnabled") === "on");
   await saveSetting("seo", { title: str(f, "seoTitle"), description: str(f, "seoDescription") });
+  const socialUrl = (v: string) => (/^https?:\/\/[^\s]+$/i.test(v.trim()) ? v.trim() : "");
+  await saveSetting("social", {
+    facebook: socialUrl(str(f, "facebookUrl")), instagram: socialUrl(str(f, "instagramUrl")),
+    tiktok: socialUrl(str(f, "tiktokUrl")), youtube: socialUrl(str(f, "youtubeUrl")),
+  });
+  await saveSetting("opening_hours", str(f, "openingHours").slice(0, 200));
   await saveSetting("tracking", { metaPixelId: str(f, "metaPixelId"), tiktokPixelId: str(f, "tiktokPixelId"), ga4Id: str(f, "ga4Id") });
   done("/admin/settings");
 }

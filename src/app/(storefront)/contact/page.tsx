@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { activeBlocks } from "@/server/content/queries";
 import { loadStoreConfig } from "@/server/settings/load";
 import { ContactForm } from "@/components/storefront/ContactForm";
@@ -8,37 +9,62 @@ export const metadata = { title: "Contact us" };
 export default async function ContactPage() {
   const [config, locations] = await Promise.all([loadStoreConfig(), activeBlocks("location")]);
   const whatsapp = config.storePhone
-    ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}`
-    : null;
-  const hasInfo = Boolean(config.storePhone || config.storeEmail || config.storeAddress);
-  return <div className="mx-auto max-w-3xl px-4 py-10">
-    <h1 className="font-bold">Contact us</h1>
-    <p className="mt-2 text-sm text-muted-foreground">
-      Questions about an order, size or exchange? Message us below
-      {config.storePhone ? ", call, or WhatsApp" : ""} — include your order number if you have one.
-    </p>
-    {hasInfo && (
-      <div className="mt-6 grid gap-2 text-sm">
-        {config.storePhone && (
-          <p>Phone: <a className="font-semibold underline" href={`tel:${config.storePhone}`}>{config.storePhone}</a>
-            {whatsapp && <> · <a className="font-semibold underline" href={whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp</a></>}
-          </p>
-        )}
-        {config.storeEmail && <p>Email: <a className="font-semibold underline" href={`mailto:${config.storeEmail}`}>{config.storeEmail}</a></p>}
-        {config.storeAddress && <p>{config.storeAddress}</p>}
-      </div>
-    )}
-    <section className="mt-8">
-      <h2>Send a message</h2>
-      <div className="mt-4"><ContactForm /></div>
-    </section>
-    <p className="mt-8 text-sm text-muted-foreground">
-      Looking for your parcel? <Link href="/orders" className="font-medium text-foreground underline">Track your order</Link>
-    </p>
-    {locations.length > 0 && <section className="mt-10"><h2>Our stores</h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {locations.map((l) => <div key={l.id} className="rounded-xl border border-border p-4">
-          <p className="font-semibold">{l.title}</p>{l.body && <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{l.body}</p>}</div>)}
-      </div></section>}
-  </div>;
+    ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}` : null;
+  const cards = [
+    ...(whatsapp ? [{ Icon: MessageCircle, title: "WhatsApp", body: "Fastest reply — send your order number", href: whatsapp, external: true }] : []),
+    ...(config.storePhone ? [{ Icon: Phone, title: "Call us", body: config.storePhone, href: `tel:${config.storePhone.replace(/[^+\d]/g, "")}`, external: false }] : []),
+    ...(config.storeEmail ? [{ Icon: Mail, title: "Email", body: config.storeEmail, href: `mailto:${config.storeEmail}`, external: false }] : []),
+  ];
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-10">
+      <h1 className="font-bold">Contact us</h1>
+      <p className="mt-2 text-sm text-muted-foreground">
+        Questions about an order, size or exchange? Reach us below — include your order number if you have one.
+      </p>
+      {config.openingHours ? (
+        <p className="mt-3 flex items-center gap-2 text-sm font-medium">
+          <Clock size={16} aria-hidden className="text-success" /> {config.openingHours}
+        </p>
+      ) : null}
+      {cards.length > 0 && (
+        <div className="mt-6 grid gap-3 sm:grid-cols-3">
+          {cards.map(({ Icon, title, body, href, external }) => (
+            <a key={title} href={href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              className="rounded-xl border border-border bg-surface/60 p-4 transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-success-surface text-success">
+                <Icon size={18} aria-hidden />
+              </span>
+              <span className="mt-2 block font-bold">{title}</span>
+              <span className="mt-0.5 block break-all text-sm text-muted-foreground">{body}</span>
+            </a>
+          ))}
+        </div>
+      )}
+      {config.storeAddress ? (
+        <p className="mt-4 flex items-start gap-2 text-sm"><MapPin size={16} aria-hidden className="mt-0.5 shrink-0" /> {config.storeAddress}</p>
+      ) : null}
+      <section className="mt-10">
+        <h2>Send a message</h2>
+        <div className="mt-4"><ContactForm /></div>
+      </section>
+      <p className="mt-8 text-sm text-muted-foreground">
+        Looking for your parcel? <Link href="/orders" className="inline-flex min-h-11 items-center font-semibold text-foreground underline">Track your order</Link>
+        {" · "}
+        <Link href="/pages/returns-and-refunds" className="inline-flex min-h-11 items-center font-semibold text-foreground underline">Exchange &amp; returns</Link>
+      </p>
+      {locations.length > 0 && (
+        <section className="mt-10">
+          <h2>Our stores</h2>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {locations.map((l) => (
+              <div key={l.id} className="rounded-xl border border-border p-4">
+                <p className="font-semibold">{l.title}</p>
+                {l.body && <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{l.body}</p>}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
 }

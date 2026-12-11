@@ -14,6 +14,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db";
+import { seedLegalPages } from "../content/legal-seed";
 
 export const DEMO_CATEGORIES: [slug: string, name: string, parent: string | null][] = [
   ["women", "Women", null], ["women-kurti", "Kurti", "women"], ["women-dress", "Dresses", "women"],
@@ -21,6 +22,14 @@ export const DEMO_CATEGORIES: [slug: string, name: string, parent: string | null
   ["men-panjabi", "Panjabi", "men"], ["men-tee", "T-Shirts", "men"],
   ["kids", "Kids", null], ["kids-tee", "Kids T-Shirts", "kids"],
 ];
+/** Bundled demo imagery per category (public/demo/*.svg). */
+export const DEMO_CATEGORY_IMAGES: Record<string, string> = {
+  women: "/demo/cotton-kurti-floral-1.svg", "women-kurti": "/demo/cotton-kurti-floral-1.svg",
+  "women-dress": "/demo/summer-midi-dress-1.svg", "women-saree": "/demo/jamdani-saree-classic-1.svg",
+  men: "/demo/premium-panjabi-ivory-1.svg", "men-shirt": "/demo/linen-shirt-sky-1.svg",
+  "men-panjabi": "/demo/premium-panjabi-ivory-1.svg", "men-tee": "/demo/graphic-tee-dhaka-1.svg",
+  kids: "/demo/kids-graphic-tee-1.svg", "kids-tee": "/demo/kids-graphic-tee-1.svg",
+};
 export const DEMO_BRANDS: [slug: string, name: string][] = [
   ["aranya", "Aranya"], ["noor", "Noor"], ["urban-thread", "Urban Thread"],
 ];
@@ -49,14 +58,14 @@ export const DEMO_GATEWAYS: [name: string, number: string, type: string][] = [
 export const DEMO_ZONES: [name: string, charge: number][] = [
   ["Inside Dhaka", 6000], ["Outside Dhaka", 12000],
 ];
+// Legal/policy pages are seeded separately (seedLegalPages, is_demo=0) so
+// removing demo data never deletes them. Demo only adds an About page.
 export const DEMO_PAGES: [title: string, slug: string, body: string][] = [
-  ["About us", "about", "We make everyday fashion for Bangladesh.\n\nQuality fabrics, fair prices, cash on delivery."],
-  ["Delivery", "delivery", "Inside Dhaka 1-2 days, outside Dhaka 2-4 days.\n\nFree delivery on orders above the limit set in admin."],
-  ["Exchange", "exchange", "Size exchange within 7 days with tags intact.\n\nMessage us with your order number to start."],
-  ["Privacy", "privacy", "We only use your information to deliver your order."],
+  ["About us", "about", "## Everyday fashion for Bangladesh\n\nQuality fabrics, fair prices, cash on delivery all over the country.\n\n- New styles every season\n- Easy size exchange within 7 days\n- Cash on delivery, no advance needed"],
 ];
-export const DEMO_BLOCKS: [type: string, title: string, body: string, sort: number][] = [
-  ["hero", "New season", "Wear it your way", 0],
+export const DEMO_BLOCKS: [type: string, title: string, body: string, sort: number, image?: string, link?: string][] = [
+  ["hero", "Wear it your way", "New season styles for women, men and kids — cash on delivery all over Bangladesh.", 0, "/demo/summer-midi-dress-1.svg", "/shop"],
+  ["hero", "Eid collection", "Festive panjabi, kurti and saree for the whole family.", 1, "/demo/premium-panjabi-ivory-1.svg", "/shop?tag=eid"],
   ["section", "Eid collection", "Festive pieces for the whole family.", 0],
   ["testimonial", "Fatema, Dhaka", "Fabric quality is excellent and delivery was fast.", 0],
   ["testimonial", "Arif, Chattogram", "Size fit perfectly. Easy exchange when I needed a bigger size.", 1],
@@ -155,6 +164,7 @@ export async function seedDemoData(): Promise<DemoSeedResult> {
     blockKeys: new Set(blocks.map((r) => `${String(r.type)}:${String(r.title)}`)),
   });
   if (plan.nothingToDo) {
+    await seedLegalPages();
     return { status: "already-present", insertedProducts: 0, skippedProducts: plan.productsSkipped };
   }
 
@@ -162,8 +172,8 @@ export async function seedDemoData(): Promise<DemoSeedResult> {
   for (const [slug, name, parent] of plan.categoriesToInsert) {
     const id = randomUUID();
     catIds.set(slug, id);
-    await db.execute(sql`INSERT INTO categories (id,parent_id,name,slug,sort_order,is_demo,source,created_at,updated_at)
-      VALUES (${id},${parent ? (catIds.get(parent) ?? null) : null},${name},${slug},0,1,'local',${now},${now})`);
+    await db.execute(sql`INSERT INTO categories (id,parent_id,name,slug,image,sort_order,is_demo,source,created_at,updated_at)
+      VALUES (${id},${parent ? (catIds.get(parent) ?? null) : null},${name},${slug},${DEMO_CATEGORY_IMAGES[slug] ?? null},0,1,'local',${now},${now})`);
   }
   const brandIds = new Map(brands.map((r) => [String(r.slug), String(r.id)]));
   for (const [slug, name] of plan.brandsToInsert) {
@@ -220,9 +230,10 @@ export async function seedDemoData(): Promise<DemoSeedResult> {
     await db.execute(sql`INSERT INTO cms_pages (id,title,slug,body,status,is_demo,created_at,updated_at)
       VALUES (${randomUUID()},${title},${slug},${body},'published',1,${now},${now})`);
   }
-  for (const [type, title, body, sort] of plan.blocksToInsert) {
-    await db.execute(sql`INSERT INTO content_blocks (id,type,title,body,sort_order,active,is_demo,created_at,updated_at)
-      VALUES (${randomUUID()},${type},${title},${body},${sort},1,1,${now},${now})`);
+  for (const [type, title, body, sort, image, link] of plan.blocksToInsert) {
+    await db.execute(sql`INSERT INTO content_blocks (id,type,title,body,image,link,sort_order,active,is_demo,created_at,updated_at)
+      VALUES (${randomUUID()},${type},${title},${body},${image ?? null},${link ?? null},${sort},1,1,${now},${now})`);
   }
+  await seedLegalPages();
   return { status: "seeded", insertedProducts: plan.productsToInsert.length, skippedProducts: plan.productsSkipped };
 }

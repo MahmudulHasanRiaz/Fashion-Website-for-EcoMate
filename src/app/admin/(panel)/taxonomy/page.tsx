@@ -4,7 +4,7 @@ import { deleteTaxonomy, saveTaxonomy } from "@/server/admin/actions";
 import { Card, ConfirmButton, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Categories" };
-function Section({ title, kind, rows, parents }: { title: string; kind: string; rows: { id: string; name: string; slug: string }[]; parents?: { value: string; label: string }[] }) {
+function Section({ title, kind, rows, parents }: { title: string; kind: string; rows: { id: string; name: string; slug: string; image?: string | null; parentId?: string | null }[]; parents?: { value: string; label: string }[] }) {
   return <Card title={title}>
     <div className="grid gap-2">
       {rows.map((r) => (
@@ -12,7 +12,8 @@ function Section({ title, kind, rows, parents }: { title: string; kind: string; 
           <input type="hidden" name="kind" value={kind} /><input type="hidden" name="id" value={r.id} />
           <input autoComplete="name" name="name" defaultValue={r.name} className={`${inputCls} max-w-52`} />
           <input name="slug" defaultValue={r.slug} className={`${inputCls} max-w-44`} />
-          {parents && <div className="w-44"><SearchableSelect name="parentId" options={parents.filter((p) => p.value !== r.id)} placeholder="Parent" /></div>}
+          {parents && <div className="w-44"><SearchableSelect name="parentId" options={parents.filter((p) => p.value !== r.id)} defaultValue={r.parentId ?? undefined} placeholder="Parent" /></div>}
+          {kind === "category" && <input aria-label="Category image URL" autoComplete="url" name="image" defaultValue={r.image ?? ""} placeholder="Tile image URL (optional)" className={`${inputCls} max-w-64`} />}
           <SubmitButton admin variant="outline">Save</SubmitButton>
         </form>
       ))}
@@ -26,6 +27,7 @@ function Section({ title, kind, rows, parents }: { title: string; kind: string; 
         <input type="hidden" name="kind" value={kind} />
         <input autoComplete="name" name="name" required placeholder={`New ${title.slice(0, -1).toLowerCase()}`} className={`${inputCls} max-w-52`} />
         {parents && <div className="w-44"><SearchableSelect name="parentId" options={parents} placeholder="Parent" /></div>}
+        {kind === "category" && <input aria-label="Category image URL" autoComplete="url" name="image" placeholder="Tile image URL (optional)" className={`${inputCls} max-w-64`} />}
         <SubmitButton admin>Add</SubmitButton>
       </form>
     </div>

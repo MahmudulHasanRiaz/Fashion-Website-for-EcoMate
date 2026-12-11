@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { ProductCard } from "@/components/storefront/ProductCard";
+import { ProductRail } from "@/components/storefront/ProductRail";
 import { ProductPurchase } from "@/components/storefront/ProductPurchase";
 import { getProduct, relatedProducts } from "@/server/catalog/queries";
 import { approvedReviews, sizeChartFor } from "@/server/content/queries";
@@ -35,11 +36,34 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
     <div className="mx-auto max-w-7xl px-4 py-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replaceAll("<", "\\u003c") }} />
       {review === "submitted" ? <FeedbackBanner show message="Thank you. Your review was submitted and will appear after moderation." /> : null}
-      <ProductPurchase product={product} />
-      {chart && <section className="mt-12"><h2>{chart.title}</h2>
-        <div className="mt-4 overflow-x-auto rounded-xl border border-border"><table className="w-full text-sm">
-          <tbody>{(chart.rows as string[][]).map((row, i) => <tr key={i} className={i === 0 ? "bg-surface font-semibold" : "border-t border-border"}>
-            {row.map((cell, j) => <td key={j} className="p-3">{cell}</td>)}</tr>)}</tbody></table></div></section>}
+      <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center text-sm text-muted-foreground">
+        <Link href="/" className="flex min-h-11 items-center hover:underline">Home</Link>
+        <span aria-hidden className="mx-1">/</span>
+        <Link href="/shop" className="flex min-h-11 items-center hover:underline">Shop</Link>
+        {product.categorySlug && product.category ? (
+          <>
+            <span aria-hidden className="mx-1">/</span>
+            <Link href={`/shop?category=${product.categorySlug}`} className="flex min-h-11 items-center hover:underline">{product.category}</Link>
+          </>
+        ) : null}
+        <span aria-hidden className="mx-1">/</span>
+        <span aria-current="page" className="max-w-[50vw] truncate font-medium text-foreground">{product.name}</span>
+      </nav>
+      <ProductPurchase product={product} info={{
+        codEnabled: config.codEnabled,
+        freeDeliveryMin: config.shipping.freeDeliveryMin,
+        sizeChart: chart ? (
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full text-sm" aria-label={chart.title}>
+              <tbody>{(chart.rows as string[][]).map((row, i) => (
+                <tr key={i} className={i === 0 ? "bg-surface font-semibold" : "border-t border-border"}>
+                  {row.map((cell, j) => <td key={j} className="whitespace-nowrap p-3">{cell}</td>)}
+                </tr>))}
+              </tbody>
+            </table>
+          </div>
+        ) : undefined,
+      }} />
       <section className="mt-12">
         <h2>Reviews{reviews.length ? ` · ${avg.toFixed(1)} ★ (${reviews.length})` : ""}</h2>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -49,7 +73,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
               {r.title && <p className="mt-1 font-medium">{r.title}</p>}<p className="mt-1 text-sm text-muted-foreground">{r.body}</p></article>)}
             {reviews.length === 0 && <p className="text-sm text-muted-foreground">No reviews yet. Be the first.</p>}
           </div>
-          <form action={submitReview} className="grid content-start gap-3 rounded-xl border border-border p-4">
+          <details className="content-start rounded-xl border border-border p-4" open={reviews.length === 0}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center font-semibold [&::-webkit-details-marker]:hidden">
+              Write a review ▾
+            </summary>
+          <form action={submitReview} className="mt-3 grid content-start gap-3">
             <input type="hidden" name="productId" value={product.id} />
             <input type="hidden" name="returnTo" value={`/product/${product.slug}`} />
             <p className="font-semibold">Write a review</p>
@@ -70,14 +98,13 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <SubmitButton pendingLabel="Submitting...">Submit review</SubmitButton>
             <p className="text-xs text-muted-foreground">Reviews appear after moderation.</p>
           </form>
+          </details>
         </div>
       </section>
       {related.length > 0 && (
         <section className="mt-14">
           <h2>You may also like</h2>
-          <div className="mt-4 grid grid-cols-2 gap-4 md:grid-cols-4">
-            {related.map((p) => <ProductCard key={p.id} product={p} />)}
-          </div>
+          <div className="mt-4"><ProductRail products={related} label="Related products" /></div>
         </section>
       )}
     </div>

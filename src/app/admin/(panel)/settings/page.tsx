@@ -44,6 +44,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <Field label="TikTok Pixel ID"><input name="tiktokPixelId" defaultValue={config.tracking.tiktokPixelId} className={inputCls} /></Field>
             <Field label="GA4 ID"><input name="ga4Id" defaultValue={config.tracking.ga4Id} className={inputCls} /></Field>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Facebook page URL"><input autoComplete="url" name="facebookUrl" defaultValue={config.social.facebook} placeholder="https://facebook.com/..." className={inputCls} /></Field>
+            <Field label="Instagram URL"><input autoComplete="url" name="instagramUrl" defaultValue={config.social.instagram} placeholder="https://instagram.com/..." className={inputCls} /></Field>
+            <Field label="TikTok URL"><input autoComplete="url" name="tiktokUrl" defaultValue={config.social.tiktok} placeholder="https://tiktok.com/@..." className={inputCls} /></Field>
+            <Field label="YouTube URL"><input autoComplete="url" name="youtubeUrl" defaultValue={config.social.youtube} placeholder="https://youtube.com/@..." className={inputCls} /></Field>
+          </div>
+          <Field label="Opening / support hours" hint="Shown on the contact page and footer, e.g. Sat–Thu, 10am–8pm. Leave empty to hide.">
+            <input name="openingHours" defaultValue={config.openingHours} className={inputCls} /></Field>
           <p className="text-xs text-muted-foreground">Tracking IDs apply in standalone mode. When EcoMate is connected, tracking follows EcoMate settings.</p>
           <SubmitButton admin>Save store settings</SubmitButton>
         </form>

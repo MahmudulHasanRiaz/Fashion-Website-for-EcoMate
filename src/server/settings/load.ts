@@ -14,6 +14,8 @@ export interface StoreConfig {
   codEnabled: boolean;
   ecomateConnected: boolean;
   seo: { title: string; description: string };
+  social: { facebook: string; instagram: string; tiktok: string; youtube: string };
+  openingHours: string;
   tracking: { metaPixelId: string; tiktokPixelId: string; ga4Id: string };
 }
 const FALLBACK: StoreConfig = {
@@ -21,7 +23,9 @@ const FALLBACK: StoreConfig = {
   currency: { ...DEFAULT_SETTINGS.currency },
   theme: { ...DEFAULT_SETTINGS.theme, font: "inter", logo: "", favicon: "" },
   shipping: DEFAULT_SHIPPING, codEnabled: true, ecomateConnected: false,
-  seo: { title: "", description: "" }, tracking: { metaPixelId: "", tiktokPixelId: "", ga4Id: "" },
+  seo: { title: "", description: "" },
+  social: { facebook: "", instagram: "", tiktok: "", youtube: "" }, openingHours: "",
+  tracking: { metaPixelId: "", tiktokPixelId: "", ga4Id: "" },
 };
 /** Settings from DB merged over defaults; safe fallback when DB is not configured (build/preview). */
 export async function loadStoreConfig(): Promise<StoreConfig> {
@@ -40,6 +44,8 @@ export async function loadStoreConfig(): Promise<StoreConfig> {
       ecomateConnected: get("ecomate_connected", false),
       seo: { ...FALLBACK.seo, ...get("seo", {}) },
       tracking: { ...FALLBACK.tracking, ...get("tracking", {}) },
+      social: { ...FALLBACK.social, ...get("social", {}) },
+      openingHours: get("opening_hours", ""),
     };
   } catch { return FALLBACK; }
 }
