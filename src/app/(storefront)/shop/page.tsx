@@ -3,9 +3,9 @@ import type { Metadata } from "next";
 import { sql } from "drizzle-orm";
 import { LayoutGrid, List, X } from "lucide-react";
 import { ArchiveFilters } from "@/components/storefront/ArchiveFilters";
-import { AutoSubmitSelect, ShopFilters } from "@/components/storefront/ShopFilters";
+import { AutoSubmitSelect, ChipScroller, ShopFilters } from "@/components/storefront/ShopFilters";
 import {
-  breadcrumbCls, breadcrumbCurrentCls, breadcrumbLinkCls, chipCls, containerWide,
+  breadcrumbCls, breadcrumbLinkCls, chipCls, containerWide,
   filterChipCls,
 } from "@/components/storefront/recipes";
 import { ProductCard } from "@/components/storefront/ProductCard";
@@ -256,7 +256,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
   // Compact archive chips on mobile (32px), standard from sm up.
   const compactChip = "!min-h-8 !px-3 !text-[13px] sm:!min-h-10 sm:!px-3.5 sm:!text-sm";
   const viewBtn = (active: boolean) =>
-    `grid h-9 w-9 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-brand text-brand-foreground" : "hover:bg-surface-hover"}`;
+    `grid h-[38px] w-9 place-items-center rounded-[5px] focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-brand text-brand-foreground" : "hover:bg-surface-hover"}`;
   // Category chips: roots on /shop; children (or siblings) inside a category.
   const chipCategories = invalidCategory
     ? categories.filter((c) => !c.parentId && c.count > 0)
@@ -271,37 +271,39 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className={`${containerWide} py-3 sm:py-6`}>
-      <nav aria-label="Breadcrumb" className={breadcrumbCls}>
-        <Link href="/" className={breadcrumbLinkCls}>Home</Link>
-        <span aria-hidden className="mx-1">/</span>
-        {activeCategory ? (
-          <>
-            <Link href="/shop" className={breadcrumbLinkCls}>Shop</Link>
-            {parentCategory && (
-              <>
-                <span aria-hidden className="mx-1">/</span>
-                <Link href={`/shop?category=${parentCategory.slug}`} className={breadcrumbLinkCls}>{parentCategory.name}</Link>
-              </>
-            )}
-            <span aria-hidden className="mx-1">/</span>
-            <span aria-current="page" className={breadcrumbCurrentCls}>{activeCategory.name}</span>
-          </>
-        ) : (
-          <span aria-current="page" className={breadcrumbCurrentCls}>{heading}</span>
-        )}
-      </nav>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-        <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight sm:text-2xl">{heading}</h1>
-        {!invalidCategory && (
-          <p className="text-[13px] tabular-nums text-muted-foreground sm:text-sm" role="status">
-            {storeEmpty ? "No products yet" : `${result.total} ${result.total === 1 ? "product" : "products"}`}
-            {price.adjusted ? " · Price range adjusted (min was above max)" : ""}
-          </p>
-        )}
+      {/* One header line (Boss 2026-12-11): breadcrumb left, page name
+          opposite on the same line — no big repeated title below.
+          Count sits polished beside the name; long names wrap on the
+          right while the trail truncates, never overlapping. */}
+      <div className="flex min-w-0 items-baseline justify-between gap-3">
+        <nav aria-label="Breadcrumb" className={`${breadcrumbCls} min-w-0 shrink`}>
+          <Link href="/" className={breadcrumbLinkCls}>Home</Link>
+          {activeCategory ? (
+            <>
+              <span aria-hidden className="mx-1">/</span>
+              <Link href="/shop" className={breadcrumbLinkCls}>Shop</Link>
+              {parentCategory && (
+                <>
+                  <span aria-hidden className="mx-1">/</span>
+                  <Link href={`/shop?category=${parentCategory.slug}`} className={`${breadcrumbLinkCls} min-w-0 truncate`}>{parentCategory.name}</Link>
+                </>
+              )}
+            </>
+          ) : null}
+        </nav>
+        <div className="flex min-w-0 items-baseline gap-2 text-right">
+          <h1 aria-current="page" className="min-w-0 break-words text-base font-bold leading-tight tracking-tight sm:text-xl">{heading}</h1>
+          {!invalidCategory && (
+            <p className="shrink-0 text-[13px] tabular-nums text-muted-foreground sm:text-sm" role="status">
+              {storeEmpty ? "No products yet" : `${result.total} ${result.total === 1 ? "product" : "products"}`}
+              {price.adjusted ? " · price adjusted" : ""}
+            </p>
+          )}
+        </div>
       </div>
       {chipCategories.length > 0 && (
-        <nav aria-label="Categories"
-          className="-mx-4 mt-2.5 flex min-w-0 gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:-mx-6 sm:mt-3 sm:gap-2 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0 [&::-webkit-scrollbar]:hidden">
+        <ChipScroller label="Categories"
+          className="-mx-4 mt-2.5 px-4 sm:-mx-6 sm:mt-3 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
           {!activeCategory && !invalidCategory ? (
             <Link href={hrefWith({ category: null, page: null })} aria-current="page" className={chipCls(true, compactChip)}>All</Link>
           ) : parentCategory && activeCategory?.parentId ? (
@@ -320,7 +322,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
               <span className={`tabular-nums ${activeCategory?.slug === c.slug ? "opacity-80" : "text-muted-foreground"}`}>{c.count}</span>
             </Link>
           ))}
-        </nav>
+        </ChipScroller>
       )}
 
       {invalidCategory ? (
@@ -349,7 +351,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 <AutoSubmitSelect key={sort} id="shop-sort" name="sort" defaultValue={sort}>
                   {SORT_MODES.map((s) => <option key={s.value} value={s.value}>{sortLabel(s.value, s.label)}</option>)}
                 </AutoSubmitSelect>
-                <noscript><button className={buttonClasses("outline", "!h-9 shrink-0 rounded-md sm:!h-10")}>Sort</button></noscript>
+                <noscript><button className={buttonClasses("outline", "!h-10 !min-h-10 shrink-0 rounded-md !text-[13px] sm:!text-sm")}>Sort</button></noscript>
               </form>
               <div className="ml-auto hidden shrink-0 items-center gap-0.5 rounded-md bg-surface p-0.5 sm:flex" role="group" aria-label="View">
                 <Link href={hrefWith({ view: null, page: null })} aria-label="Grid view" aria-current={view === "grid" ? "true" : undefined} className={viewBtn(view === "grid")}>
@@ -388,7 +390,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 actionHref={chips.length ? clearHref : undefined}
                 actionLabel={chips.length ? "Clear filters" : undefined} />
             ) : view === "grid" ? (
-              <div className="-mx-4 grid min-w-0 grid-cols-2 gap-x-1 gap-y-5 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4">
+              <div className="-mx-2.5 grid min-w-0 grid-cols-2 gap-x-1.5 gap-y-3 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4">
                 {result.items.map((p) => <ProductCard key={p.id} product={p} />)}
               </div>
             ) : (

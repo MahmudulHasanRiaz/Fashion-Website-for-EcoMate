@@ -6,10 +6,35 @@ import { toolbarStickyCls } from "./recipes";
 
 /** Sort select that applies on change (no separate Sort button); the
  *  surrounding GET form keeps a <noscript> submit for no-JS. */
+/** One geometry for every toolbar control (Filters button, sort select,
+ *  view toggle): same height/radius/typography at every breakpoint.
+ *  inputCls carries min-h-10, which silently beat the select's old !h-9
+ *  and made it taller than Filters (Boss 2026-12-11) — pin min-h too. */
+export const toolbarControlCls =
+  "h-10 min-h-10 rounded-md border border-border-strong bg-background !text-[13px] sm:!text-sm";
 export function AutoSubmitSelect(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select {...props} className={`${inputCls} !h-9 !w-auto min-w-0 flex-1 rounded-md !text-[13px] sm:!h-10 sm:flex-none sm:!text-sm ${props.className ?? ""}`}
+    <select {...props} className={`${inputCls} ${toolbarControlCls} !w-auto min-w-0 flex-1 !px-3 font-medium leading-none sm:flex-none ${props.className ?? ""}`}
       onChange={(e) => e.currentTarget.form?.requestSubmit()} />
+  );
+}
+
+/** Horizontally sliding chip row: smooth snap scroll on touch/trackpad,
+ *  never wraps, and the active chip is scrolled into view on load so a
+ *  long category list never hides the current selection. */
+export function ChipScroller({ label, className, children }: {
+  label: string; className?: string; children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const active = ref.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    active?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }, []);
+  return (
+    <nav ref={ref} aria-label={label}
+      className={`flex min-w-0 snap-x snap-proximity touch-pan-x gap-1.5 overflow-x-auto scroll-smooth overscroll-x-contain pb-0.5 [scrollbar-width:none] sm:gap-2 [&::-webkit-scrollbar]:hidden [&>*]:snap-start ${className ?? ""}`}>
+      {children}
+    </nav>
   );
 }
 
@@ -36,7 +61,7 @@ export function ShopFilters({ activeCount, toolbar, children }: {
     <>
       <div className={`${toolbarStickyCls} flex min-w-0 items-center gap-1.5 !py-1.5 sm:gap-2 sm:!py-2 lg:col-start-2 lg:row-start-1`}>
         <button onClick={() => setOpen(true)} aria-expanded={open}
-          className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border-strong px-3 text-[13px] font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring sm:h-10 sm:gap-2 sm:px-3.5 sm:text-sm lg:hidden">
+          className={`${toolbarControlCls} inline-flex shrink-0 items-center justify-center gap-1.5 px-3 font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring sm:gap-2 sm:px-3.5 lg:hidden`}>
           <SlidersHorizontal size={15} aria-hidden /> Filters
           {activeCount > 0 ? (
             <span className="grid h-[18px] min-w-[18px] place-items-center rounded bg-accent px-1 text-[11px] font-bold tabular-nums text-accent-foreground">{activeCount}</span>

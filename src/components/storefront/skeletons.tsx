@@ -16,7 +16,7 @@ function ProductCards({ count, gridCls }: { count: number; gridCls: string }) {
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="min-w-0">
           <Skeleton className="product-image w-full rounded-[2px] sm:rounded-md" />
-          <div className="px-1.5 pt-1.5 sm:px-0 sm:pt-2">
+          <div className="px-1 pt-1.5 sm:px-0 sm:pt-2">
             <Skeleton className="h-8 w-full" />
             <Skeleton className="mt-1 h-4 w-1/3" />
           </div>
@@ -26,9 +26,9 @@ function ProductCards({ count, gridCls }: { count: number; gridCls: string }) {
   );
 }
 /** Shop grid geometry (cap xl:4 — cards never shrink at 2xl). */
-const SHOP_GRID = "-mx-4 grid min-w-0 grid-cols-2 gap-x-1 gap-y-5 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4";
+const SHOP_GRID = "-mx-2.5 grid min-w-0 grid-cols-2 gap-x-1.5 gap-y-3 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4";
 /** PRODUCT_GRID geometry (home/search/wishlist). */
-const WIDE_GRID = "-mx-4 grid min-w-0 grid-cols-2 gap-x-1 gap-y-5 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-4 xl:grid-cols-5";
+const WIDE_GRID = "-mx-2.5 grid min-w-0 grid-cols-2 gap-x-1.5 gap-y-3 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-4 xl:grid-cols-5";
 
 export function HomePageSkeleton() {
   return (

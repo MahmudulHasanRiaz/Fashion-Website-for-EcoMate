@@ -199,7 +199,13 @@ export async function Footer() {
             ) : null}
           </ul>
           <p className="w-full text-center leading-snug">
-            {c.footerCopyright ? fillTemplate(c.footerCopyright, { year, store: config.storeName }) : null}
+            {c.footerCopyright
+              ? fillTemplate(c.footerCopyright, { year, store: config.storeName })
+                  // Older saved copy: "© 2026 Store. All rights reserved."
+                  // reads as two sentences — one line, comma form (Boss).
+                  .replace(/\.\s+All rights reserved\.?$/i, ", all rights reserved")
+                  .replace(/\.$/, "")
+              : null}
             {c.footerCopyright ? " · " : null}
             Built with <a href="https://ecomate.bd" target="_blank" rel="noreferrer" className="font-semibold hover:text-brand hover:underline hover:underline-offset-4">EcoMate</a>
           </p>

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
-  ArrowRight, ChevronDown, ChevronRight, Clock, Heart, LayoutGrid, Menu,
+  ArrowRight, ChevronDown, Clock, FileText, Headset, Heart, LayoutGrid, Menu, RotateCcw, ShieldCheck, Tag, Truck, Wallet,
   LayoutDashboard, MessageCircle, PackageSearch, Search, ShoppingBag, Sparkles, User, X,
 } from "lucide-react";
 import { useCart } from "@/features/cart/CartProvider";
@@ -106,7 +106,7 @@ const searchInputCls =
   "h-10 w-full rounded-md border border-border-strong bg-background py-2 pl-9 pr-9 text-base placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30";
 const chipCls =
   "inline-flex min-h-9 items-center rounded-md border border-border-strong bg-background px-3 text-[13px] font-medium md:min-h-10 md:text-sm transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
-const sectionLabelCls = "px-3 pb-1 pt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground";
+const sectionLabelCls = "px-3 pb-0.5 pt-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground";
 
 function SuggestionList({ query, data, loading, popularFallback, recent, currencySymbol, onNavigate, onClearRecent }: {
   query: string; data: Suggestions; loading: boolean; popularFallback: string[];
@@ -246,8 +246,8 @@ function DrawerCategory({ node, depth, activeSlug, expanded, onToggle }: {
       <div className={`flex items-stretch rounded-md ${active ? "bg-surface" : ""}`}>
         <Link href={`/shop?category=${node.slug}`} aria-current={active ? "page" : undefined}
           style={{ paddingLeft: indent }}
-          className={`flex min-h-10 min-w-0 flex-1 items-center break-words rounded-md py-2 pr-2 leading-snug hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${
-            depth === 0 ? "font-semibold" : "text-sm"} ${active ? "font-bold" : ""}`}>
+          className={`flex min-h-10 min-w-0 flex-1 items-center break-words rounded-md py-1 pr-2 text-sm leading-snug hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${
+            depth === 0 ? "font-semibold" : ""} ${active ? "font-bold" : ""}`}>
           {node.name}
         </Link>
         {hasChildren && (
@@ -375,7 +375,7 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
   const navCls = (active: boolean) =>
     `flex min-h-10 md:min-h-11 shrink-0 items-center break-words rounded-md px-2.5 leading-snug transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-surface font-bold" : ""}`;
   const drawerLinkCls = (active = false) =>
-    `flex min-h-10 md:min-h-11 items-center gap-3 rounded-md px-3 py-1.5 leading-snug hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-surface font-bold" : ""}`;
+    `flex min-h-10 items-center gap-3 rounded-md px-3 py-1 text-sm leading-snug hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-surface font-bold" : ""}`;
   const badge = count > 0 ? (
     <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-0.5 text-[10px] font-bold tabular-nums text-accent-foreground">
       {count > 99 ? "99+" : count}
@@ -526,7 +526,7 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
                 </Link>
                 <Link href="/shop?sale=1" aria-current={saleActive ? "page" : undefined}
                   className={`${drawerLinkCls(saleActive)} font-semibold text-accent`}>
-                  <ChevronRight size={17} aria-hidden className="shrink-0" /> Sale
+                  <Tag size={17} aria-hidden className="shrink-0" /> Sale
                 </Link>
               </div>
 
@@ -570,28 +570,38 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
                 </Link>
                 <Link href="/contact" aria-current={pathname === "/contact" ? "page" : undefined}
                   className={drawerLinkCls(pathname === "/contact")}>
-                  <ChevronRight size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Contact us
+                  <Headset size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Contact us
                 </Link>
                 {whatsappHref && (
                   <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={drawerLinkCls()}>
                     <MessageCircle size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Chat on WhatsApp
                   </a>
                 )}
-                <ul className="mt-1">
-                  {pageLinks.map((p) => (
+                <ul>
+                  {pageLinks.map((p) => {
+                    const Icon = /privacy/.test(p.slug) ? ShieldCheck
+                      : /shipping|delivery/.test(p.slug) ? Truck
+                      : /return|refund|exchange/.test(p.slug) ? RotateCcw
+                      : /payment|cod/.test(p.slug) ? Wallet
+                      : FileText;
+                    return (
                     <li key={p.slug}>
                       <Link href={`/pages/${p.slug}`}
                         aria-current={pathname === `/pages/${p.slug}` ? "page" : undefined}
-                        className={`${drawerLinkCls(pathname === `/pages/${p.slug}`)} text-sm text-muted-foreground hover:text-foreground`}>
+                        className={drawerLinkCls(pathname === `/pages/${p.slug}`)}>
+                        <Icon size={17} aria-hidden className="shrink-0 text-muted-foreground" />
                         <span className="min-w-0 break-words">{p.title}</span>
                       </Link>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               </div>
             </nav>
-            <div className="shrink-0 border-t border-border px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-              <ThemeToggle variant="segmented" />
+            {/* Half-width: leaves the other half for a future language
+                switcher side-by-side (Boss 2026-12-11). */}
+            <div className="flex shrink-0 gap-2 border-t border-border px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+              <ThemeToggle variant="segmented" className="w-[calc(50%-0.25rem)] shrink-0" />
             </div>
           </div>
         </div>, document.body)}

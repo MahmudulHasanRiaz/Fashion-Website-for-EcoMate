@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/toast";
 import { CARD_SIZES, srcSetFor } from "@/lib/image";
 /**
  * Fashion-first product card: the image is king (mobile grids run
- * full-bleed, see PRODUCT_GRID), info below is compact — title (1–2
+ * 6px uniform frame, see PRODUCT_GRID), info below is compact — title (1–2
  * lines, dynamic), price + discount, rating only when it exists;
  * brand/size-range noise is desktop-only. No labelled "Choose options"
  * / "Add to bag" bar: one small circular "+" overlay bottom-right of
@@ -169,8 +169,8 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
         {wishButton(true)}
         {quickAdd(true)}
       </div>
-      {/* Small mobile inset: grid images run full-bleed, text must not. */}
-      <div className="flex flex-1 flex-col px-1.5 pt-1.5 sm:px-0 sm:pt-2">
+      {/* Small mobile inset so text aligns inside the image edge. */}
+      <div className="flex flex-1 flex-col px-1 pt-1.5 sm:px-0 sm:pt-2">
         <Link href={`/product/${product.slug}`} className="block text-[13px] font-medium leading-[1.3] hover:text-brand hover:underline sm:text-sm sm:leading-snug">
           <span className="line-clamp-2 break-words">{product.name}</span>
         </Link>

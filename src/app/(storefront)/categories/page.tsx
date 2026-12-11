@@ -87,7 +87,7 @@ export default async function CategoriesPage() {
       ) : (
         <>
           <section aria-label="All categories" className="mt-6 sm:mt-8">
-            <div className={`-mx-2 grid gap-1.5 sm:mx-0 sm:gap-4 ${
+            <div className={`-mx-2.5 grid gap-1.5 sm:mx-0 sm:gap-4 ${
               roots.length === 1 ? "max-w-md grid-cols-1"
               : roots.length === 2 ? "grid-cols-2 lg:max-w-3xl"
               : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"}`}>

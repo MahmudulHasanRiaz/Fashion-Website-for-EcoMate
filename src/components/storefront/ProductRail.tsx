@@ -7,7 +7,7 @@ import { ProductCard } from "./ProductCard";
 /**
  * Horizontal product carousel: swipe on mobile, arrow buttons on desktop.
  * Arrows render only when the rail actually overflows; an empty rail
- * renders nothing. Mobile runs near-full-bleed (8px edge, 6px gap,
+ * renders nothing. Mobile matches the grid frame (6px edge, 6px gap,
  * 46vw cards) so images stay king; sm+ returns to container gutters.
  */
 export function ProductRail({ products, label }: { products: ProductSummary[]; label: string }) {
@@ -37,7 +37,7 @@ export function ProductRail({ products, label }: { products: ProductSummary[]; l
         </div>
       )}
       <div ref={trackRef} role="region" aria-label={label}
-        className="-mx-4 flex snap-x snap-mandatory gap-1.5 overflow-x-auto px-2 pb-2 [scrollbar-width:none] sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
+        className="-mx-4 flex snap-x snap-mandatory gap-1.5 overflow-x-auto px-1.5 pb-2 [scrollbar-width:none] sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
         {products.map((p) => (
           <div key={p.id} className="w-[46vw] max-w-60 shrink-0 snap-start sm:w-52 sm:max-w-none lg:w-60">
             <ProductCard product={p} />

@@ -37,18 +37,18 @@ export function ThemeToggle({ className = "", variant = "icon" }: {
   }
   if (variant === "segmented") {
     const optionCls = (active: boolean) =>
-      `flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-md px-3 text-sm transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-ring ${
+      `flex h-8 min-h-8 flex-1 items-center justify-center gap-1 rounded-[5px] px-2 text-[13px] transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-ring ${
         active ? "bg-brand font-bold text-brand-foreground shadow-sm" : "font-medium text-foreground/70 hover:text-foreground"}`;
     return (
       <div role="group" aria-label="Colour theme"
-        className={`flex gap-1 rounded-lg border border-border-strong bg-surface p-1 ${className}`}>
+        className={`flex gap-0.5 rounded-md border border-border-strong bg-surface p-0.5 ${className}`}>
         <button type="button" aria-pressed={theme === "light"} onClick={() => choose("light")}
           className={optionCls(theme === "light")}>
-          <Sun size={16} aria-hidden /> Light
+          <Sun size={14} aria-hidden /> Light
         </button>
         <button type="button" aria-pressed={theme === "dark"} onClick={() => choose("dark")}
           className={optionCls(theme === "dark")}>
-          <Moon size={16} aria-hidden /> Dark
+          <Moon size={14} aria-hidden /> Dark
         </button>
       </div>
     );

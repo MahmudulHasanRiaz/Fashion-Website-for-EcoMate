@@ -63,7 +63,7 @@ export const DEFAULT_SITE_CONTENT = {
   footerFreeDeliveryLabel: "Free delivery over {amount}",
   footerDeliveryLabel: "Delivery all over Bangladesh",
   footerExchangeLabel: "Easy size exchange",
-  footerCopyright: "© {year} {store}. All rights reserved.",
+  footerCopyright: "© {year} {store}, all rights reserved",
   /* Delivery / COD / checkout / product-page info lines */
   // Extra delivery note only — charge/ETA/free lines are generated from
   // Admin → Settings → Delivery, never from copy.

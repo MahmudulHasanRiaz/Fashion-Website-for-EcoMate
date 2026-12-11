@@ -48,6 +48,47 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
   const [deliveryOverride, setDeliveryOverride] = useState("");
   const [shippingOptionId, setShippingOptionId] = useState(shipping.options[0]?.id ?? "");
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
+  // Smart sticky (same as checkout): only when the main Create button is
+  // off-screen, never while typing (keyboard/dropdown), above admin nav.
+  const ctaRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [ctaInView, setCtaInView] = useState(true);
+  const [fieldFocused, setFieldFocused] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  useEffect(() => {
+    const el = ctaRef.current;
+    if (!el) return;
+    const obs = new IntersectionObserver(([e]) => setCtaInView(Boolean(e?.isIntersecting)), { threshold: 0.1 });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, []);
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+    const onFocusIn = (e: FocusEvent) => {
+      if ((e.target as HTMLElement).matches("input, textarea, select")) setFieldFocused(true);
+    };
+    const onFocusOut = () => setTimeout(() => {
+      const a = document.activeElement as HTMLElement | null;
+      setFieldFocused(Boolean(a && form.contains(a) && a.matches("input, textarea, select")));
+    }, 120);
+    form.addEventListener("focusin", onFocusIn);
+    form.addEventListener("focusout", onFocusOut);
+    const vv = window.visualViewport;
+    let maxH = vv?.height ?? 0;
+    const onResize = () => {
+      if (!vv) return;
+      maxH = Math.max(maxH, vv.height);
+      setKeyboardOpen(maxH - vv.height > 150);
+    };
+    vv?.addEventListener("resize", onResize);
+    return () => {
+      form.removeEventListener("focusin", onFocusIn);
+      form.removeEventListener("focusout", onFocusOut);
+      vv?.removeEventListener("resize", onResize);
+    };
+  }, []);
+  const stickyVisible = !ctaInView && !fieldFocused && !keyboardOpen;
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const m = (v: number) => formatMoney(v, symbol);
 
@@ -123,10 +164,10 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
   const thanas = thanasForDistrict(district);
 
   return (
-    <form action={formAction} className="grid items-start gap-3 pb-24 lg:grid-cols-3 lg:pb-0">
+    <form ref={formRef} action={formAction} className="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)] items-start gap-3 pb-24 lg:grid-cols-3 lg:pb-0">
       <input type="hidden" name="items" value={JSON.stringify(lines.map((l) => ({ variantId: l.variantId, qty: l.qty })))} />
       <input type="hidden" name="idempotencyKey" value={idempotencyKey} />
-      <div className="grid gap-3 lg:col-span-2">
+      <div className="grid min-w-0 gap-3 lg:col-span-2">
         {state.error && <AdminAlert tone={state.blocked || state.duplicateOf ? "warning" : "danger"} className="mb-0">{state.error}</AdminAlert>}
         <Card title="Products">
           <div className="relative">
@@ -161,17 +202,17 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
             : (
               <ul className="mt-3 grid gap-2">
                 {lines.map((l) => (
-                  <li key={l.variantId} className="flex items-center gap-2.5 text-sm">
+                  <li key={l.variantId} className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm">
                     {l.image
                       ? <img src={l.image} alt="" className="h-11 w-9 shrink-0 rounded object-cover" />
                       : <span className="h-11 w-9 shrink-0 rounded bg-surface" aria-hidden />}
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 basis-40">
                       <span className="block truncate font-medium">{l.name}</span>
                       <span className="block truncate text-xs text-muted-foreground">
                         {[l.size, l.colour].filter(Boolean).join(" / ") || l.sku} · {m(l.price)} · {stockLabel(l)}
                       </span>
                     </span>
-                    <span className="flex shrink-0 items-center gap-1">
+                    <span className="ml-auto flex shrink-0 items-center gap-1">
                       <button type="button" aria-label="Decrease quantity" onClick={() => setQty(l.variantId, l.qty - 1)}
                         className="grid min-h-9 min-w-9 place-items-center rounded-md border border-border"><Minus size={14} /></button>
                       <input aria-label="Quantity" inputMode="numeric" value={l.qty}
@@ -180,7 +221,7 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
                       <button type="button" aria-label="Increase quantity" onClick={() => setQty(l.variantId, l.qty + 1)}
                         className="grid min-h-9 min-w-9 place-items-center rounded-md border border-border"><Plus size={14} /></button>
                     </span>
-                    <span className="w-16 shrink-0 text-right font-semibold tabular-nums">{m(l.price * l.qty)}</span>
+                    <span className="min-w-14 shrink-0 text-right font-semibold tabular-nums">{m(l.price * l.qty)}</span>
                     <button type="button" aria-label={`Remove ${l.name}`}
                       onClick={() => setLines((p) => p.filter((x) => x.variantId !== l.variantId))}
                       className="grid min-h-9 min-w-9 shrink-0 place-items-center rounded-md text-danger"><Trash2 size={15} /></button>
@@ -281,7 +322,7 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
         </Card>
       </div>
 
-      <div className="grid content-start gap-3">
+      <div className="grid min-w-0 content-start gap-3">
         <Card title="Payment">
           <div className="grid gap-2">
             <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
@@ -340,7 +381,7 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
               <button type="button" onClick={checkCoupon} className={buttonClasses("outline", "shrink-0")}>Check</button>
             </div>
             {couponMsg && <p className="text-xs text-muted-foreground">{couponMsg}</p>}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 [&>*]:min-w-0">
               <Field label={`Discount (${symbol})`}>
                 <input name="manualDiscount" inputMode="decimal" value={manualDiscount}
                   onChange={(e) => setManualDiscount(e.target.value)} placeholder="0" className={inputCls} />
@@ -365,16 +406,20 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
                 <dd className="tabular-nums">{totals.ok ? m(totals.total) : "—"}</dd></div>
             </dl>
             {!totals.ok && <p className="text-xs text-danger">{totals.error}</p>}
-            <button type="submit" disabled={pending || lines.length === 0 || !totals.ok}
-              className={`${buttonClasses("primary")} hidden w-full lg:inline-flex`}>
-              {pending ? "Creating…" : `Create order${totals.ok ? ` · ${m(totals.total)}` : ""}`}
-            </button>
+            <div ref={ctaRef}>
+              <button type="submit" disabled={pending || lines.length === 0 || !totals.ok}
+                className={`${buttonClasses("primary")} w-full`}>
+                {pending ? "Creating…" : `Create order${totals.ok ? ` · ${m(totals.total)}` : ""}`}
+              </button>
+            </div>
           </div>
         </Card>
       </div>
 
-      <div className="fixed inset-x-0 bottom-[calc(3.375rem+env(safe-area-inset-bottom))] z-(--z-toolbar) border-t border-border bg-background/95 p-3 backdrop-blur md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-        <button type="submit" disabled={pending || lines.length === 0 || !totals.ok}
+      <div aria-hidden={!stickyVisible}
+        className={`fixed inset-x-0 bottom-[calc(3.375rem+env(safe-area-inset-bottom))] z-(--z-toolbar) border-t border-border bg-background/95 p-3 backdrop-blur transition-[transform,opacity] duration-(--motion-base) motion-reduce:transition-none md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden ${
+          stickyVisible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-full opacity-0"}`}>
+        <button type="submit" tabIndex={stickyVisible ? 0 : -1} disabled={pending || lines.length === 0 || !totals.ok}
           className={`${buttonClasses("primary")} w-full`}>
           {pending ? "Creating…" : `Create order${totals.ok ? ` · ${m(totals.total)}` : ""}`}
         </button>
