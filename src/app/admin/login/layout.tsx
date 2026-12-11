@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-export const metadata = { title: "Admin sign in" };
+export const metadata = { robots: { index: false, follow: false }, title: "Admin sign in" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div>

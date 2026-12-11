@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatDhakaDateTime } from "@/lib/date";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/server/db";
@@ -70,7 +71,7 @@ export default async function OrderDetailPage({ params, searchParams }: { params
               <p className="font-semibold tabular-nums">Expected amount: {m(o.total)}</p>
             )}
             {o.paymentVerifiedAt && (
-              <p className="text-muted-foreground tabular-nums">Verified: {new Date(o.paymentVerifiedAt).toLocaleString("en-GB")}</p>
+              <p className="text-muted-foreground tabular-nums">Verified: {formatDhakaDateTime(o.paymentVerifiedAt)}</p>
             )}
           </div>
           {o.paymentMethod === "manual" && o.paymentStatus === "pending_verification" && !config.ecomateConnected && (

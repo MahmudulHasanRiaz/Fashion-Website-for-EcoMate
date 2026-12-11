@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { ProductRail } from "@/components/storefront/ProductRail";
 import { ProductPurchase } from "@/components/storefront/ProductPurchase";
-import { getProduct, relatedProducts } from "@/server/catalog/queries";
+import { getProduct, recordProductView, relatedProducts } from "@/server/catalog/queries";
+import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { approvedReviews, sizeChartFor } from "@/server/content/queries";
 import { submitReview } from "@/server/content/review-action";
 import { loadStoreConfig } from "@/server/settings/load";
@@ -17,27 +18,65 @@ import {
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
-  const p = await getProduct(slug).catch(() => null);
-  return p ? { title: p.name, description: p.description ?? undefined } : { title: "Product" };
+  const [p, config] = await Promise.all([getProduct(slug).catch(() => null), loadStoreConfig()]);
+  if (!p) return { title: "Product", robots: { index: false, follow: false } };
+  // Admin SEO fields win; short description next; long description clipped.
+  const title = p.seoTitle || p.name;
+  const description = (p.seoDescription || p.shortDescription ||
+    p.description?.replace(/\s+/g, " ").slice(0, 160) || undefined);
+  const url = `/product/${p.slug}`;
+  const images = p.images.length ? p.images : p.image ? [p.image] : [];
+  return {
+    title, description,
+    alternates: { canonical: url },
+    openGraph: {
+      title, description, type: "website", url, siteName: config.storeName, locale: "en_BD",
+      images: images.map((i) => ({ url: i, alt: p.name })),
+    },
+    twitter: {
+      card: images.length ? "summary_large_image" : "summary",
+      title, description, images: images.length ? [images[0]!] : undefined,
+    },
+  };
 }
 export default async function ProductPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ review?: string; msg?: string }> }) {
   const { slug } = await params;
   const { review, msg } = await searchParams;
   const product = await getProduct(slug);
   if (!product) notFound();
+  recordProductView(product.id); // once per page view, never in metadata
   const [related, reviews, chart, config] = await Promise.all([
     relatedProducts(product.id, product.categorySlug), approvedReviews(product.id),
     sizeChartFor(product.id, product.categorySlug), loadStoreConfig(),
   ]);
   const avg = reviews.length ? reviews.reduce((a, r) => a + r.rating, 0) / reviews.length : 0;
+  const productUrl = absoluteUrl(`/product/${product.slug}`);
   const schema = { "@context": "https://schema.org", "@type": "Product", name: product.name, sku: product.sku,
-    description: product.description ?? undefined, image: product.image,
-    offers: { "@type": "Offer", priceCurrency: config.currency.code, price: (product.price / 100).toFixed(2),
-      availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" },
+    description: product.seoDescription || product.shortDescription || product.description || undefined,
+    image: (product.images.length ? product.images : [product.image]).filter(Boolean).map(absoluteUrl),
+    url: productUrl,
+    ...(product.brand ? { brand: { "@type": "Brand", name: product.brand } } : {}),
+    ...(product.category ? { category: product.category } : {}),
+    offers: { "@type": "Offer", url: productUrl, priceCurrency: config.currency.code,
+      price: (product.price / 100).toFixed(2),
+      itemCondition: "https://schema.org/NewCondition",
+      availability: product.inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+      seller: { "@type": "Organization", name: config.storeName } },
     ...(reviews.length ? { aggregateRating: { "@type": "AggregateRating", ratingValue: avg.toFixed(1), reviewCount: reviews.length } } : {}) };
+  const breadcrumbSchema = { "@context": "https://schema.org", "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: absoluteUrl("/") },
+      { "@type": "ListItem", position: 2, name: "Shop", item: absoluteUrl("/shop") },
+      ...(product.categorySlug && product.category
+        ? [{ "@type": "ListItem", position: 3, name: product.category,
+             item: absoluteUrl(`/shop?category=${product.categorySlug}`) }]
+        : []),
+      { "@type": "ListItem", position: product.categorySlug ? 4 : 3, name: product.name, item: productUrl },
+    ] };
   return (
     <div className={`${containerWide} py-4 sm:py-6`}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema).replaceAll("<", "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(schema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema) }} />
       {review === "submitted" ? <FeedbackBanner show message="Thank you. Your review was submitted and will appear after moderation." /> : null}
       {review === "error" ? <p role="alert" className={alertCls("danger", "mb-4 font-medium")}>{msg?.slice(0, 160) || "Your review could not be submitted."}</p> : null}
       <nav aria-label="Breadcrumb" className={`${breadcrumbCls} mb-3`}>
@@ -67,7 +106,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
             <table className="w-full text-sm tabular-nums" aria-label={chart.title}>
               <tbody>{(chart.rows as string[][]).map((row, i) => (
                 <tr key={i} className={i === 0 ? "bg-surface font-semibold" : "border-t border-border"}>
-                  {row.map((cell, j) => <td key={j} className="whitespace-nowrap px-3 py-2">{cell}</td>)}
+                  {row.map((cell, j) => i === 0
+                    ? <th key={j} scope="col" className="whitespace-nowrap px-3 py-2 text-left">{cell}</th>
+                    : j === 0
+                      ? <th key={j} scope="row" className="whitespace-nowrap px-3 py-2 text-left font-medium">{cell}</th>
+                      : <td key={j} className="whitespace-nowrap px-3 py-2">{cell}</td>)}
                 </tr>))}
               </tbody>
             </table>
@@ -76,11 +119,11 @@ export default async function ProductPage({ params, searchParams }: { params: Pr
         ) : undefined,
       }} />
       <section className="mt-8 md:mt-12">
-        <h2 className="tabular-nums">Reviews{reviews.length ? ` · ${avg.toFixed(1)} ★ (${reviews.length})` : ""}</h2>
+        <h2 className="tabular-nums">Reviews{reviews.length ? <> · <span aria-hidden>{avg.toFixed(1)} ★</span><span className="sr-only">rated {avg.toFixed(1)} out of 5</span> ({reviews.length})</> : ""}</h2>
         <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <div className="grid content-start gap-4">
             {reviews.map((r) => <article key={r.id} className={cardCls}>
-              <p className="text-sm"><span className="font-semibold">{r.authorName}</span> · {"★".repeat(r.rating)}</p>
+              <p className="text-sm"><span className="font-semibold">{r.authorName}</span> · <span aria-hidden>{"★".repeat(r.rating)}{"☆".repeat(Math.max(0, 5 - r.rating))}</span><span className="sr-only">rated {r.rating} out of 5 stars</span></p>
               {r.title && <p className="mt-1 font-medium">{r.title}</p>}<p className="mt-1 text-sm text-muted-foreground">{r.body}</p></article>)}
             {reviews.length === 0 && <p className="text-sm text-muted-foreground">No reviews yet. Be the first.</p>}
           </div>

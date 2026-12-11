@@ -1,4 +1,5 @@
 "use client";
+import { formatDhakaTime } from "@/lib/date";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Eye, EyeOff, LoaderCircle, PlugZap, RefreshCw, X } from "lucide-react";
@@ -137,7 +138,7 @@ export function TestConnection() {
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground tabular-nums">Checked {new Date(result.checkedAt).toLocaleTimeString()}</p>
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">Checked {formatDhakaTime(result.checkedAt)}</p>
         </div>
       )}
     </div>

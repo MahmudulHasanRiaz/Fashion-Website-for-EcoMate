@@ -10,7 +10,7 @@ import { qtyBtnCls, qtyCountCls, summaryCls } from "./recipes";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function CartView({ codEnabled }: { codEnabled: boolean }) {
-  const { items, subtotal, updateQty, remove, freeDeliveryMin, hydrated } = useCart();
+  const { items, subtotal, updateQty, remove, freeDeliveryMin, hydrated, currencySymbol } = useCart();
   if (!hydrated) {
     return (
       <div className="mt-6 space-y-3" role="status" aria-label="Loading your bag">
@@ -39,7 +39,7 @@ export function CartView({ codEnabled }: { codEnabled: boolean }) {
                 <span className="line-clamp-2">{i.name}</span>
               </Link>
               <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{[i.size, i.colour, i.sku].filter(Boolean).join(" · ")}</p>
-              <p className="mt-1 text-sm tabular-nums text-muted-foreground">{formatMoney(i.price)} each · <span className="font-bold text-foreground">{formatMoney(i.price * i.qty)}</span></p>
+              <p className="mt-1 text-sm tabular-nums text-muted-foreground">{formatMoney(i.price, currencySymbol)} each · <span className="font-bold text-foreground">{formatMoney(i.price * i.qty, currencySymbol)}</span></p>
               <div className="mt-2 flex items-center gap-2">
                 <button aria-label={`Decrease quantity of ${i.name}`} onClick={() => updateQty(i.variantId, i.qty - 1)} className={qtyBtnCls}><Minus size={16} /></button>
                 <span className={qtyCountCls} aria-label={`Quantity ${i.qty}`}>{i.qty}</span>
@@ -58,7 +58,7 @@ export function CartView({ codEnabled }: { codEnabled: boolean }) {
         <h2 className="text-lg font-bold">Summary</h2>
         <div className="mt-4"><FreeDeliveryProgress subtotal={subtotal} freeDeliveryMin={freeDeliveryMin} /></div>
         <dl className="mt-4 space-y-2 tabular-nums">
-          <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-bold">{formatMoney(subtotal)}</dd></div>
+          <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-bold">{formatMoney(subtotal, currencySymbol)}</dd></div>
           <div className="flex justify-between text-muted-foreground">
             <dt>Delivery</dt>
             <dd>{freeDeliveryMin > 0 && subtotal >= freeDeliveryMin ? "Free" : "Calculated at checkout"}</dd>

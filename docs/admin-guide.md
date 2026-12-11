@@ -155,10 +155,18 @@ contact-check, capabilities and limits, webhook outbox state with
   so and asks the customer to contact the store) — configure SMTP before
   relying on password reset. Orders still work without it. (Order
   notifications in connected mode come from EcoMate.)
-- **SEO** — default SEO title and description.
+- **SEO** — default SEO title and description. Per-product SEO title/
+  description (product editor) win over the defaults on product pages.
+  Canonical/OpenGraph/Twitter tags, product + breadcrumb structured data,
+  and a sitemap with products/categories/pages are generated automatically
+  from `NEXT_PUBLIC_SITE_URL` — set it to your real domain. Private pages
+  (admin, account, checkout, search) are never indexed.
 - **Tracking** — Meta Pixel ID, TikTok Pixel ID, GA4 ID. What sends from where
   switches automatically between standalone and EcoMate-connected mode (see
   [ecomate-connection.md](ecomate-connection.md#tracking-behaviour-automatic-switch)).
+  Pixels run with consent-mode defaults (ad user data/personalisation
+  denied) and are disclosed in the privacy policy; there is no consent
+  banner (Bangladesh decision — revisit if the law changes).
 
 Every settings card saves independently and reports success or the error.
 Destructive actions ask for confirmation.

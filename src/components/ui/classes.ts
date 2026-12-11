@@ -35,3 +35,7 @@ export const labelCls = "mb-1.5 block text-sm font-medium text-foreground";
 export const cardCls = "rounded-lg border border-border bg-surface-raised p-4 sm:p-5";
 export const iconButtonCls =
   `grid min-h-11 min-w-11 place-items-center rounded-full text-foreground hover:bg-surface active:bg-surface-hover ${focus} ${motion}`;
+
+/** Skip-to-content link: hidden until keyboard focus. */
+export const skipLinkCls =
+  "sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-(--z-toast) focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:bg-brand focus:px-4 focus:font-semibold focus:text-brand-foreground";

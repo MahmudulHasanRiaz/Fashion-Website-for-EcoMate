@@ -4,7 +4,7 @@ import { loadStoreConfig } from "@/server/settings/load";
 import { getDb, isDbConfigured } from "@/server/db";
 import { containerWide } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Checkout" };
+export const metadata = { robots: { index: false, follow: false }, title: "Checkout" };
 export default async function CheckoutPage() {
   const config = await loadStoreConfig();
   let gateways: GatewayOption[] = [];

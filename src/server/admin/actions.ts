@@ -1,4 +1,5 @@
 "use server";
+import { parseDhakaDateTimeLocal } from "@/lib/date";
 import { normalizePhone } from "@/server/orders/place-order";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -355,7 +356,7 @@ export async function saveCoupon(f: FormData) {
   const dateField = (k: string, fallback: Date | null) => {
     if (!f.has(k)) return fallback;
     const raw = str(f, k);
-    return raw ? new Date(raw) : null;
+    return raw ? parseDhakaDateTimeLocal(raw) : null; // datetime-local = Dhaka wall time
   };
   const v = {
     code: str(f, "code").toUpperCase(),

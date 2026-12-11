@@ -11,7 +11,7 @@ import { SearchTrack } from "@/components/storefront/SearchTrack";
 import { AutoSubmitSelect } from "@/components/storefront/ShopFilters";
 import { chipCls, containerWide, pageNumCls, pageNumCurrentCls, paginationCls } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Search" };
+export const metadata = { robots: { index: false, follow: false }, title: "Search" };
 
 export default async function SearchPage({ searchParams }: {
   searchParams: Promise<{ q?: string; page?: string; sort?: string }>;

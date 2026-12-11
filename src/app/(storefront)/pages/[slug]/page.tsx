@@ -10,7 +10,15 @@ import {
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params; const page = await getPage(slug).catch(() => null);
-  return page ? { title: page.seoTitle ?? page.title, description: page.seoDescription ?? undefined } : { title: "Page" };
+  if (!page) return { title: "Page", robots: { index: false, follow: false } };
+  const title = page.seoTitle ?? page.title;
+  const description = page.seoDescription ?? undefined;
+  return {
+    title, description,
+    alternates: { canonical: `/pages/${slug}` },
+    openGraph: { title, description, url: `/pages/${slug}`, type: "article" },
+    twitter: { card: "summary", title, description },
+  };
 }
 export default async function CmsPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params; const page = await getPage(slug);

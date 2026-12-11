@@ -104,4 +104,10 @@
 .animate-toast { animation: toast-in var(--motion-base) var(--ease-out); }
 @media print {
   :focus-visible { outline: none; }
+  /* Invoice: A4 with sane margins, exact colours, repeating header row,
+     rows never split across pages. */
+  @page { size: A4; margin: 14mm; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
 }

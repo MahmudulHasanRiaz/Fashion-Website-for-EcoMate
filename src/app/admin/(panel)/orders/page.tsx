@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatDhakaDateTime } from "@/lib/date";
 import { and, count, desc, eq, gte, like, lte, or } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { orders } from "@/server/db/schema";
@@ -99,7 +100,7 @@ export default async function OrdersPage({ searchParams }: {
                   <div className="min-w-0">
                     <Link href={`/admin/orders/${o.number}`} className="font-semibold tabular-nums hover:underline">#{o.number}</Link>
                     <p className="truncate text-xs text-muted-foreground">{o.customerName} · <span className="tabular-nums">{phoneOf(o.phone)}</span></p>
-                    <p className="text-xs text-muted-foreground tabular-nums">{o.createdAt.toLocaleString("en-GB")}</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">{formatDhakaDateTime(o.createdAt)}</p>
                   </div>
                   <p className="shrink-0 font-bold tabular-nums">{formatMoney(o.total, config.currency.symbol)}</p>
                 </div>
@@ -122,7 +123,7 @@ export default async function OrdersPage({ searchParams }: {
               <tbody>{rows.map((o) => (
                 <tr key={o.id} className={trCls}>
                   <td className={tdCls}><Link href={`/admin/orders/${o.number}`} className="font-semibold tabular-nums hover:underline">#{o.number}</Link>
-                    <span className="block truncate text-xs text-muted-foreground tabular-nums">{o.createdAt.toLocaleString("en-GB")}</span></td>
+                    <span className="block truncate text-xs text-muted-foreground tabular-nums">{formatDhakaDateTime(o.createdAt)}</span></td>
                   <td className={tdCls}><span className="block truncate" title={o.customerName}>{o.customerName}</span>
                     <span className="block truncate text-xs text-muted-foreground tabular-nums">{phoneOf(o.phone)}</span></td>
                   <td className={`${tdNumCls} font-semibold`}>{formatMoney(o.total, config.currency.symbol)}</td>

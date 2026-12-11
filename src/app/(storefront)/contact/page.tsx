@@ -6,7 +6,7 @@ import { ContactForm } from "@/components/storefront/ContactForm";
 import { normalizePhone } from "@/lib/phone";
 import { cardCls, containerContent } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Contact us" };
+export const metadata = { title: "Contact us", alternates: { canonical: "/contact" }, openGraph: { title: "Contact us", url: "/contact", type: "website" } };
 export default async function ContactPage() {
   const [config, locations] = await Promise.all([loadStoreConfig(), activeBlocks("location")]);
   const whatsapp = config.storePhone

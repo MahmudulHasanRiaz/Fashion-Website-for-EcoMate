@@ -1,4 +1,5 @@
 import { requireStaffPage } from "@/server/auth/session";
+import { formatDhakaDateTime } from "@/lib/date";
 import { headers } from "next/headers";
 import { sql } from "drizzle-orm";
 import { Check } from "lucide-react";
@@ -17,7 +18,7 @@ async function query(q: ReturnType<typeof sql>): Promise<Row[]> {
   if (!isDbConfigured()) return [];
   try { const [r] = await getDb().execute(q); return r as unknown as Row[]; } catch { return []; }
 }
-const fmt = (v: unknown) => (v ? new Date(v as string).toLocaleString() : "—");
+const fmt = (v: unknown) => (v ? formatDhakaDateTime(v as string) : "—");
 
 export default async function ConnectionPage({ searchParams }: { searchParams: Promise<{ saved?: string; error?: string }> }) {
   await requireStaffPage("owner");

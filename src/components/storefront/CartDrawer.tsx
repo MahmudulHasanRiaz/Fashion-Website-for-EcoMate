@@ -12,7 +12,7 @@ import { qtyBtnCls, qtyCountCls } from "./recipes";
 /** Bag drawer as a proper modal dialog: role/aria-modal, Esc, focus trap,
  *  scroll lock, slide-in animation (reduced-motion safe via tokens). */
 export function CartDrawer() {
-  const { items, subtotal, drawerOpen, setDrawerOpen, updateQty, remove, freeDeliveryMin, hydrated } = useCart();
+  const { items, subtotal, drawerOpen, setDrawerOpen, updateQty, remove, freeDeliveryMin, hydrated, currencySymbol } = useCart();
   const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -64,8 +64,8 @@ export function CartDrawer() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{i.name}</p>
                 <p className="text-xs text-muted-foreground">{[i.size, i.colour].filter(Boolean).join(" · ")}</p>
-                <p className="mt-1 text-sm font-bold tabular-nums">{formatMoney(i.price * i.qty)}
-                  {i.qty > 1 ? <span className="ml-1 font-normal text-muted-foreground">({formatMoney(i.price)} each)</span> : null}</p>
+                <p className="mt-1 text-sm font-bold tabular-nums">{formatMoney(i.price * i.qty, currencySymbol)}
+                  {i.qty > 1 ? <span className="ml-1 font-normal text-muted-foreground">({formatMoney(i.price, currencySymbol)} each)</span> : null}</p>
                 <div className="mt-2 flex items-center gap-2">
                   <button aria-label={`Decrease quantity of ${i.name}`} onClick={() => updateQty(i.variantId, i.qty - 1)} className={qtyBtnCls}><Minus size={16} /></button>
                   <span className={qtyCountCls} aria-label={`Quantity ${i.qty}`}>{i.qty}</span>
@@ -79,7 +79,7 @@ export function CartDrawer() {
         </div>
         {items.length > 0 && (
           <div className="border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            <p className="flex justify-between text-sm tabular-nums"><span>Subtotal</span><span className="font-bold">{formatMoney(subtotal)}</span></p>
+            <p className="flex justify-between text-sm tabular-nums"><span>Subtotal</span><span className="font-bold">{formatMoney(subtotal, currencySymbol)}</span></p>
             <p className="mt-1 text-xs text-muted-foreground">Delivery charge calculated at checkout. Cash on delivery available.</p>
             <Link href="/checkout" onClick={() => setDrawerOpen(false)} className={buttonClasses("primary", "mt-3 w-full")}>Checkout</Link>
             <Link href="/cart" onClick={() => setDrawerOpen(false)}

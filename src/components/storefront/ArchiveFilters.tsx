@@ -6,6 +6,7 @@ interface Props {
   categories: (Facet & { id: string; parentId: string | null })[];
   brands: Facet[]; tags: Facet[]; price: { min: number; max: number };
   current: Record<string, string | string[] | undefined>;
+  currencySymbol?: string;
 }
 function has(current: Props["current"], key: string, value: string): boolean {
   const v = current[key];
@@ -20,7 +21,7 @@ const summaryCls = "flex min-h-11 cursor-pointer list-none items-center justify-
  * Plain GET form (works without JS); facet search is progressive enhancement.
  * Sort/view live in the toolbar above results, not here.
  */
-export function ArchiveFilters({ categories, brands, tags, price, current }: Props) {
+export function ArchiveFilters({ categories, brands, tags, price, current, currencySymbol }: Props) {
   const roots = categories.filter((c) => !c.parentId);
   const childrenOf = (id: string) => categories.filter((c) => c.parentId === id);
   const activeCategory = typeof current.category === "string" ? current.category : "";
@@ -103,7 +104,7 @@ export function ArchiveFilters({ categories, brands, tags, price, current }: Pro
       {price.max > 0 && (
         <details open className="border-t border-border pt-4">
           <summary className={summaryCls}>Price<span aria-hidden className="text-muted-foreground">▾</span></summary>
-          <p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatMoney(price.min)} – {formatMoney(price.max)}</p>
+          <p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatMoney(price.min, currencySymbol)} – {formatMoney(price.max, currencySymbol)}</p>
           <div className="mt-2 flex items-center gap-2">
             <label className="min-w-0 flex-1">
               <span className="sr-only">Minimum price in taka</span>

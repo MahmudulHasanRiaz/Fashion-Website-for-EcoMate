@@ -1,4 +1,5 @@
 import { asc, count, desc, eq } from "drizzle-orm";
+import { dhakaDateTimeLocal, formatDhakaDate } from "@/lib/date";
 import { getDb } from "@/server/db";
 import { categories, coupons, products, reviews, sizeCharts } from "@/server/db/schema";
 import { deleteCoupon, deleteSizeChart, moderateReview, saveCoupon, saveSizeChart } from "@/server/admin/actions";
@@ -42,11 +43,11 @@ function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
         </Field>
         <Field label="Starts (optional)">
           <input name="startsAt" type="datetime-local"
-            defaultValue={coupon?.startsAt ? new Date(coupon.startsAt).toISOString().slice(0, 16) : ""} className={`${inputCls} tabular-nums`} />
+            defaultValue={coupon?.startsAt ? dhakaDateTimeLocal(coupon.startsAt) : ""} className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label="Ends (optional)">
           <input name="endsAt" type="datetime-local"
-            defaultValue={coupon?.endsAt ? new Date(coupon.endsAt).toISOString().slice(0, 16) : ""} className={`${inputCls} tabular-nums`} />
+            defaultValue={coupon?.endsAt ? dhakaDateTimeLocal(coupon.endsAt) : ""} className={`${inputCls} tabular-nums`} />
         </Field>
       </div>
       <label className={checkboxRowCls}>
@@ -79,7 +80,7 @@ export default async function MarketingPage({ searchParams }: {
   const prodName = new Map(prods.map((p) => [p.id, p.name]));
   const catName = new Map(cats.map((c) => [c.id, c.name]));
   const couponSummary = (c: typeof cps[number]) =>
-    `${c.type === "percent" ? `${c.value}% off` : `৳${c.value / 100} off`}${c.minSubtotal ? ` · min ৳${c.minSubtotal / 100}` : ""}${c.maxDiscount ? ` · max ৳${c.maxDiscount / 100}` : ""} · used ${c.usedCount}${c.usageLimit ? `/${c.usageLimit}` : ""}${c.endsAt ? ` · ends ${new Date(c.endsAt).toLocaleDateString("en-GB")}` : ""}`;
+    `${c.type === "percent" ? `${c.value}% off` : `৳${c.value / 100} off`}${c.minSubtotal ? ` · min ৳${c.minSubtotal / 100}` : ""}${c.maxDiscount ? ` · max ৳${c.maxDiscount / 100}` : ""} · used ${c.usedCount}${c.usageLimit ? `/${c.usageLimit}` : ""}${c.endsAt ? ` · ends ${formatDhakaDate(c.endsAt)}` : ""}`;
   return (
     <div>
       <PageHeader title="Marketing" /><SavedBanner saved={saved} />
@@ -135,7 +136,7 @@ export default async function MarketingPage({ searchParams }: {
                     <span className="shrink-0" aria-label={`${r.rating} out of 5 stars`}>{"★".repeat(r.rating)}{"☆".repeat(Math.max(0, 5 - r.rating))}</span>
                     <span className="shrink-0"><Badge tone={r.status === "approved" ? "success" : r.status === "rejected" ? "danger" : "warning"}>{r.status}</Badge></span>
                   </div>
-                  <p className="mt-1 truncate text-xs text-muted-foreground">{prodName.get(r.productId) ?? "Product"} · <span className="tabular-nums">{r.createdAt.toLocaleDateString("en-GB")}</span></p>
+                  <p className="mt-1 truncate text-xs text-muted-foreground">{prodName.get(r.productId) ?? "Product"} · <span className="tabular-nums">{formatDhakaDate(r.createdAt)}</span></p>
                   {r.title && <p className="mt-1 truncate text-sm font-medium" title={r.title}>{r.title}</p>}
                   <p className="mt-1 text-sm break-words">{r.body}</p>
                   {r.status === "pending" && (

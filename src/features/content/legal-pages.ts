@@ -28,7 +28,7 @@ export const LEGAL_PAGES: LegalPage[] = [
 
 ## Cookies and advertising pixels
 
-We use cookies and similar tools (such as Meta, TikTok and Google Analytics pixels, when enabled by the store) to understand how shoppers use the store and to measure advertising. These tools may receive the pages you view, products you look at and order values. They never receive your mobile number from our order pages.
+We use cookies and similar tools (such as Meta, TikTok and Google Analytics pixels, when enabled by the store) to understand how shoppers use the store and to measure advertising. These tools may receive the pages you view, products you look at and order values. They never receive your mobile number from our order pages. You can block or delete cookies in your browser settings, or message us through the [contact page](/contact) if you want us to stop using your information for advertising measurement.
 
 ## Sharing
 

@@ -17,7 +17,7 @@ import { alertCls, cardCls as panelCls, chipCls, containerWide, summaryCls, text
 
 export interface GatewayOption { id: string; name: string; accountNumber: string; accountType: string | null; instructions: string | null; }
 export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: ShippingConfig; codEnabled: boolean; gateways: GatewayOption[] }) {
-  const { items, subtotal, clear, reprice, hydrated } = useCart();
+  const { items, subtotal, clear, reprice, hydrated, currencySymbol } = useCart();
   const router = useRouter();
   const [name, setName] = useState(""); const [phone, setPhone] = useState("");
   const [district, setDistrict] = useState(""); const [thana, setThana] = useState("");
@@ -121,7 +121,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
       if (!res.ok) { setDiscount(0); setAppliedCoupon(""); setCouponMsg({ kind: "error", text: res.error }); return; }
       setDiscount(res.data.discount);
       setAppliedCoupon(coupon.trim().toUpperCase());
-      setCouponMsg({ kind: "success", text: `Coupon applied — you save ${formatMoney(res.data.discount)}` });
+      setCouponMsg({ kind: "success", text: `Coupon applied — you save ${formatMoney(res.data.discount, currencySymbol)}` });
     } finally {
       setCouponBusy(false);
     }
@@ -218,7 +218,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
                   <input type="radio" name="shipping-option" checked={optionId === o.id} onChange={() => setOptionId(o.id)} className="h-5 w-5 shrink-0" />
                   <span className="min-w-0 flex-1">{o.label}</span>
                   <span aria-hidden className="grid w-4 shrink-0 place-items-center">{optionId === o.id ? <Check size={16} /> : null}</span>
-                  <span className="font-bold">{o.charge === 0 ? "Free" : formatMoney(o.charge)}</span>
+                  <span className="font-bold">{o.charge === 0 ? "Free" : formatMoney(o.charge, currencySymbol)}</span>
                 </label>
               ))}
             </div>
@@ -288,7 +288,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
                     className={chipCls(gatewayId === g.id)}>{g.name}</button>
                 ))}
               </div>
-              <p className="mt-3 tabular-nums">Send <span className="font-bold">{formatMoney(total)}</span> to {gateway.name} {gateway.accountType ?? ""} number</p>
+              <p className="mt-3 tabular-nums">Send <span className="font-bold">{formatMoney(total, currencySymbol)}</span> to {gateway.name} {gateway.accountType ?? ""} number</p>
               <p className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="text-lg font-bold tracking-wide tabular-nums [overflow-wrap:anywhere]">{gateway.accountNumber}</span>
                 <button type="button" onClick={copyNumber}
@@ -332,7 +332,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
                   {[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" · ") || i.sku} × {i.qty}
                 </span>
               </span>
-              <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.price * i.qty)}</span>
+              <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.price * i.qty, currencySymbol)}</span>
             </li>
           ))}
         </ul>
@@ -353,12 +353,12 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           <p role="status" className={alertCls("warning", "mt-3 font-medium")}>{cartNotice}</p>
         ) : null}
         <dl className="mt-4 space-y-1.5 border-t border-border pt-4 tabular-nums">
-          <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-medium">{formatMoney(subtotal)}</dd></div>
-          {discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd className="font-medium">−{formatMoney(discount)}</dd></div>}
+          <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-medium">{formatMoney(subtotal, currencySymbol)}</dd></div>
+          {discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd className="font-medium">−{formatMoney(discount, currencySymbol)}</dd></div>}
           <div className="flex justify-between"><dt>Delivery</dt>
-            <dd className="font-medium">{!deliveryKnown ? "Calculated after district" : delivery === 0 ? "Free" : formatMoney(delivery)}</dd></div>
+            <dd className="font-medium">{!deliveryKnown ? "Calculated after district" : delivery === 0 ? "Free" : formatMoney(delivery, currencySymbol)}</dd></div>
           <div className="flex justify-between border-t border-border pt-2 text-base font-bold">
-            <dt>Total{deliveryKnown ? "" : " (before delivery)"}</dt><dd>{formatMoney(total)}</dd></div>
+            <dt>Total{deliveryKnown ? "" : " (before delivery)"}</dt><dd>{formatMoney(total, currencySymbol)}</dd></div>
         </dl>
         {error ? <p role="alert" className={alertCls("danger", "mt-3 font-medium")}>{error}</p> : null}
         <p className="mt-3 text-xs leading-loose text-muted-foreground">
@@ -379,7 +379,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
         <div className="flex items-center gap-3">
           <p className="min-w-0">
             <span className="block text-xs text-muted-foreground">Total{deliveryKnown ? "" : " (before delivery)"}</span>
-            <span className="block text-lg font-bold leading-tight tabular-nums">{formatMoney(total)}</span>
+            <span className="block text-lg font-bold leading-tight tabular-nums">{formatMoney(total, currencySymbol)}</span>
           </p>
           <button disabled={busy} className={buttonClasses("primary", "min-w-0 flex-1")}>
             <span className="truncate">{busy ? "Placing order..." : "Place order"}</span>

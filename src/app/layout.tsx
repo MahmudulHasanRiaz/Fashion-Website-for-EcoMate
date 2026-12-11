@@ -4,6 +4,7 @@ import "./globals.css";
 import { loadStoreConfig } from "@/server/settings/load";
 import { SwRegister } from "@/components/storefront/SwRegister";
 import { ToastProvider } from "@/components/ui/toast";
+import { siteUrl } from "@/lib/seo";
 
 /* Curated font set (admin picks one id in Settings — see theme/fonts.ts).
    next/font self-hosts + subsets; a face downloads only when used. */
@@ -25,9 +26,23 @@ export async function generateMetadata(): Promise<Metadata> {
   const title = config.seo.title || config.storeName;
   const description = config.seo.description || "Fashion for everyone. Cash on delivery all over Bangladesh.";
   return {
+    metadataBase: new URL(siteUrl()),
     title: { default: title, template: `%s · ${config.storeName}` }, description,
-    openGraph: { title, description, type: "website", siteName: config.storeName },
-    icons: config.theme.favicon ? { icon: config.theme.favicon } : undefined,
+    alternates: { canonical: "/" },
+    openGraph: {
+      title, description, type: "website", siteName: config.storeName, url: "/",
+      locale: "en_BD",
+      images: config.theme.logo ? [{ url: config.theme.logo, alt: config.storeName }] : undefined,
+    },
+    twitter: {
+      card: config.theme.logo ? "summary_large_image" : "summary",
+      title, description,
+      images: config.theme.logo ? [config.theme.logo] : undefined,
+    },
+    robots: { index: true, follow: true },
+    icons: config.theme.favicon
+      ? { icon: config.theme.favicon, apple: config.theme.favicon }
+      : { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
   };
 }
 export async function generateViewport(): Promise<Viewport> {

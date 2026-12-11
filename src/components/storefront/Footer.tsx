@@ -107,7 +107,7 @@ export async function Footer() {
           {gateways.length > 0 ? <span className="flex items-center gap-1.5"><ShieldCheck size={16} aria-hidden /> Pay with {gateways.join(", ")}</span> : null}
           <span className="flex items-center gap-1.5"><Truck size={16} aria-hidden />
             {config.shipping.freeDeliveryMin > 0
-              ? `Free delivery over ${formatMoney(config.shipping.freeDeliveryMin)}`
+              ? `Free delivery over ${formatMoney(config.shipping.freeDeliveryMin, config.currency.symbol)}`
               : "Delivery all over Bangladesh"}</span>
           <Link href="/pages/returns-and-refunds" className="flex min-h-9 items-center gap-1.5 hover:underline">
             <RotateCcw size={16} aria-hidden /> Easy size exchange

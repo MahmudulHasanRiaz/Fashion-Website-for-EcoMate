@@ -1,4 +1,5 @@
 import type { BridgeConfig } from "./config";
+import { formatDhakaDateTime } from "@/lib/date";
 import { signContactCheck } from "./crypto";
 import { assertPublicUrl } from "@/server/ssrf";
 
@@ -43,7 +44,7 @@ export async function runConnectionTest(deps: ConnectionTestDeps): Promise<Conne
   checks.push({
     id: "activity", label: "Recent successful sync", ok: Boolean(lastOkLogAt),
     detail: lastOkLogAt
-      ? `Last successful bridge activity: ${new Date(lastOkLogAt).toLocaleString()}.`
+      ? `Last successful bridge activity: ${formatDhakaDateTime(lastOkLogAt)}.`
       : "No successful bridge activity yet. It appears after EcoMate's first sync or your first order.",
   });
 

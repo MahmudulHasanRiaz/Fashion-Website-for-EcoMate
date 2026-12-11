@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { formatDhakaDate } from "@/lib/date";
 import { getOrder, getOrderByNumber } from "@/server/orders/queries";
 import { createOrderAccessToken, verifyOrderAccessToken } from "@/server/orders/order-access";
 import { redirect } from "next/navigation";
@@ -66,7 +67,7 @@ export default async function OrderPage({ params, searchParams }: {
           {["delivered", "completed", "cancelled", "returned", "refunded"].includes(order.status)
             ? "Need help with this order? Contact the store with your order number."
             : order.paymentMethod === "cod"
-              ? `Please keep ${formatMoney(order.total)} ready for cash on delivery.`
+              ? `Please keep ${formatMoney(order.total, config.currency.symbol)} ready for cash on delivery.`
               : "Your payment is being verified."}
         </p>
       </div>
@@ -88,7 +89,7 @@ export default async function OrderPage({ params, searchParams }: {
                   {step.label}
                   {step.state === "current" && order.status === "on_hold" ? <span className="block text-sm font-normal text-warning">On hold — we will contact you if anything is needed.</span> : null}
                   {i === 0 ? <span className="block text-xs font-normal tabular-nums text-muted-foreground">
-                    {new Date(order.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
+                    {formatDhakaDate(order.createdAt)}
                   </span> : null}
                 </span>
               </li>
@@ -121,15 +122,15 @@ export default async function OrderPage({ params, searchParams }: {
                 : <span className="font-medium">{i.name}</span>}
               <span className="block tabular-nums text-muted-foreground">{[i.size, i.colour].filter(Boolean).join(" · ")} × {i.qty}</span>
             </span>
-            <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.price * i.qty)}</span>
+            <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.price * i.qty, config.currency.symbol)}</span>
           </li>
         ))}
       </ul>
       <dl className="mt-4 space-y-1.5 border-t border-border pt-4 text-sm tabular-nums">
-        <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatMoney(order.subtotal)}</dd></div>
-        {order.discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd>−{formatMoney(order.discount)}</dd></div>}
-        <div className="flex justify-between"><dt>Delivery</dt><dd>{order.deliveryCharge === 0 ? "Free" : formatMoney(order.deliveryCharge)}</dd></div>
-        <div className="flex justify-between border-t border-border pt-2 font-bold"><dt>Total</dt><dd>{formatMoney(order.total)}</dd></div>
+        <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatMoney(order.subtotal, config.currency.symbol)}</dd></div>
+        {order.discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd>−{formatMoney(order.discount, config.currency.symbol)}</dd></div>}
+        <div className="flex justify-between"><dt>Delivery</dt><dd>{order.deliveryCharge === 0 ? "Free" : formatMoney(order.deliveryCharge, config.currency.symbol)}</dd></div>
+        <div className="flex justify-between border-t border-border pt-2 font-bold"><dt>Total</dt><dd>{formatMoney(order.total, config.currency.symbol)}</dd></div>
       </dl>
       <p className="mt-4 text-sm tabular-nums text-muted-foreground [overflow-wrap:anywhere]">Deliver to: {order.addressLine}{order.thana ? `, ${order.thana}` : ""}{order.district ? `, ${order.district}` : ""} · {order.phone}</p>
       <div className="mt-6 grid gap-2">

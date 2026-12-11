@@ -2,7 +2,7 @@ import { CartView } from "@/components/storefront/CartView";
 import { loadStoreConfig } from "@/server/settings/load";
 import { containerWide } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Your bag" };
+export const metadata = { robots: { index: false, follow: false }, title: "Your bag" };
 export default async function CartPage() {
   const config = await loadStoreConfig();
   return (

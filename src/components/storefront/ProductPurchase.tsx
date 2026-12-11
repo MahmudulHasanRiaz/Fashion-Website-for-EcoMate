@@ -22,7 +22,7 @@ export interface PurchaseInfo {
 }
 
 export function ProductPurchase({ product, info }: { product: ProductDetail; info: PurchaseInfo }) {
-  const { add, wishlist, toggleWishlist } = useCart();
+  const { add, wishlist, toggleWishlist, currencySymbol } = useCart();
   // Canonical size order (S, M, L, XL…), not SQL alphabetical (L, M, S, XL);
   // the default selection is the first in-stock variant in that same order,
   // so the preselected size/price always match the first option shown.
@@ -137,8 +137,8 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
         {product.brand ? <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{product.brand}</p> : null}
         <h1 className="mt-1 font-bold">{product.name}</h1>
         <p className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
-          <span className="text-2xl font-bold">{formatMoney(variant?.price ?? product.price)}</span>
-          {variant?.compareAtPrice ? <span className="text-muted-foreground line-through">{formatMoney(variant.compareAtPrice)}</span> : null}
+          <span className="text-2xl font-bold">{formatMoney(variant?.price ?? product.price, currencySymbol)}</span>
+          {variant?.compareAtPrice ? <span className="text-muted-foreground line-through">{formatMoney(variant.compareAtPrice, currencySymbol)}</span> : null}
           {off ? <span className="rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-accent-foreground">-{off}%</span> : null}
         </p>
         <p role="status" className={`mt-2 text-sm font-medium tabular-nums ${inStock ? "text-success" : "text-danger"}`}>
@@ -151,8 +151,8 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
 
         {sizes.length > 0 && (
           <div className="mt-5">
-            <p className="text-sm font-semibold">Size{size ? `: ${size}` : ""}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <p className="text-sm font-semibold" id="pdp-size-label">Size{size ? `: ${size}` : ""}</p>
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="pdp-size-label">
               {sizes.map((s) => {
                 const state = optionState(product.variants, "size", s);
                 return (
@@ -176,8 +176,8 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
 
         {colours.length > 0 && (
           <div className="mt-5">
-            <p className="text-sm font-semibold">Colour{colour ? `: ${colour}` : ""}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
+            <p className="text-sm font-semibold" id="pdp-colour-label">Colour{colour ? `: ${colour}` : ""}</p>
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="pdp-colour-label">
               {colours.map((c) => {
                 const state = optionState(product.variants, "colour", c);
                 const hex = swatchColour(c);
@@ -231,7 +231,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
 
         <ul className="mt-6 divide-y divide-border border-y border-border text-sm tabular-nums">
           <li className="flex items-center gap-2.5 py-2.5"><Truck size={16} aria-hidden className="shrink-0 text-muted-foreground" />
-            Delivery all over Bangladesh{info.freeDeliveryMin > 0 ? ` · free over ${formatMoney(info.freeDeliveryMin)}` : ""}</li>
+            Delivery all over Bangladesh{info.freeDeliveryMin > 0 ? ` · free over ${formatMoney(info.freeDeliveryMin, currencySymbol)}` : ""}</li>
           {info.codEnabled ? (
             <li className="flex items-center gap-2.5 py-2.5"><Banknote size={16} aria-hidden className="shrink-0 text-muted-foreground" />
               Cash on delivery — pay when your parcel arrives</li>
@@ -276,7 +276,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
           <div className="flex items-center gap-3">
             <p className="min-w-0">
               <span className="block truncate text-xs text-muted-foreground">{[size, colour].filter(Boolean).join(" · ") || product.name}</span>
-              <span className="block font-bold leading-tight tabular-nums">{formatMoney((variant?.price ?? product.price) * qty)}</span>
+              <span className="block font-bold leading-tight tabular-nums">{formatMoney((variant?.price ?? product.price) * qty, currencySymbol)}</span>
             </p>
             <button disabled={!inStock || !variant} onClick={(e) => addToBag(e.currentTarget)}
               className={buttonClasses("primary", "min-w-0 flex-1")}>

@@ -9,7 +9,7 @@ import { CartProvider } from "@/features/cart/CartProvider";
 import { CartDrawer } from "@/components/storefront/CartDrawer";
 import { loadStoreConfig } from "@/server/settings/load";
 import { getSetupState } from "@/server/db/migrate";
-import { buttonClasses } from "@/components/ui/classes";
+import { buttonClasses, skipLinkCls } from "@/components/ui/classes";
 import { categoryTree } from "@/server/catalog/queries";
 import { ensureLegalPages } from "@/server/content/legal-seed";
 import { TrackingPixels } from "@/components/storefront/TrackingPixels";
@@ -50,6 +50,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
     <CartProvider freeDeliveryMin={config.shipping.freeDeliveryMin} initialCount={initialCartCount} currencySymbol={config.currency.symbol}>
       <TrackingPixels metaPixelId={config.tracking.metaPixelId} tiktokPixelId={config.tracking.tiktokPixelId} ga4Id={config.tracking.ga4Id} />
       <TrackingInit currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
+      <a href="#main-content" className={skipLinkCls}>Skip to content</a>
       {/* Suspense: Header reads useSearchParams for active nav state. */}
       <Suspense>
         <Header storeName={config.storeName}
@@ -58,7 +59,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
             parentSlug: c.parentId ? (slugById.get(c.parentId) ?? null) : null,
           }))} />
       </Suspense>
-      <main>{children}</main>
+      <main id="main-content" tabIndex={-1}>{children}</main>
       <Footer />
       <BottomNav />
       <CartDrawer />

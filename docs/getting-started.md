@@ -32,6 +32,7 @@ secrets.
 | `NEXT_PUBLIC_SITE_URL` | Recommended | Public site URL used for canonical/SEO links. |
 | `META_CAPI_TOKEN` | Optional | Meta Conversions API token for the server-side Meta mirror: pre-purchase events in both modes, Purchase only in standalone. TikTok/GA4 are browser-only (no server mirror). |
 | `TRUST_PROXY` | Behind a proxy | `true` only when a trusted proxy fronts the app (see proxy notes below); otherwise rate limits/blocked-IP checks cannot see real client IPs and `/api/health` warns. |
+| `DB_POOL_LIMIT` / `DB_CONNECT_TIMEOUT_MS` / `DB_QUEUE_LIMIT` / `DB_IDLE_TIMEOUT_MS` | Optional | Database pool tuning for low-connection shared hosting (defaults 10 / 10000 / 50 / 60000, clamped in code). Lower `DB_POOL_LIMIT` (e.g. 5) if your host caps connections. |
 | `APP_VERSION` | Optional | Version stamp for `/api/health`/admin, set by release builds; defaults to `package.json` (0.2.0). |
 
 Generate each secret with e.g. `openssl rand -base64 32`. Boot validation

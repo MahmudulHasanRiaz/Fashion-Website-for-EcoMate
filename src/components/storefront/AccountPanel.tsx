@@ -1,4 +1,5 @@
 "use client";
+import { formatDhakaDate } from "@/lib/date";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { authClient } from "@/server/auth/client";
@@ -11,11 +12,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
 import { SearchableField } from "./SearchableField";
 import { DISTRICTS } from "@/features/checkout/districts";
+import { useCart } from "@/features/cart/CartProvider";
 import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
 import { EmptyState } from "@/components/ui/empty-state";
 interface OrderRow { number: string; status: string; total: number; createdAt: string; accessToken: string; }
 interface AddressRow { id: string; label: string; name: string; phone: string; district: string; thana: string | null; addressLine: string; isDefault: boolean; }
 export function AccountPanel() {
+  const { currencySymbol } = useCart();
   const { data: session, isPending } = authClient.useSession();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
@@ -178,18 +181,18 @@ export function AccountPanel() {
               <span className="min-w-0">
                 <span className="block truncate font-semibold [overflow-wrap:anywhere]">{o.number}</span>
                 <span className="block text-xs tabular-nums text-muted-foreground sm:hidden">
-                  {new Date(o.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
+                  {formatDhakaDate(o.createdAt)}
                 </span>
               </span>
               <span className="flex items-center gap-2">
                 <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">
-                  {new Date(o.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
+                  {formatDhakaDate(o.createdAt)}
                 </span>
                 <span className="rounded-md bg-surface px-2 py-1 text-xs font-semibold">
                   {ORDER_STATUS_LABELS[o.status as OrderStatus] ?? o.status.replaceAll("_", " ")}
                 </span>
               </span>
-              <span className="col-span-2 font-bold tabular-nums sm:col-span-1">{formatMoney(o.total)}</span>
+              <span className="col-span-2 font-bold tabular-nums sm:col-span-1">{formatMoney(o.total, currencySymbol)}</span>
             </Link>
           </li>))}
         </ul>

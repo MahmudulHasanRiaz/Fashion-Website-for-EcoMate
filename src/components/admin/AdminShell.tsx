@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { authClient } from "@/server/auth/client";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { skipLinkCls } from "@/components/ui/classes";
 
 const items = [
   { href: "/admin", label: "Dashboard", Icon: LayoutDashboard },
@@ -88,7 +89,8 @@ export function AdminShell({ children, notice, user }: {
       </aside>
       <div className="min-w-0 flex-1">
         {notice ? <div className="bg-warning-surface print:hidden"><p className="mx-auto max-w-6xl px-3 py-2 text-center text-sm font-medium sm:px-4 md:px-6">{notice}</p></div> : null}
-        <main className="mx-auto max-w-6xl p-3 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:p-4 md:p-6 md:pb-6 print:max-w-none print:p-0">{children}</main>
+        <a href="#admin-main" className={skipLinkCls}>Skip to content</a>
+        <main id="admin-main" tabIndex={-1} className="mx-auto max-w-6xl p-3 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:p-4 md:p-6 md:pb-6 print:max-w-none print:p-0">{children}</main>
       </div>
       {/* Mobile: 4 primary sections + More sheet with the remaining 7,
           view-store, identity and sign-out — every section reachable. */}
@@ -126,7 +128,7 @@ export function AdminShell({ children, notice, user }: {
           </div>
         </div>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-(--z-sticky) border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden print:hidden" aria-label="Admin">
+      <nav className="fixed inset-x-0 bottom-0 z-(--z-sticky) border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden print:hidden" aria-label="Admin quick links">
         <div className="grid grid-cols-5 gap-1 px-1 py-1">
           {primary.map(({ href, label, Icon }) => (
             <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined}

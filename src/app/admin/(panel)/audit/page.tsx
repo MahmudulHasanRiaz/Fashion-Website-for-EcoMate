@@ -1,4 +1,5 @@
 import { count, desc } from "drizzle-orm";
+import { formatDhakaDateTime } from "@/lib/date";
 import { getDb } from "@/server/db";
 import { adminAuditLog } from "@/server/db/schema";
 import { requireStaffPage } from "@/server/auth/session";
@@ -60,7 +61,7 @@ export default async function AuditPage({ searchParams }: {
                   {r.ipAddress ? ` · ${r.ipAddress}` : ""}
                 </span>
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {new Date(r.createdAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka" })}
+                  {formatDhakaDateTime(r.createdAt)}
                 </span>
               </li>
             ))}

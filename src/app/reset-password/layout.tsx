@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-export const metadata = { title: "Reset password" };
+export const metadata = { robots: { index: false, follow: false }, title: "Reset password" };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div>

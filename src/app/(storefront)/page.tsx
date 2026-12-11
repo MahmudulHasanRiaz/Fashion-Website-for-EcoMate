@@ -10,6 +10,7 @@ import { buttonClasses } from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PRODUCT_GRID } from "@/features/catalog/types";
 import { formatMoney } from "@/lib/money";
+import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { cardCls, containerWide, sectionCls, sectionHeadingCls } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
 
@@ -71,12 +72,30 @@ export default async function HomePage() {
   const trust = [
     ...(config.codEnabled ? [{ Icon: Banknote, title: "Cash on delivery", body: "Pay when your parcel arrives" }] : []),
     { Icon: Truck, title: "Delivery nationwide", body: config.shipping.freeDeliveryMin > 0
-      ? `Free over ${formatMoney(config.shipping.freeDeliveryMin)}` : "All 64 districts" },
+      ? `Free over ${formatMoney(config.shipping.freeDeliveryMin, config.currency.symbol)}` : "All 64 districts" },
     { Icon: RotateCcw, title: "Easy size exchange", body: "Within 7 days, tags intact" },
     { Icon: ShieldCheck, title: "Check before you pay", body: "Inspect your parcel on delivery" },
   ];
+  const orgSchema = {
+    "@context": "https://schema.org", "@type": "Organization",
+    name: config.storeName, url: absoluteUrl("/"),
+    ...(config.theme.logo ? { logo: absoluteUrl(config.theme.logo) } : {}),
+    ...(config.storeEmail ? { email: config.storeEmail } : {}),
+    ...(config.storePhone ? { telephone: config.storePhone } : {}),
+    ...(config.storeAddress ? { address: { "@type": "PostalAddress", streetAddress: config.storeAddress, addressCountry: "BD" } } : {}),
+    sameAs: [config.social.facebook, config.social.instagram, config.social.tiktok, config.social.youtube].filter(Boolean),
+  };
+  const websiteSchema = {
+    "@context": "https://schema.org", "@type": "WebSite",
+    name: config.storeName, url: absoluteUrl("/"),
+    potentialAction: { "@type": "SearchAction",
+      target: { "@type": "EntryPoint", urlTemplate: `${absoluteUrl("/search")}?q={search_term_string}` },
+      "query-input": "required name=search_term_string" },
+  };
   return (
     <div className={`${containerWide} pb-4`}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(orgSchema) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(websiteSchema) }} />
       <HeroCarousel storeName={config.storeName} fallbackImages={fallbackImages}
         slides={heroes.map((h) => ({ id: h.id, title: h.title, body: h.body, image: h.image, link: h.link }))} />
 
@@ -179,7 +198,7 @@ export default async function HomePage() {
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {testimonials.map((t) => (
               <figure key={t.id} className={`${cardCls} flex flex-col`}>
-                <p aria-hidden className="text-sm text-accent">★★★★★</p>
+                <p className="text-sm text-accent"><span aria-hidden>★★★★★</span><span className="sr-only">Rated 5 out of 5 stars</span></p>
                 <blockquote className="mt-2 text-sm leading-relaxed">{t.body}</blockquote>
                 <figcaption className="mt-auto pt-3 text-sm font-semibold">{t.title}</figcaption>
               </figure>

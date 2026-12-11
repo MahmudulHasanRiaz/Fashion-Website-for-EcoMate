@@ -111,7 +111,7 @@ export function Header({ storeName, categories }: { storeName: string; categorie
                 <input key={searchQuery} id="menu-search" name="q" type="search" autoComplete="off" defaultValue={searchQuery} placeholder="Search products" className={searchInputCls} />
               </div>
             </form>
-            <nav aria-label="Categories" className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <nav aria-label="Menu categories" className="min-h-0 flex-1 overflow-y-auto p-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {roots.length === 0 ? (
                 <Link href="/shop" className="flex min-h-11 items-center justify-between rounded-lg px-3 font-semibold hover:bg-surface">
                   Shop all <ChevronRight size={16} aria-hidden />

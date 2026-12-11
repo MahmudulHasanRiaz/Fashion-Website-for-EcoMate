@@ -13,6 +13,7 @@ import { buttonClasses } from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
 import { activeFilterChips, paginationWindow, parsePriceRange } from "@/features/shop/filter-params";
 import { formatMoney } from "@/lib/money";
+import { loadStoreConfig } from "@/server/settings/load";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -20,14 +21,27 @@ const arr = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
   const sp = await searchParams;
-  if (sp.sale === "1") return { title: "Sale" };
+  if (sp.sale === "1") return {
+    title: "Sale", description: "Discounted fashion, cash on delivery all over Bangladesh.",
+    alternates: { canonical: "/shop?sale=1" },
+    openGraph: { title: "Sale", url: "/shop?sale=1", type: "website" },
+  };
   const slug = typeof sp.category === "string" ? sp.category : "";
   if (slug) {
     const categories = await categoryTree().catch(() => []);
     const cat = categories.find((c) => c.slug === slug);
-    if (cat) return { title: cat.name };
+    if (cat) return {
+      title: cat.name,
+      description: `Shop ${cat.name} — cash on delivery all over Bangladesh.`,
+      alternates: { canonical: `/shop?category=${encodeURIComponent(slug)}` },
+      openGraph: { title: cat.name, url: `/shop?category=${encodeURIComponent(slug)}`, type: "website" },
+    };
   }
-  return { title: "Shop" };
+  return {
+    title: "Shop", description: "Shop the full collection — cash on delivery all over Bangladesh.",
+    alternates: { canonical: "/shop" },
+    openGraph: { title: "Shop", url: "/shop", type: "website" },
+  };
 }
 
 export default async function ShopPage({ searchParams }: { searchParams: Promise<SP> }) {
@@ -36,7 +50,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
   const sort = (SORT_MODES.some((s) => s.value === sp.sort) ? sp.sort : "default") as SortMode;
   const categorySlug = typeof sp.category === "string" && sp.category ? sp.category : undefined;
   const price = parsePriceRange(sp.min, sp.max);
-  const [result, categories, brands, tags, priceBounds, publishedTotal] = await Promise.all([
+  const [result, categories, brands, tags, priceBounds, publishedTotal, config] = await Promise.all([
     listProducts({
       categorySlug,
       brandSlugs: arr(sp.brand), tagSlugs: arr(sp.tag),
@@ -46,7 +60,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
       page: typeof sp.page === "string" ? Math.max(1, Number(sp.page) || 1) : 1,
       onlySale: sp.sale === "1",
     }),
-    categoryTree(), brandFacets(categorySlug), tagFacets(categorySlug), priceRange(), publishedProductCount(),
+    categoryTree(), brandFacets(categorySlug), tagFacets(categorySlug), priceRange(), publishedProductCount(), loadStoreConfig(),
   ]);
   const hrefWith = (patch: Record<string, string | null>) => {
     const params = new URLSearchParams();
@@ -164,7 +178,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
               </div>
             </>
           )}>
-            <ArchiveFilters categories={categories} brands={brands} tags={tags} price={priceBounds} current={sp} />
+            <ArchiveFilters categories={categories} brands={brands} tags={tags} price={priceBounds} current={sp} currencySymbol={config.currency.symbol} />
           </ShopFilters>
           <section className="min-w-0 lg:col-start-2 lg:row-start-2">
             {chips.length > 0 && (
