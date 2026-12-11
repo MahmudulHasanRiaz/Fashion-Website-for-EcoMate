@@ -49,7 +49,16 @@ export async function loadStoreConfig(): Promise<StoreConfig> {
       social: { ...FALLBACK.social, ...get("social", {}) },
       openingHours: get("opening_hours", ""),
     };
-  } catch { return FALLBACK; }
+  } catch (e) {
+    // Fail loud in logs (audit O4): silent defaults would change prices/
+    // shipping and re-enable standalone Purchase. The fallback still
+    // renders the storefront during a DB outage instead of 500ing.
+    const { logEvent } = await import("@/server/http");
+    logEvent("error", "settings.load_failed", {
+      message: e instanceof Error ? e.message.slice(0, 200) : "unknown",
+    });
+    return FALLBACK;
+  }
 }
 /** Raw setting incl. encrypted-secret containers (server-only). */
 export async function loadRawSetting<T>(key: string): Promise<T | null> {
@@ -58,8 +67,8 @@ export async function loadRawSetting<T>(key: string): Promise<T | null> {
   return rows.length ? (rows[0]!.value as T) : null;
 }
 export async function saveSetting(key: string, value: unknown): Promise<void> {
-  const db = getDb(); const now = new Date();
-  const existing = await db.select().from(settingsTable).where(eq(settingsTable.key, key)).limit(1);
-  if (existing.length) await db.update(settingsTable).set({ value, updatedAt: now }).where(eq(settingsTable.key, key));
-  else await db.insert(settingsTable).values({ key, value, updatedAt: now });
+  const { sql } = await import("drizzle-orm");
+  await getDb().execute(sql`INSERT INTO settings (\`key\`, value, updated_at)
+    VALUES (${key}, ${JSON.stringify(value)}, ${new Date()})
+    ON DUPLICATE KEY UPDATE value=VALUES(value), updated_at=VALUES(updated_at)`);
 }

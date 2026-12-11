@@ -165,9 +165,10 @@ export async function placeOrder(
   const now = new Date();
   let finalTotal = 0;
   let number = "";
-  // Retry only on order-number collision (crypto suffix makes it rare).
+  // Retry only on order-number collision. Suffix is 64-bit crypto-random
+  // (audit M1: guest lookup must not be brute-forceable from order time).
   for (let attempt = 0; attempt < 4; attempt++) {
-    number = `FS-${Date.now().toString(36).toUpperCase()}-${randomBytes(5).toString("hex").toUpperCase().slice(0, 8)}`;
+    number = `FS-${Date.now().toString(36).toUpperCase()}-${randomBytes(8).toString("hex").toUpperCase()}`;
     try {
       await db.transaction(async (tx) => {
         // Coupon re-validation under row lock: expiry/active/min/usage and

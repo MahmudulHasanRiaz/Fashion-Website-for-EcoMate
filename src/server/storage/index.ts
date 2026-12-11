@@ -29,14 +29,32 @@ function sigV4Headers(cfg: StorageConfig, method: string, key: string, bodyHash:
   const signature = createHmac("sha256", signingKey).update(toSign).digest("hex");
   return { url, headers: { ...headers, Authorization: `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${scope}, SignedHeaders=${signed}, Signature=${signature}` } };
 }
+/** R2 config completeness + https (audit M8/O4). Returns error or null. */
+export function r2ConfigError(cfg: StorageConfig): string | null {
+  if (cfg.driver !== "r2") return null;
+  if (!cfg.endpoint || !cfg.bucket || !cfg.accessKeyId || !cfg.secretAccessKeyEnc)
+    return "R2 endpoint, bucket and keys are required.";
+  if (!cfg.publicUrl) return "R2 public URL is required (images are served from it).";
+  const localDev = process.env.NODE_ENV !== "production";
+  for (const [label, v] of [["endpoint", cfg.endpoint ?? ""], ["public URL", cfg.publicUrl ?? ""]] as const) {
+    let u: URL;
+    try { u = new URL(v); } catch { return `R2 ${label} is not a valid URL.`; }
+    const localHost = ["localhost", "127.0.0.1"].includes(u.hostname);
+    if (u.protocol !== "https:" && !(localDev && localHost))
+      return `R2 ${label} must be https://.`;
+  }
+  return null;
+}
+
 export async function testStorage(cfg: StorageConfig): Promise<{ ok: boolean; message: string }> {
   if (cfg.driver === "local") return { ok: true, message: "Local storage active (public/uploads)." };
-  if (!cfg.endpoint || !cfg.bucket || !cfg.accessKeyId || !cfg.secretAccessKeyEnc) return { ok: false, message: "R2 endpoint, bucket and keys are required." };
+  const cfgError = r2ConfigError(cfg);
+  if (cfgError) return { ok: false, message: cfgError };
   try {
-    await assertPublicUrl(cfg.endpoint);
+    await assertPublicUrl(cfg.endpoint!);
     const body = Buffer.from("ecomate-storage-test");
     const { url, headers } = sigV4Headers(cfg, "PUT", ".storage-test", createHash("sha256").update(body).digest("hex"));
-    const res = await fetch(url, { method: "PUT", headers, body, redirect: "error" });
+    const res = await fetch(url, { method: "PUT", headers, body, redirect: "error", signal: AbortSignal.timeout(15_000) });
     return res.ok ? { ok: true, message: "R2 connection OK." } : { ok: false, message: `R2 test failed (${res.status}).` };
   } catch { return { ok: false, message: "R2 test failed: network or credential error." }; }
 }
@@ -57,22 +75,73 @@ export function detectImageType(buf: Buffer): { ext: string; mime: string } | nu
   return null;
 }
 
+export const MAX_IMAGE_DIMENSION = 8000;
+export const MAX_IMAGE_PIXELS = 40_000_000; // decode-bomb guard (audit m11)
+
+/** Parse pixel dimensions from image headers (PNG/GIF/JPEG/WebP) without
+ *  decoding. Returns null when unknown (AVIF) — byte cap still applies. */
+export function imageDimensions(buf: Buffer, ext: string): { width: number; height: number } | null {
+  try {
+    if (ext === "png" && buf.length >= 24)
+      return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+    if (ext === "gif" && buf.length >= 10)
+      return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };
+    if (ext === "webp" && buf.length >= 30) {
+      const kind = buf.toString("ascii", 12, 16);
+      if (kind === "VP8X")
+        return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+      if (kind === "VP8 " && buf.length >= 30)
+        return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+      if (kind === "VP8L" && buf.length >= 25) {
+        const b = buf.readUInt32LE(21);
+        return { width: 1 + (b & 0x3fff), height: 1 + ((b >> 14) & 0x3fff) };
+      }
+      return null;
+    }
+    if (ext === "jpg") {
+      let i = 2;
+      while (i + 9 < buf.length) {
+        if (buf[i] !== 0xff) { i++; continue; }
+        const marker = buf[i + 1]!;
+        const len = buf.readUInt16BE(i + 2);
+        if ([0xc0, 0xc1, 0xc2].includes(marker))
+          return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+        if (len < 2) break;
+        i += 2 + len;
+      }
+    }
+  } catch { return null; }
+  return null;
+}
+
 export async function storeUpload(file: File): Promise<string> {
   if (file.size > MAX_UPLOAD_BYTES) throw new Error("Image is too large (max 5 MB).");
   const buf = Buffer.from(await file.arrayBuffer());
   const type = detectImageType(buf);
   if (!type) throw new Error("Only JPG, PNG, WebP, GIF or AVIF images are allowed.");
+  const dims = imageDimensions(buf, type.ext);
+  if (dims && (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION ||
+      dims.width * dims.height > MAX_IMAGE_PIXELS))
+    throw new Error(`Image dimensions are too large (max ${MAX_IMAGE_DIMENSION}px per side). Resize it and try again.`);
   const name = `${randomUUID()}.${type.ext}`;
   const cfg = await loadStorageConfig();
-  if (cfg.driver === "r2" && cfg.endpoint && cfg.bucket && cfg.accessKeyId && cfg.secretAccessKeyEnc) {
-    await assertPublicUrl(cfg.endpoint);
+  if (cfg.driver === "r2") {
+    // Fail loud: never silently fall back to local disk when R2 is the
+    // configured driver (files would vanish/diverge on shared hosting).
+    const cfgError = r2ConfigError(cfg);
+    if (cfgError) throw new Error(`Storage is misconfigured: ${cfgError} Fix Admin → Settings → Storage.`);
+    await assertPublicUrl(cfg.endpoint!);
     const { url, headers } = sigV4Headers(cfg, "PUT", `uploads/${name}`, createHash("sha256").update(buf).digest("hex"));
-    const res = await fetch(url, { method: "PUT", headers: { ...headers, "content-type": type.mime }, body: buf, redirect: "error" });
+    const res = await fetch(url, {
+      method: "PUT", headers: { ...headers, "content-type": type.mime }, body: buf,
+      redirect: "error", signal: AbortSignal.timeout(30_000),
+    });
     if (!res.ok) throw new Error(`R2 upload failed (${res.status})`);
-    return `${(cfg.publicUrl ?? "").replace(/\/$/, "")}/uploads/${name}`;
+    return `${cfg.publicUrl!.replace(/\/$/, "")}/uploads/${name}`;
   }
   const dir = path.join(process.cwd(), "public", "uploads");
   await mkdir(dir, { recursive: true });
   await writeFile(path.join(dir, name), buf);
   return `/uploads/${name}`;
 }
+

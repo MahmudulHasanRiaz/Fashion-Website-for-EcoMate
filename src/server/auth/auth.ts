@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
 import { getDb } from "@/server/db";
 import { schema } from "@/server/db/schema";
+import { trustProxyEnabled, trustedProxies } from "@/server/rate-limit";
 
 export const STAFF_ROLES = ["owner", "manager", "staff"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -50,11 +51,21 @@ function createAuth() {
     },
     // Login/sign-up brute-force protection (per IP, in-memory).
     rateLimit: { enabled: true, window: 60, max: 20 },
-    // X-Forwarded-For only counts when a trusted proxy sets it (TRUST_PROXY).
+    // Client IP (audit M2): forwarded headers count only behind a trusted
+    // proxy (TRUST_PROXY=true). CF-Connecting-IP first (Cloudflare-set),
+    // then X-Forwarded-For resolved through trustedProxies so multi-hop
+    // chains yield the real client instead of null (global bucket).
     advanced: {
       ipAddress: {
-        ipAddressHeaders: process.env.TRUST_PROXY === "true" ? ["x-forwarded-for"] : [],
+        ipAddressHeaders: trustProxyEnabled() ? ["cf-connecting-ip", "x-forwarded-for"] : [],
+        trustedProxies: trustedProxies(),
       },
+    },
+    session: {
+      expiresIn: 60 * 60 * 24 * 7,
+      // Sensitive actions additionally step-up with password (step-up.ts);
+      // freshAge bounds how old a session may be for BA sensitive ops.
+      freshAge: 60 * 60,
     },
     user: {
       additionalFields: {

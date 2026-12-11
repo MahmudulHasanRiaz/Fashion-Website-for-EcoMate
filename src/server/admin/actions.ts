@@ -3,7 +3,7 @@ import { normalizePhone } from "@/server/orders/place-order";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import * as t from "@/server/db/schema";
 import { requireStaff } from "@/server/auth/session";
@@ -17,6 +17,22 @@ import { validateCouponRule } from "@/commerce/coupon";
 import { slugify } from "@/lib/slug";
 import { transitionOrder, applyPaymentVerdict } from "@/server/orders/transition";
 import { refreshProductDenorm, refreshAllSearchText } from "@/server/catalog/denorm";
+import { auditLog } from "./audit";
+import { verifyStepUp } from "./step-up";
+import { sanitizeContentLink, sanitizeImageUrl, validPixelId } from "@/lib/validate";
+
+/**
+ * Role matrix (audit M7, decided Phase 3):
+ * - owner: settings, users, bridge, manual gateways (payment destination),
+ *   storage/SMTP secrets, demo data.
+ * - manager (audited): products/taxonomy/content, coupons, payment
+ *   verification, blocked contacts, customers/reports/export, size charts,
+ *   delivery zones.
+ * - staff: order status transitions + review moderation only; customer
+ *   PII is masked in lists/detail (see orders pages), invoice is manager+.
+ * Sensitive actions write admin_audit_log; secret-changing owner actions
+ * additionally require step-up password (audit M9).
+ */
 
 export type { SmtpConfig };
 
@@ -30,6 +46,8 @@ async function guard(min: "staff" | "manager" | "owner" = "manager") {
   if (!staff) redirect("/admin/login");
   return staff;
 }
+const actorOf = (s: { id: string; email?: string | null; role?: string | null }) =>
+  ({ id: s.id, email: s.email ?? undefined, role: s.role ?? undefined });
 function done(path: string): never {
   revalidatePath(path.split("?")[0]!); revalidatePath("/", "layout");
   redirect(`${path}${path.includes("?") ? "&" : "?"}saved=1`);
@@ -45,8 +63,8 @@ export async function saveProduct(f: FormData) {
   const name = str(f, "name"); const price = taka(f, "price");
   const compare = f.get("compareAtPrice") ? taka(f, "compareAtPrice") : null;
   const dedupe = (xs: string[]) => [...new Map(xs.map((x) => [x.toLowerCase(), x])).values()];
-  const sizes = dedupe(str(f, "sizes").split(",").map((x) => x.trim()).filter(Boolean));
-  const colours = dedupe(str(f, "colours").split(",").map((x) => x.trim()).filter(Boolean));
+  const sizes = dedupe(str(f, "sizes").split(",").map((x) => x.trim().slice(0, 64)).filter(Boolean)).slice(0, 50);
+  const colours = dedupe(str(f, "colours").split(",").map((x) => x.trim().slice(0, 64)).filter(Boolean)).slice(0, 50);
   const stock = num(f, "stockQty");
   if (!name) fail("/admin/products", "Product name is required.");
   if (price < 0 || (compare !== null && compare < 0) || stock < 0)
@@ -86,9 +104,12 @@ export async function saveProduct(f: FormData) {
     if (existing.length) fail("/admin/products", `SKU ${values.sku} is already used by another product.`);
     values.sku = `${values.sku}-${randomUUID().slice(0, 6).toUpperCase()}`;
   }
-  const files = f.getAll("image").filter((x): x is File => x instanceof File && x.size > 0);
+  const files = f.getAll("image").filter((x): x is File => x instanceof File && x.size > 0).slice(0, 10);
   const uploaded: string[] = [];
-  for (const file of files) uploaded.push(await storeUpload(file));
+  for (const file of files) {
+    const url = await storeUpload(file);
+    uploaded.push(url);
+  }
 
   await db.transaction(async (tx) => {
     if (existing.length) await tx.update(t.products).set(values).where(eq(t.products.id, id));
@@ -134,7 +155,7 @@ export async function saveProduct(f: FormData) {
     for (const v of current)
       if (!keep.has(v.id)) await tx.delete(t.variants).where(eq(t.variants.id, v.id));
     await tx.delete(t.productTags).where(eq(t.productTags.productId, id));
-    for (const tagId of [...new Set(f.getAll("tagIds").map(String).filter(Boolean))])
+    for (const tagId of [...new Set(f.getAll("tagIds").map(String).filter(Boolean))].slice(0, 100))
       await tx.insert(t.productTags).values({ productId: id, tagId });
     for (const mediaId of f.getAll("removeMediaIds").map(String).filter(Boolean))
       await tx.delete(t.media).where(and(eq(t.media.id, mediaId), eq(t.media.productId, id)));
@@ -142,8 +163,11 @@ export async function saveProduct(f: FormData) {
     let nextSort = existingMedia.reduce((max, m) => Math.max(max, m.sortOrder + 1), 0);
     for (const url of uploaded)
       await tx.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
-    if (str(f, "imageUrl"))
-      await tx.insert(t.media).values({ id: randomUUID(), productId: id, url: str(f, "imageUrl"), alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
+    // Media-picker picks + manual URL(s): dedupe, skip already-attached.
+    const pickedUrls = [...new Set(f.getAll("imageUrl").map((v) => sanitizeImageUrl(String(v))).filter(Boolean))]
+      .filter((url) => !existingMedia.some((m) => m.url === url)).slice(0, 20);
+    for (const url of pickedUrls)
+      await tx.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
     await refreshProductDenorm(id, tx);
   });
   const { enqueueProductUpdated } = await import("@/bridge/outbound");
@@ -212,7 +236,7 @@ export async function saveTaxonomy(f: FormData) {
         seen.add(cursor); cursor = parentOf.get(cursor) ?? null;
       }
     }
-    const v = { name, slug, parentId, image: str(f, "image") || null, sortOrder: num(f, "sortOrder"), updatedAt: now() };
+    const v = { name, slug, parentId, image: sanitizeImageUrl(str(f, "image")) || null, sortOrder: num(f, "sortOrder"), updatedAt: now() };
     const ex = await db.select().from(t.categories).where(eq(t.categories.id, id)).limit(1);
     if (ex.length) await db.update(t.categories).set(v).where(eq(t.categories.id, id));
     else await db.insert(t.categories).values({ id, ...v, createdAt: now() });
@@ -242,13 +266,14 @@ export async function deleteTaxonomy(f: FormData) {
 
 /* ---------- Orders ---------- */
 export async function updateOrderStatus(f: FormData) {
-  await guard("staff");
+  const actor = await guard("staff");
   const result = await transitionOrder(str(f, "number"), str(f, "status"), { source: "admin" });
   if (!result.ok) fail(`/admin/orders/${str(f, "number")}`, result.error);
+  await auditLog(actorOf(actor), "order.status", str(f, "number"), `-> ${str(f, "status")}`);
   done(`/admin/orders/${str(f, "number")}`);
 }
 export async function verifyManualPayment(f: FormData) {
-  await guard();
+  const actor = await guard(); // manager+, audited (role matrix)
   // Connected mode: verification happens in EcoMate and syncs back — the
   // local buttons are hidden, and the action refuses as a second line.
   if (await loadRawSetting<boolean>("ecomate_connected")) {
@@ -260,6 +285,7 @@ export async function verifyManualPayment(f: FormData) {
   const result = await applyPaymentVerdict(
     str(f, "number"), decision === "approve" ? "paid" : "rejected", "admin");
   if (!result.ok) fail(`/admin/orders/${str(f, "number")}`, result.error);
+  await auditLog(actorOf(actor), "payment.verify", str(f, "number"), decision);
   done(`/admin/orders/${str(f, "number")}`);
 }
 
@@ -295,9 +321,14 @@ export async function saveContentBlock(f: FormData) {
   await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
   let image = str(f, "image") || null;
   const file = f.get("imageFile");
-  if (file instanceof File && file.size > 0) image = await storeUpload(file);
-  const v = { type: str(f, "type"), title: str(f, "title"), body: str(f, "body") || null, image,
-    link: str(f, "link") || null, sortOrder: num(f, "sortOrder"), active: f.get("active") === "on", updatedAt: now() };
+  if (file instanceof File && file.size > 0) {
+    image = await storeUpload(file);
+  }
+  const blockType = ["hero", "section", "testimonial", "location", "banner"].includes(str(f, "type"))
+    ? str(f, "type") : "section";
+  const v = { type: blockType, title: str(f, "title").slice(0, 255), body: str(f, "body").slice(0, 5000) || null,
+    image: image ? sanitizeImageUrl(image) || null : null,
+    link: sanitizeContentLink(str(f, "link")), sortOrder: num(f, "sortOrder"), active: f.get("active") === "on", updatedAt: now() };
   const ex = await db.select().from(t.contentBlocks).where(eq(t.contentBlocks.id, id)).limit(1);
   if (ex.length) await db.update(t.contentBlocks).set(v).where(eq(t.contentBlocks.id, id));
   else await db.insert(t.contentBlocks).values({ id, ...v, createdAt: now() });
@@ -309,7 +340,7 @@ export async function deleteContentBlock(f: FormData) {
 
 /* ---------- Marketing ---------- */
 export async function saveCoupon(f: FormData) {
-  await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
+  const actor = await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
   const ex = await db.select().from(t.coupons).where(eq(t.coupons.id, id)).limit(1);
   const prev = ex[0];
   // Only fields PRESENT in the form are written — editing one field (e.g.
@@ -339,13 +370,17 @@ export async function saveCoupon(f: FormData) {
   if (invalid) fail("/admin/marketing", invalid);
   if (prev) await db.update(t.coupons).set(v).where(eq(t.coupons.id, id));
   else await db.insert(t.coupons).values({ id, ...v, createdAt: now() });
+  await auditLog(actorOf(actor), "coupon.save", v.code, `${v.type} ${v.value} active=${v.active}`);
   done("/admin/marketing");
 }
 export async function deleteCoupon(f: FormData) {
-  await guard(); await getDb().delete(t.coupons).where(eq(t.coupons.id, str(f, "id"))); done("/admin/marketing");
+  const actor = await guard();
+  await getDb().delete(t.coupons).where(eq(t.coupons.id, str(f, "id")));
+  await auditLog(actorOf(actor), "coupon.delete", str(f, "id"));
+  done("/admin/marketing");
 }
 export async function moderateReview(f: FormData) {
-  await guard("staff");
+  const actor = await guard("staff");
   const decision = str(f, "decision");
   if (!["approved", "rejected", "pending"].includes(decision))
     fail("/admin/marketing", "Invalid review decision.");
@@ -353,12 +388,13 @@ export async function moderateReview(f: FormData) {
   // Moderation syncs to EcoMate (versioned review.created payload).
   const { enqueueReviewCreated } = await import("@/bridge/outbound");
   await enqueueReviewCreated(str(f, "id")).catch(() => false);
+  await auditLog(actorOf(actor), "review.moderate", str(f, "id"), decision);
   done("/admin/marketing");
 }
 export async function saveSizeChart(f: FormData) {
   await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
-  const rows = str(f, "rows").split("\n").map((l) => l.split(",").map((c) => c.trim())).filter((r) => r.some(Boolean));
-  const v = { title: str(f, "title"), categoryId: str(f, "categoryId") || null, productId: str(f, "productId") || null, rows, updatedAt: now() };
+  const rows = str(f, "rows").slice(0, 20000).split("\n").slice(0, 100).map((l) => l.split(",").slice(0, 20).map((c) => c.trim().slice(0, 64))).filter((r) => r.some(Boolean));
+  const v = { title: str(f, "title"), categoryId: str(f, "categoryId") || null, productId: str(f, "productId") || null, image: sanitizeImageUrl(str(f, "image")) || null, rows, updatedAt: now() };
   const ex = await db.select().from(t.sizeCharts).where(eq(t.sizeCharts.id, id)).limit(1);
   if (ex.length) await db.update(t.sizeCharts).set(v).where(eq(t.sizeCharts.id, id));
   else await db.insert(t.sizeCharts).values({ id, ...v, createdAt: now() });
@@ -381,21 +417,31 @@ export async function deleteDeliveryZone(f: FormData) {
   await guard(); await getDb().delete(t.deliveryZones).where(eq(t.deliveryZones.id, str(f, "id"))); done("/admin/settings?tab=delivery");
 }
 export async function saveManualGateway(f: FormData) {
-  await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
+  // Owner-only: this is the account number customers send money to (M7).
+  const actor = await guard("owner"); const db = getDb(); const id = str(f, "id") || randomUUID();
   const v = { name: str(f, "name"), accountNumber: str(f, "accountNumber"), accountType: str(f, "accountType") || null,
     instructions: str(f, "instructions") || null, enabled: f.get("enabled") === "on", sortOrder: num(f, "sortOrder"), updatedAt: now() };
   const ex = await db.select().from(t.manualGateways).where(eq(t.manualGateways.id, id)).limit(1);
   if (ex.length) await db.update(t.manualGateways).set(v).where(eq(t.manualGateways.id, id));
   else await db.insert(t.manualGateways).values({ id, ...v, createdAt: now() });
+  await auditLog(actorOf(actor), "gateway.save", v.name,
+    `account ${v.accountNumber.slice(0, 4)}•••• enabled=${v.enabled}`);
   done("/admin/settings?tab=payment");
 }
 export async function deleteManualGateway(f: FormData) {
-  await guard(); await getDb().delete(t.manualGateways).where(eq(t.manualGateways.id, str(f, "id"))); done("/admin/settings?tab=payment");
+  const actor = await guard("owner");
+  await getDb().delete(t.manualGateways).where(eq(t.manualGateways.id, str(f, "id")));
+  await auditLog(actorOf(actor), "gateway.delete", str(f, "id"));
+  done("/admin/settings?tab=payment");
 }
 
 /* ---------- Settings ---------- */
 export async function saveStoreSettings(f: FormData) {
-  await guard("owner");
+  const actor = await guard("owner");
+  for (const k of ["metaPixelId", "tiktokPixelId", "ga4Id"] as const) {
+    if (!validPixelId(str(f, k)))
+      fail("/admin/settings?tab=store", `${k} must contain only letters, numbers and dashes.`);
+  }
   await saveSetting("store_name", str(f, "storeName"));
   await saveSetting("store_email", str(f, "storeEmail"));
   await saveSetting("store_phone", str(f, "storePhone"));
@@ -410,13 +456,16 @@ export async function saveStoreSettings(f: FormData) {
   });
   await saveSetting("opening_hours", str(f, "openingHours").slice(0, 200));
   await saveSetting("tracking", { metaPixelId: str(f, "metaPixelId"), tiktokPixelId: str(f, "tiktokPixelId"), ga4Id: str(f, "ga4Id") });
+  await auditLog(actorOf(actor), "settings.store", undefined, "store/tracking settings saved");
   done("/admin/settings?tab=store");
 }
 export async function saveThemeSettings(f: FormData) {
   await guard("owner");
-  let logo = str(f, "logo"); let favicon = str(f, "favicon");
-  const lf = f.get("logoFile"); if (lf instanceof File && lf.size > 0) logo = await storeUpload(lf);
-  const ff = f.get("faviconFile"); if (ff instanceof File && ff.size > 0) favicon = await storeUpload(ff);
+  let logo = sanitizeImageUrl(str(f, "logo")); let favicon = sanitizeImageUrl(str(f, "favicon"));
+  const lf = f.get("logoFile");
+  if (lf instanceof File && lf.size > 0) logo = await storeUpload(lf);
+  const ff = f.get("faviconFile");
+  if (ff instanceof File && ff.size > 0) favicon = await storeUpload(ff);
   await saveSetting("theme", {
     brandColor: str(f, "brandColor") || "#111111", accentColor: str(f, "accentColor") || "#b91c1c",
     mode: str(f, "mode") || "system", productImageRatio: str(f, "productImageRatio") || "3 / 4",
@@ -441,7 +490,9 @@ export async function saveShippingSettings(f: FormData) {
   done("/admin/settings?tab=delivery");
 }
 export async function saveStorageSettings(f: FormData) {
-  await guard("owner");
+  const actor = await guard("owner");
+  const stepUp = await verifyStepUp(actorOf(actor), str(f, "stepUpPassword"));
+  if (!stepUp.ok) fail("/admin/settings?tab=storage", stepUp.error);
   const prev = (await loadRawSetting<StorageConfig>("storage")) ?? { driver: "local" as const };
   const secret = str(f, "secretAccessKey");
   const driver = str(f, "driver") === "r2" ? "r2" : "local";
@@ -455,19 +506,41 @@ export async function saveStorageSettings(f: FormData) {
     publicUrl: driver === "r2" ? str(f, "publicUrl") : (prev.publicUrl ?? ""),
     secretAccessKeyEnc: secret ? encryptSecret(secret) : prev.secretAccessKeyEnc,
   };
-  await saveSetting("storage", cfg);
+  // Fail loud (audit O4/M8): R2 needs https endpoint + https public URL;
+  // a broken config is tested BEFORE it becomes live, never silently
+  // switched to local disk at upload time.
+  if (cfg.driver === "r2") {
+    const httpsOk = (v?: string) => { try { return new URL(v ?? "").protocol === "https:"; } catch { return false; } };
+    if (!httpsOk(cfg.endpoint))
+      fail("/admin/settings?tab=storage", "R2 endpoint must be an https:// URL.");
+    if (!cfg.publicUrl || !httpsOk(cfg.publicUrl))
+      fail("/admin/settings?tab=storage", "R2 public URL is required and must be https:// (uploaded images are served from it).");
+    if (!cfg.bucket || !cfg.accessKeyId || !cfg.secretAccessKeyEnc)
+      fail("/admin/settings?tab=storage", "R2 bucket, access key and secret are required.");
+  }
   const result = await testStorage(cfg);
+  if (cfg.driver === "r2" && !result.ok) {
+    revalidatePath("/admin/settings");
+    redirect(`/admin/settings?tab=storage&storage=fail&msg=${encodeURIComponent(result.message + " Settings were NOT saved.")}`);
+  }
+  await saveSetting("storage", cfg);
+  await auditLog(actorOf(actor), "settings.storage", cfg.driver, result.message);
   revalidatePath("/admin/settings");
   redirect(`/admin/settings?tab=storage&storage=${result.ok ? "ok" : "fail"}&msg=${encodeURIComponent(result.message)}`);
 }
 export async function saveSmtpSettings(f: FormData) {
-  await guard("owner");
+  const actor = await guard("owner");
+  const stepUp = await verifyStepUp(actorOf(actor), str(f, "stepUpPassword"));
+  if (!stepUp.ok) fail("/admin/settings?tab=email", stepUp.error);
+  const port = num(f, "port", 587);
+  if (port < 1 || port > 65535) fail("/admin/settings?tab=email", "SMTP port must be 1-65535.");
   const prev = (await loadRawSetting<SmtpConfig>("smtp")) ?? { host: "", port: 587, user: "", from: "", secure: false };
   const pass = str(f, "password");
   await saveSetting("smtp", {
-    host: str(f, "host"), port: num(f, "port", 587), user: str(f, "user"), from: str(f, "from"),
+    host: str(f, "host").slice(0, 255), port, user: str(f, "user").slice(0, 255), from: str(f, "from").slice(0, 255),
     secure: f.get("secure") === "on", passEnc: pass ? encryptSecret(pass) : prev.passEnc,
   } satisfies SmtpConfig);
+  await auditLog(actorOf(actor), "settings.smtp", str(f, "host"), `port ${port} secure=${f.get("secure") === "on"}`);
   done("/admin/settings?tab=email");
 }
 export async function sendTestEmail(f: FormData) {
@@ -489,15 +562,31 @@ export async function sendTestEmail(f: FormData) {
 
 /* ---------- Users ---------- */
 export async function createStaff(f: FormData) {
-  await guard("owner");
+  const actor = await guard("owner");
+  const stepUp = await verifyStepUp(actorOf(actor), str(f, "stepUpPassword"));
+  if (!stepUp.ok) fail("/admin/users", stepUp.error);
   const { getAuth } = await import("@/server/auth/auth");
-  const email = str(f, "email"); const role = str(f, "role") || "staff";
-  await getAuth().api.signUpEmail({ body: { name: str(f, "name"), email, password: str(f, "password") } });
+  const email = str(f, "email").toLowerCase();
+  const role = str(f, "role") || "staff";
+  if (!["owner", "manager", "staff"].includes(role)) fail("/admin/users", "Invalid role.");
+  if (!str(f, "name") || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    fail("/admin/users", "Enter a name and a valid email.");
+  if (str(f, "password").length < 10)
+    fail("/admin/users", "Temporary password must be at least 10 characters.");
+  const existing = await getDb().select({ id: t.user.id }).from(t.user)
+    .where(eq(t.user.email, email)).limit(1);
+  if (existing.length) fail("/admin/users", "That email already has an account.");
+  try {
+    await getAuth().api.signUpEmail({ body: { name: str(f, "name"), email, password: str(f, "password") } });
+  } catch {
+    fail("/admin/users", "Could not create the staff account. The email may already be registered.");
+  }
   await getDb().update(t.user).set({ role, updatedAt: now() }).where(eq(t.user.email, email));
+  await auditLog(actorOf(actor), "staff.create", email, `role=${role}`);
   done("/admin/users");
 }
 export async function updateStaff(f: FormData) {
-  await guard("owner");
+  const actor = await guard("owner");
   const id = str(f, "id");
   const deactivate = str(f, "action") === "deactivate";
   const newRole = deactivate ? "customer" : str(f, "role");
@@ -512,12 +601,16 @@ export async function updateStaff(f: FormData) {
     const target = locked.find((r) => String(r.id) === id);
     const ownerCount = locked.filter((r) => r.role === "owner").length;
     if (target?.role === "owner" && newRole !== "owner" && ownerCount <= 1) return true;
-    if (deactivate)
+    // Revoke sessions on deactivation AND on any demotion (audit m8):
+    // a demoted manager must not keep a live privileged session.
+    const rank = (r: string) => ["owner", "manager", "staff", "customer"].indexOf(r);
+    if (deactivate || (target && rank(newRole) > rank(target.role)))
       await tx.execute(sql`DELETE FROM session WHERE user_id = ${id}`);
     await tx.execute(sql`UPDATE user SET role = ${newRole}, updated_at = ${now()} WHERE id = ${id}`);
     return false;
   });
   if (blocked) fail("/admin/users", "last-owner");
+  await auditLog(actorOf(actor), deactivate ? "staff.deactivate" : "staff.role", id, `-> ${newRole}`);
   done("/admin/users");
 }
 export async function revokeSessions(f: FormData) {
@@ -525,6 +618,19 @@ export async function revokeSessions(f: FormData) {
   const target = str(f, "id") || staff.id;
   if (target !== staff.id) await guard("owner");
   await getDb().delete(t.session).where(and(eq(t.session.userId, target)));
+  await auditLog(actorOf(staff), "staff.revoke-sessions", target);
   done("/admin/users");
 }
-export { inArray };
+
+/** Owner policy: require 2FA for owner sensitive actions (audit M9).
+ *  Enforcement blocks step-up actions until 2FA is on; login itself is
+ *  never bricked. Dashboard/users nag until enabled. */
+export async function saveSecuritySettings(f: FormData) {
+  const actor = await guard("owner");
+  const stepUp = await verifyStepUp(actorOf(actor), str(f, "stepUpPassword"));
+  if (!stepUp.ok) fail("/admin/users", stepUp.error);
+  const requireOwner2fa = f.get("requireOwner2fa") === "on";
+  await saveSetting("security", { requireOwner2fa });
+  await auditLog(actorOf(actor), "settings.security", undefined, `requireOwner2fa=${requireOwner2fa}`);
+  done("/admin/users");
+}

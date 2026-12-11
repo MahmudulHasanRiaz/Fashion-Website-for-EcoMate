@@ -1,3 +1,6 @@
+// Server-only guard (audit m12): this module reads APP_SECRET; it must
+// never be bundled into client code.
+if (typeof window !== "undefined") throw new Error("crypto.ts is server-only");
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from "node:crypto";
 
 /**

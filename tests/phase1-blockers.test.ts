@@ -114,7 +114,10 @@ describe("utf8mb4 migration (D1)", () => {
       path.join(process.cwd(), "src/server/db/migrations/0006_utf8mb4.sql"), "utf8");
     const schema = readFileSync(
       path.join(process.cwd(), "src/server/db/schema.ts"), "utf8");
-    const tables = [...schema.matchAll(/mysqlTable\("([a-z_]+)"/g)].map((m) => m[1]);
+    // Tables created after 0006 pin utf8mb4 in their own migration
+    // (admin_audit_log in 0008, media_assets in 0009) instead of the 0006 CONVERT list.
+    const tables = [...schema.matchAll(/mysqlTable\("([a-z_]+)"/g)].map((m) => m[1])
+      .filter((t) => t !== "admin_audit_log" && t !== "media_assets");
     expect(tables.length).toBeGreaterThan(25);
     for (const t of tables)
       expect(sql, t).toContain(

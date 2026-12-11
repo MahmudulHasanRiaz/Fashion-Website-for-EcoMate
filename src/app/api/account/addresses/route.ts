@@ -5,6 +5,7 @@ import { addresses } from "@/server/db/schema";
 import { getSession } from "@/server/auth/session";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 import { DISTRICTS } from "@/features/checkout/districts";
+import { BodyTooLargeError, bodyTooLarge, forbiddenOrigin, originAllowed, readJsonCapped } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +25,13 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (!originAllowed(req)) return forbiddenOrigin();
   const session = await getSession().catch(() => null);
   if (!session?.user) return Response.json({ error: "Sign in required" }, { status: 401 });
   if (!isDbConfigured()) return Response.json({ error: "Store is not set up yet" }, { status: 503 });
-  const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+  let body: Record<string, unknown> | null;
+  try { body = await readJsonCapped(req); }
+  catch (e) { if (e instanceof BodyTooLargeError) return bodyTooLarge(); body = null; }
   const str = (k: string, max: number) => (typeof body?.[k] === "string" ? (body[k] as string).trim().slice(0, max) : "");
   const name = str("name", 255); const phone = str("phone", 32);
   const district = str("district", 128); const thana = str("thana", 128);
@@ -52,6 +56,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  if (!originAllowed(req)) return forbiddenOrigin();
   const session = await getSession().catch(() => null);
   if (!session?.user) return Response.json({ error: "Sign in required" }, { status: 401 });
   if (!isDbConfigured()) return Response.json({ error: "Store is not set up yet" }, { status: 503 });

@@ -11,6 +11,8 @@ import { bridgeLog } from "@/bridge/handler";
 import { drainOutbox } from "@/bridge/outbound";
 import { saveSetting } from "@/server/settings/load";
 import { runConnectionTest, type ConnectionTestResult } from "@/bridge/connection-test";
+import { auditLog } from "./audit";
+import { verifyStepUp } from "./step-up";
 
 /**
  * Every action re-checks owner role server-side (page guard is not enough).
@@ -27,11 +29,18 @@ const done = () => { revalidatePath("/admin/connection"); redirect("/admin/conne
 const limited = (bucket: string, userId: string, limit: number, windowMs: number) =>
   !rateLimit(`bridge-${bucket}`, userId, limit, windowMs);
 
-/** Generate/regenerate bridge key + webhook secret together — secret is mandatory, never optional. */
-export async function generateBridgeKeys() {
+/** Generate/regenerate bridge key + webhook secret together — secret is
+ *  mandatory, never optional. Step-up password required (audit M9);
+ *  first-time generation (no keys yet) is exempt so setup cannot brick. */
+export async function generateBridgeKeys(f?: FormData) {
   const user = await guard();
+  const existingFirst = await loadBridgeConfig();
+  if (existingFirst) {
+    const stepUp = await verifyStepUp(user, String(f?.get("stepUpPassword") ?? ""));
+    if (!stepUp.ok) redirect(`/admin/connection?error=${encodeURIComponent(stepUp.error)}`);
+  }
   if (limited("generate", user.id, 5, 60 * 60 * 1000)) redirect("/admin/connection?error=rate-limited");
-  const existing = await loadBridgeConfig();
+  const existing = existingFirst;
   await saveBridgeConfig({
     storeId: existing?.storeId ?? newStoreId(),
     bridgeKey: generateBridgeSecret(), webhookSecret: generateBridgeSecret(),
@@ -40,6 +49,7 @@ export async function generateBridgeKeys() {
     connectedAt: existing?.connectedAt ?? null,
   });
   await bridgeLog("outbound", "admin.keys-regenerated", "ok", existing ? "regenerated" : "generated");
+  await auditLog(user, "bridge.keys", undefined, existing ? "regenerated" : "generated");
   done();
 }
 
@@ -49,13 +59,18 @@ export type BridgeSecretKind = "bridgeKey" | "webhookSecret";
  * the page payload — it is fetched only here, rate-limited, and audited in
  * bridge_logs by kind + purpose only (never the value).
  */
-export async function revealBridgeSecret(kind: BridgeSecretKind, purpose: "reveal" | "copy"): Promise<{ value: string } | { error: string }> {
+export async function revealBridgeSecret(
+  kind: BridgeSecretKind, purpose: "reveal" | "copy", password?: string,
+): Promise<{ value: string } | { error: string }> {
   const user = await guard();
+  const stepUp = await verifyStepUp(user, password);
+  if (!stepUp.ok) return { error: stepUp.error };
   if (kind !== "bridgeKey" && kind !== "webhookSecret") return { error: "Unknown secret." };
   if (limited("reveal", user.id, 10, 5 * 60 * 1000)) return { error: "Too many reveals. Wait a few minutes." };
   const config = await loadBridgeConfig();
   if (!config) return { error: "No keys generated yet." };
   await bridgeLog("outbound", "admin.secret-reveal", "ok", `${kind}:${purpose}`);
+  await auditLog(user, "bridge.secret-reveal", kind, purpose);
   return { value: config[kind] };
 }
 
@@ -77,14 +92,17 @@ export async function saveBridgeConnection(f: FormData) {
     storeKey: String(f.get("storeKey") ?? "").trim() });
   done();
 }
-export async function disconnectBridge() {
+export async function disconnectBridge(f?: FormData) {
   const user = await guard();
+  const stepUp = await verifyStepUp(user, String(f?.get("stepUpPassword") ?? ""));
+  if (!stepUp.ok) redirect(`/admin/connection?error=${encodeURIComponent(stepUp.error)}`);
   if (limited("disconnect", user.id, 5, 60 * 60 * 1000)) redirect("/admin/connection?error=rate-limited");
   await saveSetting("ecomate_connected", false);
   const existing = await loadBridgeConfig();
   if (existing) await saveBridgeConfig({ ...existing, webhookUrl: "", webhookTopics: [], connectedAt: null });
   await saveSetting("ecomate_connected", false);
   await bridgeLog("outbound", "admin.disconnected", "ok");
+  await auditLog(user, "bridge.disconnect");
   done();
 }
 /** Guided-flow test: keys, webhook registration, EcoMate API, recent sync. */

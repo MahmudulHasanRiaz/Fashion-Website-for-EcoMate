@@ -13,6 +13,8 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
   { key: "X-Frame-Options", value: "DENY" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  { key: "Cross-Origin-Resource-Policy", value: "same-site" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
@@ -29,6 +31,7 @@ const securityHeaders = [
       "font-src 'self' data:",
       "connect-src 'self' https://www.facebook.com https://analytics.tiktok.com https://www.google-analytics.com https://region1.google-analytics.com",
       "frame-ancestors 'none'",
+      "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
     ].join("; "),
@@ -57,6 +60,12 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      {
+        // Private surfaces never cache (audit m3): admin, account, order
+        // tracking, checkout, setup and all API responses.
+        source: "/(admin|account|checkout|order|orders|setup|api)/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
       {
         // Hashed build assets: immutable, cache forever.
         source: "/_next/static/:path*",

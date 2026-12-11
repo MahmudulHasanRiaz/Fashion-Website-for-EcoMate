@@ -338,17 +338,26 @@ async function dispatchBridgeRequest(method: string, path: string, query: URLSea
   const isManifest = path === "/.well-known/ecomate-bridge";
   if (!config) return err(401, "unauthorized", "bridge not configured");
   if (!bearerOk(headers.get("authorization"), config.bridgeKey)) return err(401, "unauthorized", "invalid bridge key");
-  // Optional inbound HMAC (protocol-compatible): bearer-only still accepted,
-  // but when EcoMate signs, the signature MUST verify — a bad/stale signature
-  // is rejected even with a valid bearer key. Same scheme as outbound
-  // webhooks: hex HMAC-SHA256 over "{deliveryId}.{timestamp}.{rawBody}"
-  // with the webhook secret, 5-minute replay window.
+  // Inbound HMAC (audit M4): the webhook secret is always configured
+  // (generated with the bridge key), so a present signature MUST verify —
+  // bad/stale is rejected even with a valid bearer. Scheme: hex
+  // HMAC-SHA256 over "{deliveryId}.{timestamp}.{rawBody}", 5-min window,
+  // delivery-id dedupe below (replay). Unsigned mutating calls are in a
+  // GRACE period for protocol compatibility (EcoMate may not sign inbound
+  // yet): accepted, logged as auth.unsigned, advertised in the manifest;
+  // set BRIDGE_REQUIRE_HMAC=true to enforce signing now. Manifest/health
+  // reads stay bearer-only during grace.
   const signature = headers.get("x-ecomate-signature");
   const timestamp = headers.get("x-ecomate-timestamp");
   if (signature) {
     const verdict = verifyDelivery(config.webhookSecret,
       { signature, deliveryId: headers.get("x-ecomate-delivery-id"), timestamp }, rawBody);
     if (verdict !== "ok") return err(401, "unauthorized", `invalid bridge signature (${verdict})`);
+  } else if (method !== "GET" && config.webhookSecret) {
+    if (process.env.BRIDGE_REQUIRE_HMAC === "true")
+      return err(401, "unauthorized", "bridge signature required (missing-signature)");
+    await bridgeLog("inbound", "auth.unsigned", "ok",
+      `${method} ${path} accepted unsigned during HMAC grace`);
   } else if (timestamp) {
     const ts = Number(timestamp);
     if (!Number.isFinite(ts) || Math.abs(Math.floor(Date.now() / 1000) - ts) > 300)
@@ -641,7 +650,7 @@ async function dispatchBridgeRequest(method: string, path: string, query: URLSea
       if (method === "GET") return ok({ webhooks: config.webhookTopics.map((topic) => ({ topic, url: config.webhookUrl })) });
       if (method === "POST") {
         const url = String(body.url ?? "");
-        const topics = Array.isArray(body.topics) ? [...new Set(body.topics.map(String))] : [];
+        const topics = Array.isArray(body.topics) ? [...new Set(body.topics.slice(0, 50).map(String))] : [];
         const unknown = topics.filter((t) => !(WEBHOOK_TOPICS as readonly string[]).includes(t));
         if (unknown.length) return err(422, "validation_failed", `unknown webhook topics: ${unknown.join(", ")}`);
         if (!url.startsWith("https://") && !privateOutboundAllowed())

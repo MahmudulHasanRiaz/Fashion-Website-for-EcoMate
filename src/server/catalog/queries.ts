@@ -37,6 +37,11 @@ function toSummary(r: Row): ProductSummary {
       ? null : Number(r.default_variant_price),
   };
 }
+/** Invalid sort/page params fall back instead of 500ing (audit m5/D13). */
+export const safePage = (v: number | undefined): number =>
+  Number.isFinite(v) && (v as number) >= 1 ? Math.min(100000, Math.floor(v as number)) : 1;
+export const safePerPage = (v: number | undefined, dflt = 24): number =>
+  Number.isFinite(v) && (v as number) >= 1 ? Math.min(60, Math.floor(v as number)) : dflt;
 const SORT_SQL: Record<SortMode, string> = {
   default: "p.is_featured DESC, p.created_at DESC",
   popularity: "p.view_count DESC, p.sold_count DESC",
@@ -86,8 +91,8 @@ async function allCategories(): Promise<{ id: string; parentId: string | null; s
   }));
 }
 export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductSummary[]; total: number; page: number; pages: number }> {
-  const page = Math.max(1, f.page ?? 1);
-  const perPage = Math.min(60, Math.max(1, f.perPage ?? 24));
+  const page = safePage(f.page);
+  const perPage = safePerPage(f.perPage);
   if (!isDbConfigured()) return { items: [], total: 0, page, pages: 1 };
   const conds = [sql`p.status = 'published'`];
   if (f.categorySlug) {
@@ -101,12 +106,12 @@ export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductS
   if (f.brandSlugs?.length) conds.push(sql`b.slug IN (${sql.join(f.brandSlugs.map((s) => sql`${s}`), sql`, `)})`);
   if (f.tagSlugs?.length) conds.push(sql`EXISTS (SELECT 1 FROM product_tags pt JOIN tags t ON t.id = pt.tag_id
     WHERE pt.product_id = p.id AND t.slug IN (${sql.join(f.tagSlugs.map((s) => sql`${s}`), sql`, `)}))`);
-  if (f.minPrice !== undefined) conds.push(sql`p.price >= ${f.minPrice}`);
-  if (f.maxPrice !== undefined) conds.push(sql`p.price <= ${f.maxPrice}`);
+  if (f.minPrice !== undefined && Number.isFinite(f.minPrice)) conds.push(sql`p.price >= ${Math.max(0, Math.floor(f.minPrice))}`);
+  if (f.maxPrice !== undefined && Number.isFinite(f.maxPrice)) conds.push(sql`p.price <= ${Math.max(0, Math.floor(f.maxPrice))}`);
   if (f.onlySale) conds.push(sql`p.compare_at_price IS NOT NULL AND p.compare_at_price > p.price`);
   if (f.q) conds.push(sql`(p.name LIKE ${"%" + f.q + "%"} OR p.sku LIKE ${"%" + f.q + "%"})`);
   const where = sql.join(conds, sql` AND `);
-  const sort = SORT_SQL[f.sort ?? "default"];
+  const sort = SORT_SQL[f.sort ?? "default"] ?? SORT_SQL.default;
   const [countRow] = await rows(sql`SELECT COUNT(*) AS total FROM products p LEFT JOIN brands b ON b.id = p.brand_id WHERE ${where}`);
   const total = Number(countRow?.total ?? 0);
   const items = await rows(sql`
@@ -226,8 +231,8 @@ const SEARCH_ORDER: Record<SearchSort, string> = {
 export async function searchProductsPaged(
   q: string, opts: { page?: number; perPage?: number; sort?: SearchSort } = {},
 ): Promise<{ items: ProductSummary[]; total: number; page: number; pages: number }> {
-  const page = Math.max(1, opts.page ?? 1);
-  const perPage = Math.min(60, Math.max(1, opts.perPage ?? 24));
+  const page = safePage(opts.page);
+  const perPage = safePerPage(opts.perPage);
   const empty = { items: [], total: 0, page, pages: 1 };
   if (!isDbConfigured() || !q.trim()) return empty;
   const terms = q.trim().split(/\s+/).map((t) => t.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
@@ -237,7 +242,7 @@ export async function searchProductsPaged(
   const [countRow] = await rows(sql`SELECT COUNT(*) AS total FROM products p WHERE p.status='published' AND ${match}`);
   const total = Number(countRow?.total ?? 0);
   if (total === 0) return empty;
-  const order = SEARCH_ORDER[opts.sort ?? "relevance"];
+  const order = SEARCH_ORDER[opts.sort ?? "relevance"] ?? SEARCH_ORDER.relevance;
   const r = await rows(sql`
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock, c.name AS category_name,
       (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,

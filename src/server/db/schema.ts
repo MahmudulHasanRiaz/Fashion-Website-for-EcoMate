@@ -15,7 +15,6 @@ export const user = mysqlTable("user", {
   name: varchar("name", { length: 255 }).notNull(),
   email: varchar("email", { length: 255 }).notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
-  image: text("image"),
   // Staff role: owner | manager | staff | customer (customers use optional accounts)
   role: varchar("role", { length: 32 }).notNull().default("customer"),
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
@@ -410,10 +409,25 @@ export const checkoutLeads = mysqlTable("checkout_leads", {
   uniqueIndex("checkout_leads_active_phone_uq").on(t.activePhone),
   index("checkout_leads_status_idx").on(t.status,t.createdAt)]);
 
+/** Admin audit log: sensitive admin actions (gateway/coupon/payment-verify/
+ *  staff/settings/bridge secrets). Detail never contains secret values. */
+export const adminAuditLog = mysqlTable("admin_audit_log", {
+  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  actorId: varchar("actor_id", { length: 36 }),
+  actorEmail: varchar("actor_email", { length: 255 }),
+  actorRole: varchar("actor_role", { length: 32 }),
+  action: varchar("action", { length: 64 }).notNull(),
+  target: varchar("target", { length: 255 }),
+  detail: text("detail"),
+  ipAddress: varchar("ip_address", { length: 64 }),
+  createdAt: datetime("created_at").notNull(),
+}, (t) => [index("admin_audit_created_idx").on(t.createdAt),
+  index("admin_audit_actor_idx").on(t.actorId, t.createdAt)]);
+
 export const schema = {
   user, session, account, verification, twoFactor, settings,
   categories, brands, tags, products, productTags, media, variants,
-  customers, addresses, wishlistItems, coupons, manualGateways,
+  customers, addresses, wishlistItems, coupons, manualGateways, adminAuditLog,
   deliveryZones, districtCharges, blockedContacts, orders, orderItems, outbox,
   cmsPages, contentBlocks, reviews, sizeCharts, bridgeLogs, bridgeDeliveries, checkoutLeads,
 };

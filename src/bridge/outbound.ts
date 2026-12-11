@@ -203,8 +203,16 @@ export async function drainOutbox(fetchFn: typeof fetch = fetch, limit = 20): Pr
   return { sent, failed, dead };
 }
 
-/** Contact-check against EcoMate (protocol §8). Fail-open on network/config errors: enforcement is ours, availability wins. */
+/** Contact-check against EcoMate (protocol §8). Fail-open on network/config
+ *  errors: enforcement is ours, availability wins. Verdicts are cached
+ *  60s per phone+ip and the timeout is short, so a hanging EcoMate adds
+ *  at most ~2.5s once a minute per shopper instead of every checkout (O9). */
+const contactCheckCache = new Map<string, { blocked: boolean; reasons: string[]; at: number }>();
 export async function ecomateContactCheck(phone: string, ip: string | null, fetchFn: typeof fetch = fetch): Promise<{ blocked: boolean; reasons: string[] }> {
+  const cacheKey = `${phone}|${ip ?? ""}`;
+  const cached = contactCheckCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < 60_000)
+    return { blocked: cached.blocked, reasons: cached.reasons };
   const config = await loadBridgeConfig();
   if (!config?.ecomateApiBase || !config.storeKey || !config.webhookSecret) return { blocked: false, reasons: [] };
   const ts = Math.floor(Date.now() / 1000);
@@ -212,9 +220,12 @@ export async function ecomateContactCheck(phone: string, ip: string | null, fetc
   const url = `${config.ecomateApiBase.replace(/\/$/, "")}/api/store-bridge/v1/contact-check?storeId=${encodeURIComponent(config.storeKey)}&phone=${encodeURIComponent(phone)}&ip=${encodeURIComponent(ip ?? "")}&timestamp=${ts}&signature=${signature}`;
   try {
     await assertPublicUrl(url);
-    const res = await fetchFn(url, { redirect: "error", signal: AbortSignal.timeout(5000) });
+    const res = await fetchFn(url, { redirect: "error", signal: AbortSignal.timeout(2500) });
     if (!res.ok) return { blocked: false, reasons: [] };
     const data = (await res.json()) as { blocked?: boolean; reasons?: string[] };
-    return { blocked: Boolean(data.blocked), reasons: data.reasons ?? [] };
+    const verdict = { blocked: Boolean(data.blocked), reasons: data.reasons ?? [] };
+    if (contactCheckCache.size > 5000) contactCheckCache.clear();
+    contactCheckCache.set(cacheKey, { ...verdict, at: Date.now() });
+    return verdict;
   } catch { return { blocked: false, reasons: [] }; }
 }

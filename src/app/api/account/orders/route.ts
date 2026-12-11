@@ -12,5 +12,5 @@ export async function GET() {
     accessToken: createOrderAccessToken(String(o.number), String(o.phone)),
     createdAt: new Date(String(o.created_at)).toISOString(),
   }));
-  return Response.json({ orders });
+  return Response.json({ orders }, { headers: { "Cache-Control": "no-store" } });
 }

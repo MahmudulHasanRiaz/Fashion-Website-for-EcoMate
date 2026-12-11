@@ -1,6 +1,8 @@
 import { rateLimit, clientIp, tooManyRequests } from "@/server/rate-limit";
 import { loadStoreConfig } from "@/server/settings/load";
 import { shouldSendEvent, type TrackEventName } from "@/bridge/tracking";
+import { BodyTooLargeError, bodyTooLarge, forbiddenOrigin, originAllowed, readJsonCapped } from "@/server/http";
+import { sanitizePixelId } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 /**
  * Server-side event mirror. Browser posts the same eventId; we forward to
@@ -9,13 +11,21 @@ export const dynamic = "force-dynamic";
  * Purchase is refused when EcoMate-connected (EcoMate sends it).
  */
 export async function POST(req: Request) {
-  if (!rateLimit("tracking", clientIp(req), 120, 60_000)) return tooManyRequests();
+  if (!originAllowed(req)) return forbiddenOrigin();
+  if (!rateLimit("tracking", clientIp(req), 60, 60_000)) return tooManyRequests();
   let body: {
     name?: string; eventId?: string; value?: number; currency?: string;
     contentIds?: string[]; contents?: { id: string; quantity: number; item_price: number }[];
     numItems?: number; transactionId?: string; searchTerm?: string; fbp?: string; fbc?: string;
   };
-  try { body = await req.json(); } catch { return Response.json({ ok: false }, { status: 400 }); }
+  try {
+    const parsed = await readJsonCapped<typeof body>(req);
+    if (!parsed || typeof parsed !== "object") throw new Error("bad json");
+    body = parsed;
+  } catch (e) {
+    if (e instanceof BodyTooLargeError) return bodyTooLarge();
+    return Response.json({ ok: false }, { status: 400 });
+  }
   const config = await loadStoreConfig();
   const ALLOWED: TrackEventName[] = ["PageView", "ViewContent", "AddToCart", "InitiateCheckout", "Purchase", "Search"];
   const name = (body.name ?? "PageView") as TrackEventName;
@@ -35,10 +45,11 @@ export async function POST(req: Request) {
     : undefined;
   const sent: string[] = [];
   const metaToken = process.env.META_CAPI_TOKEN;
-  if (config.tracking.metaPixelId && metaToken) {
+  const metaPixelId = sanitizePixelId(config.tracking.metaPixelId);
+  if (metaPixelId && metaToken) {
     try {
       // Token in the POST body, never the URL (URLs land in logs).
-      const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(config.tracking.metaPixelId)}/events`, {
+      const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(metaPixelId)}/events`, {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({
           access_token: metaToken,
@@ -48,14 +59,15 @@ export async function POST(req: Request) {
             action_source: "website",
             event_source_url: req.headers.get("referer")?.split("?")[0],
             user_data: {
-              fbp: body.fbp, fbc: body.fbc,
+              fbp: typeof body.fbp === "string" ? body.fbp.slice(0, 256) : undefined,
+              fbc: typeof body.fbc === "string" ? body.fbc.slice(0, 256) : undefined,
               client_ip_address: clientIp(req) ?? undefined,
               client_user_agent: req.headers.get("user-agent") ?? undefined,
             },
             custom_data: {
-              value, currency: body.currency ?? config.currency.code,
+              value, currency: /^[A-Z]{3}$/.test(body.currency ?? "") ? body.currency : config.currency.code,
               content_ids: contentIds, contents, content_type: "product",
-              num_items: body.numItems,
+              num_items: Number.isFinite(body.numItems) ? Math.min(Math.max(Math.floor(Number(body.numItems)), 0), 9999) : undefined,
               ...(body.transactionId ? { order_id: String(body.transactionId).slice(0, 128) } : {}),
               ...(body.searchTerm ? { search_string: String(body.searchTerm).slice(0, 256) } : {}),
             },

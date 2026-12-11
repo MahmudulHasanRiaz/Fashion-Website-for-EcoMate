@@ -53,6 +53,16 @@ export function manifest(storeId: string, displayName: string) {
     },
     categoryModel: "custom", seoModel: "native", mediaModel: "url-fetch",
     webhookTopics: [...WEBHOOK_TOPICS],
+    // Inbound signing: EcoMate should sign every mutating bridge call
+    // (x-ecomate-signature over "{deliveryId}.{timestamp}.{rawBody}").
+    // Unsigned calls are accepted during grace and logged; enforcement
+    // is one env flag (BRIDGE_REQUIRE_HMAC=true) once EcoMate signs.
+    inboundHmac: {
+      scheme: "hmac-sha256:{deliveryId}.{timestamp}.{rawBody}",
+      required: process.env.BRIDGE_REQUIRE_HMAC === "true",
+      grace: process.env.BRIDGE_REQUIRE_HMAC !== "true",
+      replayWindowSec: 300,
+    },
   };
 }
 export const err = (status: number, code: string, message: string) => ({ status, body: { error: { code, message } } });

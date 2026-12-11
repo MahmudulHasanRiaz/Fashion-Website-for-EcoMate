@@ -1,4 +1,5 @@
 import { rateLimit, clientIp, tooManyRequests } from "@/server/rate-limit";
+import { BodyTooLargeError, bodyTooLarge, forbiddenOrigin, originAllowed, readJsonCapped } from "@/server/http";
 import { sql } from "drizzle-orm";
 import { getDb, isDbConfigured } from "@/server/db";
 import { ensureMigrated, getSetupState, markSetupReady } from "@/server/db/migrate";
@@ -53,13 +54,16 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (!originAllowed(req)) return forbiddenOrigin();
   if (!rateLimit("setup", clientIp(req), 5, 600_000)) return tooManyRequests();
   if (!isDbConfigured()) return Response.json({ error: "Database is not configured" }, { status: 503 });
   const migration = await ensureMigrated();
   if (!migration.ok)
     return Response.json({ error: migration.error ?? "Database migration failed" }, { status: 503 });
-  const body = await req.json().catch(() => ({}));
-  const { storeName, name, email, password, includeDemo } = body ?? {};
+  let body: Record<string, unknown>;
+  try { body = (await readJsonCapped(req)) ?? {}; }
+  catch (e) { if (e instanceof BodyTooLargeError) return bodyTooLarge(); body = {}; }
+  const { storeName, name, email, password, includeDemo } = body as { storeName?: string; name?: string; email?: string; password?: string; includeDemo?: boolean };
   if (!storeName?.trim() || !name?.trim() || !email?.trim() || !password || password.length < 8)
     return Response.json({ error: "Please fill in all fields (password at least 8 characters)" }, { status: 400 });
 

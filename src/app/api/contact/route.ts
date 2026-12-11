@@ -2,12 +2,16 @@ import { rateLimit, clientIp, tooManyRequests } from "@/server/rate-limit";
 import { loadStoreConfig } from "@/server/settings/load";
 import { sendStoreEmail } from "@/server/mail";
 import { isValidBdPhone } from "@/lib/phone";
+import { BodyTooLargeError, bodyTooLarge, forbiddenOrigin, originAllowed, readJsonCapped } from "@/server/http";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
+  if (!originAllowed(req)) return forbiddenOrigin();
   if (!rateLimit("contact", clientIp(req), 5, 600_000)) return tooManyRequests();
-  const body = await req.json().catch(() => ({}));
+  let body: Record<string, unknown>;
+  try { body = (await readJsonCapped(req)) ?? {}; }
+  catch (e) { if (e instanceof BodyTooLargeError) return bodyTooLarge(); body = {}; }
   const name = String(body.name ?? "").trim();
   const phone = String(body.phone ?? "").trim();
   const email = String(body.email ?? "").trim();

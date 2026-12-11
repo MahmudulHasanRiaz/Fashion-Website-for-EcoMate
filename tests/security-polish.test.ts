@@ -74,8 +74,10 @@ describe("clientIp TRUST_PROXY", () => {
     vi.stubEnv("TRUST_PROXY", "");
     expect(clientIp(req())).toBeNull();
   });
-  it("honours first XFF hop only with TRUST_PROXY=true", () => {
+  it("honours the trusted (last) XFF hop only with TRUST_PROXY=true", () => {
     vi.stubEnv("TRUST_PROXY", "true");
-    expect(clientIp(req())).toBe("203.0.113.9");
+    // XFF "203.0.113.9, 10.0.0.1": first entry is client-controlled;
+    // the proxy-appended last entry is the trusted hop (audit M2).
+    expect(clientIp(req())).toBe("10.0.0.1");
   });
 });

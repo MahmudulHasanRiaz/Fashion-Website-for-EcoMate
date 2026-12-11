@@ -49,5 +49,5 @@
     "db:migrate:prod": "node scripts/migrate.mjs",
     "load-test": "node scripts/load-test.mjs"
   },
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
