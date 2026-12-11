@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { loadStoreConfig } from "@/server/settings/load";
 import { PurchaseTrack } from "@/components/storefront/PurchaseTrack";
 import { buttonClasses } from "@/components/ui/classes";
-import { Check } from "lucide-react";
+import { Banknote, Check, MapPin, PackageCheck, PhoneCall, Truck } from "lucide-react";
 import { orderTimeline } from "@/features/orders/timeline";
 import { orderEtaText } from "@/features/checkout/ux";
 import { CopyOrderNumber } from "@/features/checkout/CopyOrderNumber";
@@ -58,6 +58,11 @@ export default async function OrderPage({
   const estimate = orderEtaText(order.status, order.district, order.createdAt, config.shipping);
   const signedIn = Boolean(await getSession().catch(() => null));
   const awaitingConfirmation = ["pending", "on_hold"].includes(order.status);
+  const terminal = ["delivered", "completed", "cancelled", "returned", "refunded"].includes(
+    order.status,
+  );
+  const badTerminal = ["cancelled", "returned", "refunded"].includes(order.status);
+  const itemCount = order.items.reduce((n, i) => n + i.qty, 0);
   const whatsapp = config.storePhone
     ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}?text=${encodeURIComponent(`Hi, I need help with order ${order.number}`)}`
     : null;
@@ -79,9 +84,16 @@ export default async function OrderPage({
         ecomateConnected={config.ecomateConnected}
         purchaseOwner={order.purchaseOwner}
       />
-      <div className="rounded-lg bg-surface p-4 text-center sm:p-5">
-        <p className="text-sm font-semibold uppercase tracking-widest text-accent">{label}</p>
-        <h1 className="mt-1.5 text-xl font-bold leading-snug">
+      <section className="rounded-lg border border-border bg-surface p-4 text-center sm:p-5">
+        <span
+          aria-hidden
+          className={`mx-auto grid h-10 w-10 place-items-center rounded-full ${
+            badTerminal ? "bg-danger-surface text-danger" : "bg-success-surface text-success"
+          }`}
+        >
+          <PackageCheck size={20} />
+        </span>
+        <h1 className="mt-2.5 text-xl font-bold leading-snug [overflow-wrap:anywhere]">
           {order.status === "delivered" || order.status === "completed"
             ? "Delivered — thank you!"
             : order.status === "cancelled"
@@ -94,42 +106,68 @@ export default async function OrderPage({
                     ? "Your order is on its way"
                     : `Thank you, ${order.customerName.split(" ")[0]}!`}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-          Order <span className="font-bold tabular-nums text-foreground">{order.number}</span> ·{" "}
-          {label}
-        </p>
-        <div className="mt-3 flex justify-center">
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
           <CopyOrderNumber number={order.number} />
+          <span className="inline-flex min-h-10 items-center rounded-md bg-surface-hover px-2.5 text-[13px] font-semibold">
+            {label}
+          </span>
         </div>
-        <p className="mt-3 text-sm tabular-nums text-muted-foreground">
-          {["delivered", "completed", "cancelled", "returned", "refunded"].includes(order.status)
-            ? "Need help with this order? Contact the store with your order number."
-            : order.paymentMethod === "cod"
-              ? `Please keep ${formatMoney(order.total, config.currency.symbol)} ready for cash on delivery.`
-              : "Your payment is being verified."}
-        </p>
-        {awaitingConfirmation ? (
-          <p className="mx-auto mt-3 max-w-md rounded-md border border-border bg-background px-3.5 py-3 text-sm font-medium">
-            We will call <span className="font-bold tabular-nums">{order.phone}</span> to confirm
-            your order — please keep your phone reachable. Delivery starts after confirmation.
+        {!terminal || estimate ? (
+          <ul className="mx-auto mt-4 max-w-md divide-y divide-border border-t border-border text-left text-sm">
+            {!terminal && order.paymentMethod === "cod" ? (
+              <li className="flex items-center gap-2.5 py-2.5">
+                <Banknote size={17} aria-hidden className="shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1">Keep ready for cash on delivery</span>
+                <strong className="shrink-0 tabular-nums">
+                  {formatMoney(order.total, config.currency.symbol)}
+                </strong>
+              </li>
+            ) : !terminal ? (
+              <li className="flex items-center gap-2.5 py-2.5">
+                <Banknote size={17} aria-hidden className="shrink-0 text-muted-foreground" />
+                <span>Your payment is being verified.</span>
+              </li>
+            ) : null}
+            {awaitingConfirmation ? (
+              <li className="flex items-start gap-2.5 py-2.5">
+                <PhoneCall
+                  size={17}
+                  aria-hidden
+                  className="mt-0.5 shrink-0 text-muted-foreground"
+                />
+                <span>
+                  We will call <strong className="tabular-nums">{order.phone}</strong> to confirm —
+                  please keep your phone reachable.
+                </span>
+              </li>
+            ) : null}
+            {estimate ? (
+              <li className="flex items-start gap-2.5 py-2.5">
+                <Truck size={17} aria-hidden className="mt-0.5 shrink-0 text-muted-foreground" />
+                <span className="tabular-nums">{estimate}</span>
+              </li>
+            ) : null}
+          </ul>
+        ) : (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Need help? Contact the store with your order number.
           </p>
-        ) : null}
-        {estimate ? <p className="mt-3 text-sm font-medium tabular-nums">{estimate}</p> : null}
-      </div>
+        )}
+      </section>
       {timeline.length > 0 && (
-        <section aria-label="Order progress" className={`${cardCls} mt-4`}>
+        <section aria-label="Order progress" className={`${cardCls} mt-3`}>
           <ol className="grid">
             {timeline.map((step, i) => (
-              <li key={step.key} className="relative flex gap-3 pb-4 last:pb-0">
+              <li key={step.key} className="relative flex items-start gap-2.5 pb-3 last:pb-0">
                 {i < timeline.length - 1 && (
                   <span
                     aria-hidden
-                    className={`absolute left-[11px] top-6 h-[calc(100%-1.25rem)] w-0.5 ${step.state === "done" ? "bg-success" : "bg-border"}`}
+                    className={`absolute left-[9px] top-5 h-[calc(100%-1rem)] w-0.5 ${step.state === "done" ? "bg-success" : "bg-border"}`}
                   />
                 )}
                 <span
                   aria-hidden
-                  className={`z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${
+                  className={`z-10 grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 ${
                     step.state === "done"
                       ? "border-success bg-success text-success-foreground"
                       : step.state === "current"
@@ -138,22 +176,22 @@ export default async function OrderPage({
                   }`}
                 >
                   {step.state === "done" ? (
-                    <Check size={14} />
+                    <Check size={12} />
                   ) : (
-                    <span className="h-2 w-2 rounded-full bg-current" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-current" />
                   )}
                 </span>
                 <span
-                  className={step.state === "upcoming" ? "text-muted-foreground" : "font-semibold"}
+                  className={`flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 text-sm leading-5 ${step.state === "upcoming" ? "text-muted-foreground" : "font-semibold"}`}
                 >
                   {step.label}
                   {step.state === "current" && order.status === "on_hold" ? (
-                    <span className="block text-sm font-normal text-warning">
+                    <span className="w-full text-[13px] font-normal text-warning">
                       On hold — we will contact you if anything is needed.
                     </span>
                   ) : null}
                   {i === 0 ? (
-                    <span className="block text-xs font-normal tabular-nums text-muted-foreground">
+                    <span className="ml-auto text-xs font-normal tabular-nums text-muted-foreground">
                       {formatDhakaDate(order.createdAt)}
                     </span>
                   ) : null}
@@ -164,7 +202,7 @@ export default async function OrderPage({
         </section>
       )}
       {(order.courierName || order.courierTrackingId || order.statusNote) && (
-        <div className={`${cardCls} mt-4 text-sm`}>
+        <div className={`${cardCls} mt-3 text-sm`}>
           <p className="font-bold">Delivery update</p>
           {order.courierName && (
             <p className="mt-1 text-muted-foreground">
@@ -192,82 +230,95 @@ export default async function OrderPage({
           )}
         </div>
       )}
-      <ul className="mt-6 space-y-3 text-sm">
-        {order.items.map((i, idx) => (
-          <li key={idx} className="flex items-center gap-3">
-            {i.image ? (
-              <img
-                src={i.image}
-                alt=""
-                className="product-image w-12 shrink-0 rounded-md object-cover"
-              />
-            ) : (
-              <span aria-hidden className="product-image w-12 shrink-0 rounded-md bg-surface" />
-            )}
-            <span className="min-w-0 flex-1">
-              {i.slug ? (
-                <Link href={`/product/${i.slug}`} className="font-medium hover:underline">
-                  {i.name}
-                </Link>
+      <section aria-label="Order summary" className={`${cardCls} mt-3`}>
+        <h2 className="text-sm font-bold">
+          Items{" "}
+          <span className="font-medium tabular-nums text-muted-foreground">({itemCount})</span>
+        </h2>
+        <ul className="mt-2.5 space-y-2.5 text-sm">
+          {order.items.map((i, idx) => (
+            <li key={idx} className="flex items-center gap-3">
+              {i.image ? (
+                <img
+                  src={i.image}
+                  alt=""
+                  className="product-image w-12 shrink-0 rounded-md object-cover"
+                />
               ) : (
-                <span className="font-medium">{i.name}</span>
+                <span aria-hidden className="product-image w-12 shrink-0 rounded-md bg-surface" />
               )}
-              <span className="block tabular-nums text-muted-foreground">
-                {[i.size, i.colour].filter(Boolean).join(" · ")} × {i.qty}
+              <span className="min-w-0 flex-1">
+                {i.slug ? (
+                  <Link href={`/product/${i.slug}`} className="font-medium hover:underline">
+                    {i.name}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{i.name}</span>
+                )}
+                <span className="block tabular-nums text-muted-foreground">
+                  {[i.size, i.colour].filter(Boolean).join(" · ")} × {i.qty}
+                </span>
               </span>
-            </span>
-            <span className="shrink-0 font-medium tabular-nums">
-              {formatMoney(i.price * i.qty, config.currency.symbol)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <dl className="mt-4 space-y-1.5 border-t border-border pt-4 text-sm tabular-nums">
-        <div className="flex justify-between">
-          <dt>Subtotal</dt>
-          <dd>{formatMoney(order.subtotal, config.currency.symbol)}</dd>
-        </div>
-        {order.discount > 0 && (
+              <span className="shrink-0 font-medium tabular-nums">
+                {formatMoney(i.price * i.qty, config.currency.symbol)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <dl className="mt-3 space-y-1.5 border-t border-border pt-3 text-sm tabular-nums">
           <div className="flex justify-between">
-            <dt>Discount</dt>
-            <dd>−{formatMoney(order.discount, config.currency.symbol)}</dd>
+            <dt>Subtotal</dt>
+            <dd>{formatMoney(order.subtotal, config.currency.symbol)}</dd>
           </div>
-        )}
-        <div className="flex justify-between">
-          <dt>Delivery</dt>
-          <dd>
-            {order.deliveryCharge === 0
-              ? "Free"
-              : formatMoney(order.deliveryCharge, config.currency.symbol)}
-          </dd>
-        </div>
-        <div className="flex justify-between border-t border-border pt-2 font-bold">
-          <dt>Total</dt>
-          <dd>{formatMoney(order.total, config.currency.symbol)}</dd>
-        </div>
-      </dl>
-      <p className="mt-4 text-sm tabular-nums text-muted-foreground [overflow-wrap:anywhere]">
-        Deliver to: {order.addressLine}
-        {order.thana ? `, ${order.thana}` : ""}
-        {order.district ? `, ${order.district}` : ""} · {order.phone}
-      </p>
+          {order.discount > 0 && (
+            <div className="flex justify-between">
+              <dt>Discount</dt>
+              <dd>−{formatMoney(order.discount, config.currency.symbol)}</dd>
+            </div>
+          )}
+          <div className="flex justify-between">
+            <dt>Delivery</dt>
+            <dd>
+              {order.deliveryCharge === 0
+                ? "Free"
+                : formatMoney(order.deliveryCharge, config.currency.symbol)}
+            </dd>
+          </div>
+          <div className="flex justify-between border-t border-border pt-2 font-bold">
+            <dt>Total</dt>
+            <dd>{formatMoney(order.total, config.currency.symbol)}</dd>
+          </div>
+        </dl>
+        <p className="mt-3 flex items-start gap-2 border-t border-border pt-3 text-sm tabular-nums text-muted-foreground [overflow-wrap:anywhere]">
+          <MapPin size={16} aria-hidden className="mt-0.5 shrink-0" />
+          <span>
+            {order.customerName} · {order.addressLine}
+            {order.thana ? `, ${order.thana}` : ""}
+            {order.district ? `, ${order.district}` : ""} · {order.phone}
+          </span>
+        </p>
+      </section>
       {!signedIn && !["cancelled", "returned", "refunded"].includes(order.status) ? (
-        <div className={`${cardCls} mt-6 text-sm`}>
+        <div className={`${cardCls} mt-3 text-sm`}>
           <p className="font-bold">Save your details for next time</p>
-          <p className="mt-1 text-muted-foreground">
-            Create an account with this mobile number to track orders and check out faster — your
-            name and address will be prefilled.
+          <p className="mt-0.5 text-muted-foreground">
+            Track orders and check out faster with this mobile number.
           </p>
-          <Link href="/account" className={buttonClasses("outline", "mt-3")}>
+          <Link href="/account" className={buttonClasses("outline", "mt-2.5")}>
             Create account / sign in
           </Link>
         </div>
       ) : null}
-      <div className="mt-6 grid gap-2">
-        <Link href="/shop" className={buttonClasses("primary", "w-full")}>
-          Continue shopping
-        </Link>
-        <div className="flex flex-wrap justify-center gap-x-5">
+      <div className="mt-4 grid gap-2">
+        <div className="grid grid-cols-2 gap-2">
+          <Link href="/shop" className={buttonClasses("primary", "w-full px-2")}>
+            Continue shopping
+          </Link>
+          <Link href="/orders" className={buttonClasses("outline", "w-full px-2")}>
+            Track order
+          </Link>
+        </div>
+        <div className="flex flex-wrap justify-center gap-x-4">
           {whatsapp ? (
             <a
               href={whatsapp}
