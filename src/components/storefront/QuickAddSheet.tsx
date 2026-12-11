@@ -1,60 +1,280 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ShoppingBag, X, Zap } from "lucide-react";
 import type { ProductSummary } from "@/features/catalog/types";
 import { formatMoney } from "@/lib/money";
 import { useCart } from "@/features/cart/CartProvider";
-import { sortVariantsBySize } from "./size-order";
+import { buttonClasses } from "@/components/ui/classes";
+import { sortSizes, sortVariantsBySize } from "./size-order";
+import { initialVariantChoice, priceRange } from "@/features/checkout/ux";
 
-export interface SheetVariant { id: string; sku: string; size: string | null; colour: string | null; price: number; inStock: boolean }
+export interface SheetVariant {
+  id: string;
+  sku: string;
+  size: string | null;
+  colour: string | null;
+  price: number;
+  inStock: boolean;
+}
 
-/** Quick-add variant sheet. Split into its own chunk (next/dynamic in
- *  ProductCard) so archive pages do not ship sheet code for every card
- *  until a shopper actually opens it. Calm/clear, not ASOS-cluttered. */
-export function QuickAddSheet({ product, onClose }: { product: ProductSummary; onClose: () => void }) {
+/** Quick-add variant sheet: separate Size and Colour groups mirroring the
+ *  PDP (no combined "M/Black" grid), no size preselect when there is a
+ *  real choice, Add to bag + Order now. Split into its own chunk
+ *  (next/dynamic in ProductCard). */
+export function QuickAddSheet({
+  product,
+  onClose,
+}: {
+  product: ProductSummary;
+  onClose: () => void;
+}) {
   const { add, currencySymbol } = useCart();
+  const router = useRouter();
   const [variants, setVariants] = useState<SheetVariant[] | null>(null);
+  const [size, setSize] = useState<string | null>(null);
+  const [colour, setColour] = useState<string | null>(null);
+  const [sizePrompt, setSizePrompt] = useState(false);
   useEffect(() => {
     let live = true;
-    fetch(`/api/products/${product.slug}/variants`).then((r) => r.json())
-      .then((d: { variants?: SheetVariant[] }) => { if (live) setVariants(sortVariantsBySize(d.variants ?? [])); })
-      .catch(() => { if (live) setVariants([]); });
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    fetch(`/api/products/${product.slug}/variants`)
+      .then((r) => r.json())
+      .then((d: { variants?: SheetVariant[] }) => {
+        if (!live) return;
+        const vs = sortVariantsBySize(d.variants ?? []);
+        setVariants(vs);
+        const choice = initialVariantChoice(
+          vs.map((v) => ({
+            size: v.size,
+            colour: v.colour,
+            stockStatus: v.inStock ? "in_stock" : "out_of_stock",
+          })),
+        );
+        setSize(choice.size);
+        setColour(choice.colour);
+      })
+      .catch(() => {
+        if (live) setVariants([]);
+      });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
     document.addEventListener("keydown", onKey);
-    return () => { live = false; document.removeEventListener("keydown", onKey); };
+    return () => {
+      live = false;
+      document.removeEventListener("keydown", onKey);
+    };
   }, [product.slug, onClose]);
+
+  const sizes = useMemo(
+    () => sortSizes([...new Set((variants ?? []).map((v) => v.size).filter(Boolean))] as string[]),
+    [variants],
+  );
+  const colours = useMemo(
+    () => [...new Set((variants ?? []).map((v) => v.colour).filter(Boolean))] as string[],
+    [variants],
+  );
+  const pendingSize = sizes.length > 1 && !size;
+  const variant =
+    (variants ?? []).find((v) => (v.size ?? null) === size && (v.colour ?? null) === colour) ??
+    null;
+  const anyInStock = (variants ?? []).some((v) => v.inStock);
+  const range = priceRange(
+    (variants ?? []).map((v) => ({
+      size: v.size,
+      colour: v.colour,
+      price: v.price,
+      stockStatus: v.inStock ? "in_stock" : "out_of_stock",
+    })),
+  );
+  const priceLabel = variant
+    ? formatMoney(variant.price as typeof product.price, currencySymbol)
+    : range && range.min !== range.max
+      ? `${formatMoney(range.min as typeof product.price, currencySymbol)} – ${formatMoney(range.max as typeof product.price, currencySymbol)}`
+      : formatMoney(product.price, currencySymbol);
+
+  const optionAvailable = (dim: "size" | "colour", value: string) =>
+    (variants ?? []).some((v) => v[dim] === value && v.inStock);
+
+  function act(el: HTMLElement, orderNow: boolean) {
+    if (pendingSize) {
+      setSizePrompt(true);
+      return;
+    }
+    if (!variant || !variant.inStock) return;
+    add(
+      {
+        variantId: variant.id,
+        productId: product.id,
+        slug: product.slug,
+        name: product.name,
+        sku: variant.sku,
+        size: variant.size,
+        colour: variant.colour,
+        price: variant.price as typeof product.price,
+        image: product.image,
+        qty: 1,
+      },
+      el,
+    );
+    onClose();
+    if (orderNow) router.push("/checkout");
+  }
+
+  const optionCls = (selected: boolean, available: boolean) =>
+    `min-h-11 min-w-0 rounded-md border px-2 py-2 text-sm font-medium [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+      selected
+        ? "border-brand bg-brand text-brand-foreground"
+        : "border-border hover:border-border-strong"
+    } ${available ? "" : "text-muted-foreground line-through opacity-60"} disabled:cursor-not-allowed`;
+
   return (
-    <div className="fixed inset-0 z-(--z-dialog)" role="dialog" aria-modal="true" aria-label={`Choose options for ${product.name}`}>
-      <button aria-label="Close" className="animate-fade absolute inset-0 bg-black/55" onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 max-h-[80dvh] overflow-y-auto rounded-t-lg bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:bottom-auto sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="truncate font-bold">{product.name}</p>
-            <p className="text-sm tabular-nums text-muted-foreground">{formatMoney(product.price, currencySymbol)}</p>
+    <div
+      className="fixed inset-0 z-(--z-dialog)"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Choose options for ${product.name}`}
+    >
+      <button
+        aria-label="Close"
+        className="animate-fade absolute inset-0 bg-black/55"
+        onClick={onClose}
+      />
+      <div className="absolute inset-x-0 bottom-0 box-border max-h-[85dvh] w-full overflow-y-auto overflow-x-hidden rounded-t-lg bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:bottom-auto sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
+        <div className="flex items-start gap-3">
+          {product.image ? (
+            <img
+              src={product.image}
+              alt=""
+              className="product-image w-14 shrink-0 rounded-md object-cover"
+            />
+          ) : (
+            <span aria-hidden className="product-image w-14 shrink-0 rounded-md bg-surface" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="font-bold leading-snug [overflow-wrap:anywhere]">{product.name}</p>
+            <p className="mt-0.5 text-sm font-semibold tabular-nums">{priceLabel}</p>
+            <p role="status" className="mt-0.5 text-xs text-muted-foreground">
+              {variants === null
+                ? "Loading options…"
+                : !anyInStock
+                  ? "Out of stock"
+                  : pendingSize
+                    ? "Select your size"
+                    : variant && !variant.inStock
+                      ? "Out of stock in this combination"
+                      : !variant
+                        ? "This combination is not available"
+                        : "In stock"}
+            </p>
           </div>
-          <button aria-label="Close" onClick={onClose}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+          <button
+            aria-label="Close"
+            onClick={onClose}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring"
+          >
             <X size={18} />
           </button>
         </div>
-        <p className="mt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">Select size / colour</p>
-        <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-label="Size and colour options">
-          {variants === null ? <p className="col-span-3 py-4 text-sm text-muted-foreground" role="status">Loading options…</p>
-          : variants.length === 0 ? <p className="col-span-3 py-4 text-sm text-muted-foreground">No options available.</p>
-          : variants.map((v) => (
-            <button key={v.id} disabled={!v.inStock}
-              aria-label={`${[v.size, v.colour].filter(Boolean).join(" / ") || "Default"}${v.inStock ? "" : " (out of stock)"}`}
-              onClick={(e) => { add({ variantId: v.id, productId: product.id, slug: product.slug, name: product.name,
-                sku: v.sku, size: v.size, colour: v.colour, price: v.price as typeof product.price,
-                image: product.image, qty: 1 }, e.currentTarget); onClose(); }}
-              className="min-h-11 rounded-md border border-border-strong px-2 text-sm font-semibold hover:border-brand hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through">
-              {[v.size, v.colour].filter(Boolean).join(" / ") || "Default"}
-              {v.price !== product.price ? <span className="block text-xs font-normal tabular-nums text-muted-foreground">{formatMoney(v.price as typeof product.price, currencySymbol)}</span> : null}
-            </button>
-          ))}
-        </div>
-        <Link href={`/product/${product.slug}`} className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold underline">
+
+        {variants !== null && variants.length === 0 ? (
+          <p className="py-4 text-sm text-muted-foreground">No options available.</p>
+        ) : (
+          <>
+            {sizes.length > 0 && (
+              <div
+                className={`mt-4 ${sizePrompt && pendingSize ? "-mx-2 rounded-md p-2 ring-2 ring-warning" : ""}`}
+              >
+                <p className="text-sm font-semibold" id="sheet-size-label">
+                  Size{size ? `: ${size}` : sizes.length > 1 ? " — please select" : ""}
+                </p>
+                {sizePrompt && pendingSize ? (
+                  <p role="alert" className="mt-1 text-sm font-semibold text-warning">
+                    Please select a size first
+                  </p>
+                ) : null}
+                <div
+                  className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-2"
+                  role="group"
+                  aria-labelledby="sheet-size-label"
+                >
+                  {sizes.map((s) => {
+                    const available = optionAvailable("size", s);
+                    return (
+                      <button
+                        key={s}
+                        disabled={!available}
+                        aria-pressed={size === s}
+                        aria-label={available ? `Size ${s}` : `Size ${s}, out of stock`}
+                        onClick={() => {
+                          setSize(s);
+                          setSizePrompt(false);
+                        }}
+                        className={optionCls(size === s, available)}
+                      >
+                        {s}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {colours.length > 0 && (
+              <div className="mt-4">
+                <p className="text-sm font-semibold" id="sheet-colour-label">
+                  Colour{colour ? `: ${colour}` : ""}
+                </p>
+                <div
+                  className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2"
+                  role="group"
+                  aria-labelledby="sheet-colour-label"
+                >
+                  {colours.map((c) => {
+                    const available = optionAvailable("colour", c);
+                    return (
+                      <button
+                        key={c}
+                        disabled={!available}
+                        aria-pressed={colour === c}
+                        aria-label={available ? `Colour ${c}` : `Colour ${c}, out of stock`}
+                        onClick={() => setColour(c)}
+                        className={optionCls(colour === c, available)}
+                      >
+                        {c}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <div className="mt-5 flex gap-2.5">
+              <button
+                disabled={
+                  variants === null || !anyInStock || (Boolean(variant) && !variant!.inStock)
+                }
+                onClick={(e) => act(e.currentTarget, false)}
+                className={buttonClasses("outline", "min-w-0 flex-1")}
+              >
+                <ShoppingBag size={16} aria-hidden className="shrink-0" /> Add to bag
+              </button>
+              <button
+                disabled={
+                  variants === null || !anyInStock || (Boolean(variant) && !variant!.inStock)
+                }
+                onClick={(e) => act(e.currentTarget, true)}
+                className={buttonClasses("primary", "min-w-0 flex-1")}
+              >
+                <Zap size={16} aria-hidden className="shrink-0" /> Order now
+              </button>
+            </div>
+          </>
+        )}
+        <Link
+          href={`/product/${product.slug}`}
+          onClick={onClose}
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2"
+        >
           View full details
         </Link>
       </div>

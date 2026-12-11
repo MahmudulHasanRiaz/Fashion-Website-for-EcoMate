@@ -1,8 +1,15 @@
 import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
 
 export type CheckoutField =
-  | "name" | "phone" | "district" | "thana" | "address"
-  | "shippingOption" | "payment" | "transactionId" | "senderNumber";
+  | "name"
+  | "phone"
+  | "district"
+  | "thana"
+  | "address"
+  | "shippingOption"
+  | "payment"
+  | "transactionId"
+  | "senderNumber";
 
 export interface CheckoutFieldInput {
   name: string;
@@ -22,7 +29,13 @@ export type CheckoutErrors = Partial<Record<CheckoutField, string>>;
 
 /** Field order on the page — used to scroll to the first error. */
 export const CHECKOUT_FIELD_ORDER: CheckoutField[] = [
-  "name", "phone", "district", "thana", "address", "transactionId", "senderNumber",
+  "name",
+  "phone",
+  "district",
+  "thana",
+  "address",
+  "transactionId",
+  "senderNumber",
 ];
 
 export function validateCheckout(input: CheckoutFieldInput): CheckoutErrors {
@@ -30,13 +43,17 @@ export function validateCheckout(input: CheckoutFieldInput): CheckoutErrors {
   if (!input.name.trim()) errors.name = "Please enter your name";
   if (!isValidBdPhone(input.phone)) errors.phone = BD_PHONE_HINT;
   if (input.districtRequired && !input.district) errors.district = "Please select your district";
-  if (input.thanaRequired && !input.thana.trim()) errors.thana = "Please select your thana / upazila";
+  if (input.thanaRequired && !input.thana.trim())
+    errors.thana = "Please select your thana / upazila";
   if (!input.address.trim()) errors.address = "Please enter your full address";
   if (input.payment === "manual") {
     if (!input.hasGateway) errors.payment = "Mobile banking is not available right now";
     if (!input.transactionId.trim()) errors.transactionId = "Please enter the transaction ID";
-    if (input.senderNumber.trim() && !isValidBdPhone(input.senderNumber))
-      errors.senderNumber = BD_PHONE_HINT;
+    // Sender is required server-side (place-order) — client must match, or
+    // the shopper only learns after submitting.
+    if (!input.senderNumber.trim())
+      errors.senderNumber = "Please enter the number you sent the money from";
+    else if (!isValidBdPhone(input.senderNumber)) errors.senderNumber = BD_PHONE_HINT;
   }
   return errors;
 }

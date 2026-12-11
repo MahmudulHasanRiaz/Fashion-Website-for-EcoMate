@@ -7,8 +7,12 @@ export default async function CartPage() {
   const config = await loadStoreConfig();
   return (
     <div className={`${containerWide} py-4 sm:py-6`}>
-      <h1 className="font-bold">Your bag</h1>
-      <CartView codEnabled={config.codEnabled} />
+      <h1 className="text-[1.375rem] font-bold leading-tight">Your bag</h1>
+      <CartView
+        codEnabled={config.codEnabled}
+        shipping={config.shipping}
+        storePhone={config.storePhone}
+      />
     </div>
   );
 }
