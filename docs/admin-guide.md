@@ -33,6 +33,15 @@ At-a-glance store health:
   orders are delivered to EcoMate by webhook (watch the sync state; failures
   retry automatically — see [ecomate-connection.md](ecomate-connection.md)),
   and cancelled/completed/on-hold changes made in EcoMate flow back here.
+- **New order (manual):** Manager/Owner can create a phone/WhatsApp/
+  Facebook/walk-in order from **Orders → New order**: search products and
+  variants, quantity, customer name/mobile (any BD format, normalised),
+  district/thana/address, delivery charge (auto from settings, overridable),
+  coupon plus a by-hand discount, COD or manual payment with transaction ID,
+  source and note. Blocked numbers and likely duplicates (same phone + items
+  in 24 hours) warn and need an explicit confirm. Standalone stock is
+  decremented; EcoMate-connected orders sync to EcoMate like website orders.
+  Creation is written to the audit log.
 - **Invoice print:** from the order detail, open the invoice view and print —
   an A4 invoice with your store name/logo.
 

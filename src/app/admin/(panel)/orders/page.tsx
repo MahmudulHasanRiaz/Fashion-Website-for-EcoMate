@@ -11,6 +11,8 @@ import { AdminEmptyState, Badge, Field, PageHeader, SearchableSelect, filterBarC
 import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 import { requireStaff } from "@/server/auth/session";
 import { maskPhone } from "@/lib/validate";
+import { orderSourceLabel } from "@/commerce/manual-order";
+import { btnCls } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Orders" };
 
@@ -64,7 +66,9 @@ export default async function OrdersPage({ searchParams }: {
     `${o.paymentMethod === "cod" ? "COD" : "Manual"} · ${o.paymentStatus.replaceAll("_", " ")}`;
   return (
     <div>
-      <PageHeader title="Orders" />
+      <PageHeader title="Orders">
+        {!isStaffOnly && <Link href="/admin/orders/new" className={btnCls}>New order</Link>}
+      </PageHeader>
       <form className={filterBarCls} role="search">
         <Field label="Search" className={filterSearchCls}>
           <input autoComplete="off" name="q" defaultValue={q} placeholder="Order no, phone or name" className={inputCls} />
@@ -95,8 +99,9 @@ export default async function OrdersPage({ searchParams }: {
             actionHref="/admin/orders" actionLabel="Clear filters" />
         ) : (
           <AdminEmptyState title="No orders yet"
-            body="Orders from your storefront will appear here as soon as customers check out."
-            actionHref="/" actionLabel="View store" />
+            body="Orders from your storefront will appear here as soon as customers check out. Phone or inbox order? Create it manually."
+            actionHref={isStaffOnly ? "/" : "/admin/orders/new"}
+            actionLabel={isStaffOnly ? "View store" : "New order"} />
         )
       ) : (
         <>
@@ -114,6 +119,7 @@ export default async function OrdersPage({ searchParams }: {
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   {statusBadge(o)}
                   <span className="capitalize">{paymentText(o)}</span>
+                  <span>{orderSourceLabel(o.source)}</span>
                   <span className="capitalize">Sync: {o.syncState}</span>
                 </div>
               </MobileCard>
@@ -134,7 +140,8 @@ export default async function OrdersPage({ searchParams }: {
                   <td className={tdCls}><span className="block truncate" title={o.customerName}>{o.customerName}</span>
                     <span className="block truncate text-xs text-muted-foreground tabular-nums">{phoneOf(o.phone)}</span></td>
                   <td className={`${tdNumCls} font-semibold`}>{formatMoney(o.total, config.currency.symbol)}</td>
-                  <td className={`${tdCls} truncate capitalize`} title={paymentText(o)}>{paymentText(o)}</td>
+                  <td className={`${tdCls} truncate capitalize`} title={paymentText(o)}>{paymentText(o)}
+                    <span className="block text-xs normal-case text-muted-foreground">{orderSourceLabel(o.source)}</span></td>
                   <td className={tdCls}>{statusBadge(o)}</td>
                   <td className={`${tdCls} truncate capitalize`}>{o.syncState}</td>
                 </tr>

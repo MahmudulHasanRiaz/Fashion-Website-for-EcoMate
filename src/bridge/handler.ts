@@ -365,6 +365,12 @@ export async function orderShape(order: Row): Promise<Row> {
       ? { name: order.courier_name ?? null, tracking_id: order.courier_tracking_id ?? null, tracking_url: order.courier_tracking_url ?? null }
       : null,
     status_note: order.status_note ?? null,
+    // Admin manual orders: where it came from + staff note + by-hand
+    // discount part (discount above stays the total). Website orders
+    // send source "website".
+    source: order.source ?? "website",
+    note: order.note ?? null,
+    manual_discount: poishaToPrice(Number(order.manual_discount ?? 0)),
     line_items: items.map((i) => ({ sku: i.sku, name: i.name, quantity: Number(i.qty), price: poishaToPrice(Number(i.price)), size: i.size ?? null, colour: i.colour ?? null })),
   };
 }

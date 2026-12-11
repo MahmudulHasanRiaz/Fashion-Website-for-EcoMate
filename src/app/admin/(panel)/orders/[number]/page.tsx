@@ -11,6 +11,7 @@ import { formatMoney } from "@/lib/money";
 import { AdminAlert, Card, PageHeader, SavedBanner, alertCls, btnGhost } from "@/components/admin/ui";
 import { requireStaff } from "@/server/auth/session";
 import { maskPhone } from "@/lib/validate";
+import { orderSourceLabel } from "@/commerce/manual-order";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Order" };
 export default async function OrderDetailPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ saved?: string; error?: string }> }) {
@@ -42,7 +43,7 @@ export default async function OrderDetailPage({ params, searchParams }: { params
           {items.map((i) => <div key={i.id} className="flex justify-between gap-3"><span className="min-w-0 break-words">{i.name} <span className="text-muted-foreground tabular-nums">{[i.size, i.colour].filter(Boolean).join(" / ")} × {i.qty}</span></span><span className="shrink-0 tabular-nums">{m(i.price * i.qty)}</span></div>)}
           <div className="mt-2 grid gap-1 border-t border-border pt-2">
             <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">{m(o.subtotal)}</span></div>
-            {o.discount > 0 && <div className="flex justify-between"><span className="min-w-0 break-words">Discount {o.couponCode ? `(${o.couponCode})` : ""}</span><span className="shrink-0 tabular-nums">−{m(o.discount)}</span></div>}
+            {o.discount > 0 && <div className="flex justify-between"><span className="min-w-0 break-words">Discount {o.couponCode ? `(${o.couponCode})` : ""}{o.manualDiscount > 0 ? ` incl. manual ${m(o.manualDiscount)}` : ""}</span><span className="shrink-0 tabular-nums">−{m(o.discount)}</span></div>}
             <div className="flex justify-between"><span>Delivery</span><span className="tabular-nums">{m(o.deliveryCharge)}</span></div>
             <div className="flex justify-between font-bold"><span>Total</span><span className="tabular-nums">{m(o.total)}</span></div>
           </div></div></Card>
@@ -59,7 +60,7 @@ export default async function OrderDetailPage({ params, searchParams }: { params
       <div className="grid content-start gap-4">
         <Card title="Status">
           <OrderStatusForm number={o.number} status={o.status} />
-          <p className="mt-3 text-xs text-muted-foreground">EcoMate sync: <span className="capitalize">{o.syncState}</span></p>
+          <p className="mt-3 text-xs text-muted-foreground">Source: {orderSourceLabel(o.source)} · EcoMate sync: <span className="capitalize">{o.syncState}</span></p>
         </Card>
         <Card title="Payment">
           <div className="grid gap-1 text-sm">

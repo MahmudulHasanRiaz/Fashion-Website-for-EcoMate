@@ -353,6 +353,9 @@ export const orders = mysqlTable("orders", {
   purchaseOwner: varchar("purchase_owner", { length: 16 }), // starter | ecomate (stamped at placement)
   stockReleasedAt: datetime("stock_released_at"), // restock/coupon release once-only guard
   note: text("note"),
+  source: varchar("source", { length: 16 }).notNull().default("website"), // website | phone | whatsapp | facebook | walk_in
+  manualDiscount: int("manual_discount").notNull().default(0), // by-hand part of discount (admin orders)
+  createdBy: varchar("created_by", { length: 36 }), // staff user id for admin manual orders
   ...ts,
 }, (t) => [
   index("orders_phone_idx").on(t.phone),

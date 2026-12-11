@@ -9,6 +9,7 @@ import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 import { pickAttribution } from "@/bridge/tracking";
 import { DISTRICTS, canonicalThana } from "@/features/checkout/districts";
 import { refreshProductDenorm } from "@/server/catalog/denorm";
+import { isManualOrderSource, manualOrderTotals, type ManualOrderSource } from "@/commerce/manual-order";
 
 export { normalizePhone };
 
@@ -25,7 +26,25 @@ export interface CheckoutInput {
 }
 export type PlaceOrderResult =
   | { ok: true; number: string; total: number; replayed?: boolean }
-  | { ok: false; error: string; status: number };
+  | { ok: false; error: string; status: number; code?: "blocked" };
+
+/**
+ * Admin manual-order options. Deliberately a separate server-only
+ * parameter, never part of CheckoutInput: the public checkout route
+ * passes the request body straight in, so privileged fields (discount,
+ * delivery override, blocked override) must not be client-settable.
+ */
+export interface ManualOrderOptions {
+  source: ManualOrderSource;
+  note?: string;
+  /** Poisha; null/undefined = auto charge from shipping settings. */
+  deliveryOverride?: number | null;
+  /** Extra by-hand discount, poisha (stacks with coupon, capped). */
+  manualDiscount?: number;
+  /** Admin confirmed past a blocked-contact warning. */
+  allowBlocked?: boolean;
+  createdBy?: string;
+}
 
 type Row = Record<string, unknown>;
 const rowsOf = (r: unknown): Row[] => (r as [Row[]])[0] ?? [];
@@ -43,7 +62,10 @@ const couponRule = (c: Row): CouponRule => ({
 
 export async function placeOrder(
   input: CheckoutInput, ip: string | null, userId: string | null, userAgent?: string | null,
+  manual?: ManualOrderOptions,
 ): Promise<PlaceOrderResult> {
+  if (manual && !isManualOrderSource(manual.source))
+    return { ok: false, error: "Please select where this order came from", status: 400 };
   const db = getDb();
   const config = await loadStoreConfig();
   const phone = normalizePhone(input.phone ?? "");
@@ -75,21 +97,32 @@ export async function placeOrder(
   }
 
   const ship = config.shipping;
-  if (ship.districtEnabled && ship.districtRequired && !input.district)
+  // Manual orders always carry a district (delivery charge + courier need
+  // it) even when the storefront makes it optional; COD stays available
+  // to staff even when hidden from the storefront.
+  if ((manual || (ship.districtEnabled && ship.districtRequired)) && !input.district)
     return { ok: false, error: "Please select a district", status: 400 };
-  if (ship.thanaEnabled && ship.thanaRequired && input.district && !input.thana)
+  if (!manual && ship.thanaEnabled && ship.thanaRequired && input.district && !input.thana)
     return { ok: false, error: "Please select a thana/upazila", status: 400 };
-  if (input.paymentMethod === "cod" && !config.codEnabled)
+  if (!manual && input.paymentMethod === "cod" && !config.codEnabled)
     return { ok: false, error: "Cash on delivery is not available", status: 400 };
 
   // Blocked phone / IP check (EcoMate parity: contact-check before checkout)
-  const blocked = rowsOf(await db.execute(sql`SELECT id FROM blocked_contacts WHERE phone = ${phone} OR phone = ${input.phone} ${ip ? sql`OR ip = ${ip}` : sql``} LIMIT 1`));
-  if (blocked.length)
-    return { ok: false, error: "This order cannot be placed. Please contact the store.", status: 403 };
-  if (config.ecomateConnected) {
-    const { ecomateContactCheck } = await import("@/bridge/outbound");
-    const check = await ecomateContactCheck(phone, ip);
-    if (check.blocked) return { ok: false, error: "This order cannot be placed. Please contact the store.", status: 403 };
+  // Manual: blocked is a warning the admin can confirm past (the customer
+  // is on the phone with staff); unconfirmed returns code "blocked" so the
+  // form can ask. Storefront stays a hard block.
+  if (!manual?.allowBlocked) {
+    const blocked = rowsOf(await db.execute(sql`SELECT id FROM blocked_contacts WHERE phone = ${phone} OR phone = ${input.phone} ${!manual && ip ? sql`OR ip = ${ip}` : sql``} LIMIT 1`));
+    if (blocked.length)
+      return { ok: false, code: "blocked", status: 403,
+        error: manual ? "This phone number is on the blocked list." : "This order cannot be placed. Please contact the store." };
+    if (config.ecomateConnected) {
+      const { ecomateContactCheck } = await import("@/bridge/outbound");
+      const check = await ecomateContactCheck(phone, manual ? null : ip);
+      if (check.blocked)
+        return { ok: false, code: "blocked", status: 403,
+          error: manual ? "EcoMate reports this phone number as blocked." : "This order cannot be placed. Please contact the store." };
+    }
   }
 
   // Resolve variants from DB — never trust client prices.
@@ -153,8 +186,10 @@ export async function placeOrder(
   // against the district list when one is known. Charge is finalized inside
   // the tx after the coupon re-validation, since free-delivery uses
   // subtotal - discount.
+  const shippingOptionId = input.shippingOptionId
+    ?? (manual && ship.mode === "options" ? ship.options[0]?.id : undefined);
   const shipCheck = shippingChargeStrict(ship, {
-    subtotal, optionId: input.shippingOptionId, district: input.district, knownDistricts: DISTRICTS,
+    subtotal, optionId: shippingOptionId, district: input.district, knownDistricts: DISTRICTS,
   });
   if (!shipCheck.ok) return { ok: false, error: shipCheck.error, status: 400 };
   const district = shipCheck.district ?? (input.district?.trim() || null);
@@ -164,6 +199,7 @@ export async function placeOrder(
 
   const now = new Date();
   let finalTotal = 0;
+  let manualDiscountApplied = 0;
   let number = "";
   // Retry only on order-number collision. Suffix is 64-bit crypto-random
   // (audit M1: guest lookup must not be brute-forceable from order time).
@@ -187,28 +223,41 @@ export async function placeOrder(
             throw new Error("COUPON_EXHAUSTED");
         }
         const deliveryRes = shippingChargeStrict(ship, {
-          subtotal: subtotal - discount, optionId: input.shippingOptionId,
+          subtotal: subtotal - discount, optionId: shippingOptionId,
           district: district ?? undefined, knownDistricts: DISTRICTS,
         });
         if (!deliveryRes.ok) throw new Error(`SHIPPING:${deliveryRes.error}`);
-        const delivery = deliveryRes.charge;
-        finalTotal = subtotal - discount + delivery;
-        if (finalTotal < 0 || finalTotal > MAX_POISHA) throw new Error("TOTAL_RANGE");
+        // Manual discount stacks with the coupon (capped at subtotal) and
+        // the delivery override replaces the auto charge — same pure rule
+        // the admin form previewed with.
+        const totals = manualOrderTotals({
+          subtotal, couponDiscount: discount,
+          manualDiscount: manual?.manualDiscount ?? 0,
+          autoDelivery: deliveryRes.charge,
+          deliveryOverride: manual?.deliveryOverride ?? null,
+        });
+        if (!totals.ok) throw new Error(`MANUAL_TOTALS:${totals.error}`);
+        discount = totals.discount;
+        manualDiscountApplied = totals.manualDiscount;
+        const delivery = totals.delivery;
+        finalTotal = totals.total;
 
         const [res] = await tx.execute(sql`
           INSERT INTO orders (number,user_id,customer_name,phone,email,district,thana,address_line,status,
             payment_method,payment_status,manual_gateway_id,manual_gateway_name,transaction_id,sender_number,
             subtotal,discount,delivery_charge,total,coupon_code,shipping_mode,shipping_option,ip_address,
-            attribution,sync_state,idempotency_key,user_agent,purchase_owner,created_at,updated_at)
+            attribution,sync_state,idempotency_key,user_agent,purchase_owner,note,source,manual_discount,created_by,created_at,updated_at)
           VALUES (${number},${userId},${input.name.trim()},${phone},${input.email ?? null},${district},${thana},
             ${input.addressLine.trim()},'pending',${input.paymentMethod},
             ${input.paymentMethod === "manual" ? "pending_verification" : "unpaid"},
             ${input.manualGatewayId ?? null},${gatewayName},${transactionId},${senderNumber},
-            ${subtotal},${discount},${delivery},${finalTotal},${couponCode},${ship.mode},${input.shippingOptionId ?? null},
+            ${subtotal},${discount},${delivery},${finalTotal},${couponCode},${ship.mode},${shippingOptionId ?? null},
             ${ip},${input.attribution ? JSON.stringify(pickAttribution(input.attribution)) : null},
             ${config.ecomateConnected ? "pending" : "local"},
             ${input.idempotencyKey ?? null},${userAgent?.slice(0, 512) ?? null},
-            ${config.ecomateConnected ? "ecomate" : "starter"},${now},${now})`);
+            ${config.ecomateConnected ? "ecomate" : "starter"},
+            ${manual?.note?.trim().slice(0, 2000) || null},${manual?.source ?? "website"},
+            ${manualDiscountApplied},${manual?.createdBy ?? null},${now},${now})`);
         const orderId = Number((res as unknown as { insertId: number }).insertId);
         const productIds = new Set<string>();
         for (const { v, qty } of lines) {
@@ -257,6 +306,8 @@ export async function placeOrder(
         return { ok: false, error: msg.slice("COUPON_INVALID:".length), status: 400 };
       if (msg.startsWith("SHIPPING:"))
         return { ok: false, error: msg.slice("SHIPPING:".length), status: 400 };
+      if (msg.startsWith("MANUAL_TOTALS:"))
+        return { ok: false, error: msg.slice("MANUAL_TOTALS:".length), status: 400 };
       if (msg === "TOTAL_RANGE")
         return { ok: false, error: "Order total is too large — please contact the store", status: 400 };
       throw e;
