@@ -1,0 +1,52 @@
+import Link from "next/link";
+import { getOrder } from "@/server/orders/queries";
+import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
+import { formatMoney } from "@/lib/money";
+import { loadStoreConfig } from "@/server/settings/load";
+import { PurchaseTrack } from "@/components/storefront/PurchaseTrack";
+export const dynamic = "force-dynamic";
+export default async function OrderPage({ params, searchParams }: {
+  params: Promise<{ number: string }>; searchParams: Promise<{ phone?: string }>;
+}) {
+  const { number } = await params;
+  const { phone = "" } = await searchParams;
+  const order = phone ? await getOrder(number, phone) : null;
+  if (!order) return (
+    <div className="mx-auto max-w-xl px-4 py-16 text-center">
+      <h1 className="text-xl font-bold">Order not found</h1>
+      <p className="mt-2 text-sm text-muted-foreground">Check the order number and mobile number, then try again.</p>
+      <Link href="/orders" className="mt-4 inline-block rounded-full bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground">Track order</Link>
+    </div>
+  );
+  const label = ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status;
+  const config = await loadStoreConfig();
+  return (
+    <div className="mx-auto max-w-xl px-4 py-8">
+      <PurchaseTrack items={order.items.map((i) => ({ sku: i.sku, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
+      <div className="rounded-2xl bg-surface p-6 text-center">
+        <p className="text-sm font-semibold uppercase tracking-widest text-accent">Order placed</p>
+        <h1 className="mt-2 text-2xl font-bold">Thank you, {order.customerName.split(" ")[0]}!</h1>
+        <p className="mt-2 text-sm text-muted-foreground">Order <span className="font-bold text-foreground">{order.number}</span> · {label}</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {order.paymentMethod === "cod" ? `Please keep ${formatMoney(order.total)} ready for cash on delivery.` : "Your payment is being verified."}
+        </p>
+      </div>
+      <ul className="mt-6 space-y-3 text-sm">
+        {order.items.map((i, idx) => (
+          <li key={idx} className="flex justify-between gap-3">
+            <span>{i.name} <span className="text-muted-foreground">{[i.size, i.colour].filter(Boolean).join(" · ")} × {i.qty}</span></span>
+            <span className="font-medium">{formatMoney(i.price * i.qty)}</span>
+          </li>
+        ))}
+      </ul>
+      <dl className="mt-4 space-y-1.5 border-t border-border pt-4 text-sm">
+        <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatMoney(order.subtotal)}</dd></div>
+        {order.discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd>−{formatMoney(order.discount)}</dd></div>}
+        <div className="flex justify-between"><dt>Delivery</dt><dd>{order.deliveryCharge === 0 ? "Free" : formatMoney(order.deliveryCharge)}</dd></div>
+        <div className="flex justify-between border-t border-border pt-2 font-bold"><dt>Total</dt><dd>{formatMoney(order.total)}</dd></div>
+      </dl>
+      <p className="mt-4 text-sm text-muted-foreground">Deliver to: {order.addressLine}{order.thana ? `, ${order.thana}` : ""}{order.district ? `, ${order.district}` : ""} · {order.phone}</p>
+      <Link href="/shop" className="mt-6 block rounded-full bg-brand py-3 text-center text-sm font-semibold text-brand-foreground">Continue shopping</Link>
+    </div>
+  );
+}

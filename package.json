@@ -1,0 +1,53 @@
+{
+  "dependencies": {
+    "better-auth": "1.7.30",
+    "drizzle-orm": "0.45.4",
+    "lucide-react": "^1.89.0",
+    "mysql2": "^3.26.6",
+    "next": "16.5.1",
+    "nodemailer": "^10.6.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.5.1",
+    "postcss": "^8.0.0",
+    "prettier": "^3.10.2",
+    "tailwindcss": "4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "fashion-website-for-ecomate",
+  "private": true,
+  "scripts": {
+    "build": "next build",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "dev": "next dev",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "start": "next start",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "db:seed": "tsx scripts/seed.ts",
+    "test:e2e": "playwright test",
+    "start:standalone": "node .next/standalone/server.js",
+    "db:migrate:prod": "node scripts/migrate.mjs",
+    "load-test": "node scripts/load-test.mjs"
+  },
+  "version": "0.1.0"
+}

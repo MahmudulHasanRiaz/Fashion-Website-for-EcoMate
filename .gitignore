@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.env*.local
+.env
+*.log
+.DS_Store
+coverage/
+public/uploads/*
+!public/uploads/.gitkeep
+
+# local test helpers
+*.local.mjs
+test-results/
+playwright-report/

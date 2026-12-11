@@ -1,0 +1,167 @@
+# Connecting to EcoMate
+
+This store runs in one of two modes:
+
+- **Standalone** — products, orders, payments and tracking are all managed in
+  this store's own admin. No EcoMate needed.
+- **EcoMate-connected** — the catalogue is managed in EcoMate and synced here
+  over **Bridge v1**; orders placed here are sent to EcoMate, where order
+  management, courier booking, manual-payment verification and Purchase
+  tracking happen.
+
+You can start standalone and connect later. Connecting does not require a
+reinstall — it is three values copied from this store into EcoMate.
+
+## Before you start
+
+- The store must be reachable over **HTTPS** at its public domain (EcoMate
+  calls the bridge endpoints and receives webhooks; plain HTTP or localhost
+  will not work for a live connection).
+- The outbox cron must be running (see
+  [getting-started.md](getting-started.md#cron-outbox-endpoint-required)) —
+  order webhooks are delivered through it.
+- You need access to the EcoMate tenant admin for the store you are connecting.
+
+## Step 1 — Generate keys in this store
+
+1. Sign in to this store's admin and open **EcoMate** (`/admin/connection`).
+2. Click **Generate keys**. This creates the bridge key and the webhook secret
+   together and shows the **Paste into EcoMate** card:
+   - **Bridge endpoint URL** — this store's public origin.
+   - **Bridge key** — EcoMate uses it as a bearer token when calling this store.
+   - **Webhook secret (required)** — shared secret used to sign order
+     webhooks. It is mandatory: EcoMate rejects unsigned order webhooks, so
+     always copy it over.
+3. Keep this tab open; you will paste the three values into EcoMate next.
+
+> Regenerating keys breaks the current connection until EcoMate is updated
+> with the new values. Only regenerate if a key may have leaked.
+
+## Step 2 — Add the store in EcoMate
+
+1. In the EcoMate tenant admin, go to **External Stores** and add a store of
+   type **Custom** (Bridge v1).
+2. Paste the bridge endpoint URL, bridge key and webhook secret from Step 1.
+3. Save and run EcoMate's connection test. EcoMate fetches this store's bridge
+   manifest (`/.well-known/ecomate-bridge`), verifies the key, and registers
+   its webhook callback URL with this store. Once the webhook is registered,
+   this store switches to connected mode automatically.
+4. In this store's admin, on the **EcoMate** page, also fill in the
+   **EcoMate API (contact-check)** card — EcoMate API base URL and store key —
+   and save. This enables the checkout contact check against EcoMate.
+
+## Step 3 — Test checklist
+
+On **Admin → EcoMate**, the **Status** card shows a live checklist. All four
+items should be ticked:
+
+- [ ] Bridge key + webhook secret generated
+- [ ] Webhook registered by EcoMate
+- [ ] EcoMate API base + store key saved (contact-check)
+- [ ] Connected mode active
+
+Then verify end to end:
+
+- [ ] In EcoMate, sync/publish a product — it appears in this store
+      (Admin → Products, and on the storefront).
+- [ ] Change a price or set a product out of stock in EcoMate — the store
+      reflects it after sync.
+- [ ] Place a test order on the storefront. Within one cron interval it
+      appears in EcoMate; the order's sync state in this store's
+      **Admin → Orders** shows delivered, and the **Sync and webhook log** on
+      the EcoMate page shows the delivery.
+- [ ] Cancel/complete/on-hold the order in EcoMate — the status updates here.
+- [ ] Place a test order paying by a manual gateway (e.g. bKash) — the
+      payment details arrive in EcoMate for verification (see below).
+
+If a webhook delivery fails, it stays in the outbox and retries with backoff.
+The EcoMate page shows outbox counts by status and a **Retry failed now**
+button; the sync/webhook log shows recent bridge activity for diagnosis.
+
+## What syncs
+
+**EcoMate → this store**
+
+- Products and variants (including variant delete), categories, media
+  (by URL), SEO fields, slug, weight and dimensions.
+- Stock **status** (in stock / out of stock) per product/variant.
+- Publication state and product deletion.
+- Order status updates: **cancelled, completed, on-hold**.
+- Configuration pushed by EcoMate where supported: currency, delivery
+  (shipping) config, coupons, and manual-payment verdicts (paid / rejected).
+  See [ecomate-bridge-extensions.md](ecomate-bridge-extensions.md) for the
+  extension shapes EcoMate implements on its side.
+- Currency follows EcoMate when connected (default BDT ৳); in standalone mode
+  it is set in **Admin → Settings**.
+
+**This store → EcoMate**
+
+- New orders (signed `order.created` webhook via the outbox), including
+  items by SKU, coupon code and discount, delivery charge, customer details,
+  manual-payment details and tracking attribution (below).
+- Order updates (`order.updated`) and product updates (`product.updated`)
+  webhook topics.
+
+In connected mode the synced catalogue is managed in EcoMate — edit products,
+prices and stock there, not in this store's admin. Content that is always
+local to this store (CMS pages, hero/homepage sections, testimonials, store
+locations) stays editable here under **Admin → Content**.
+
+## Limitations
+
+Shown live on the **Capabilities and limits** card (Admin → EcoMate):
+
+- **Stock is status only** (in/out). Quantities stay in EcoMate and are not
+  displayed on the storefront.
+- **Combo products are not supported over the bridge.**
+- **Order status from EcoMate** is limited to cancelled / completed / on-hold;
+  other statuses (confirmed, shipped, delivered, …) are managed in EcoMate and
+  do not push back yet. This store uses the same status set as EcoMate
+  (pending, confirmed, processing, on hold, shipped, delivered, completed,
+  cancelled, returned, refunded), so nothing mismatches when more targets are
+  enabled.
+- Cost price is not synced.
+
+## Tracking behaviour (automatic switch)
+
+Tracking pixel IDs (Meta, TikTok, GA4) are configured in
+**Admin → Settings**. What sends where switches automatically with the mode —
+you do not change any setting when connecting:
+
+- **Standalone:** this store sends everything, browser + server-side,
+  including **Purchase** (server-side Meta events use `META_CAPI_TOKEN`).
+- **EcoMate-connected:** pre-purchase events (PageView, ViewContent, AddToCart,
+  InitiateCheckout, Search) still send browser + server-side from this store,
+  but **Purchase is not sent from here** — EcoMate sends it according to its
+  own settings and timing. To make that Purchase event match the customer,
+  this store sends attribution data with the order (fbp, fbc, ttclid, gclid,
+  UTM parameters captured at checkout).
+
+`content_id` is the product **SKU** everywhere (falling back to the external
+ID), in both modes. This prevents double-counted Purchases: exactly one system
+sends Purchase, depending on the mode.
+
+## Manual payments in connected mode
+
+Cash on delivery and manual gateways (e.g. bKash, Nagad — configured in
+**Admin → Settings → Manual payment gateways**, each can be switched on/off)
+work the same at checkout in both modes. The difference is verification:
+
+- **Standalone:** verify manual payments in this store's admin
+  (dashboard shows "Payments to verify").
+- **Connected:** the payment details (gateway, transaction ID, sender number)
+  are submitted with the order to EcoMate. **Verification — approve or reject —
+  happens in the EcoMate tenant admin**, not here. EcoMate pushes the verdict
+  back and this store updates the order's payment status automatically.
+
+Do not verify the same payment in both places; in connected mode EcoMate is
+the source of truth for payment state.
+
+## Disconnecting
+
+Removing the store in EcoMate stops catalogue sync and order delivery; this
+store keeps running with its last synced catalogue. Regenerating keys here
+also effectively disconnects until EcoMate is updated. If you return to
+standalone operation permanently, review tracking (Purchase resumes sending
+from this store once connected mode is off) and manual-payment verification
+(it becomes this store's job again).

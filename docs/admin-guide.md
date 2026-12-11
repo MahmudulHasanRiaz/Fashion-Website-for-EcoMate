@@ -1,0 +1,155 @@
+# Admin guide
+
+The admin panel lives at `/admin` on your store domain (e.g.
+`https://yourstore.com/admin`). Sign in with the Owner account created in the
+setup wizard, or a staff account created by an Owner/Manager. On mobile the
+sections are reachable from the bottom navigation; on desktop from the sidebar.
+
+Sections: Dashboard · Orders · Products · Customers · Categories · Content ·
+Marketing · Users · Reports · EcoMate · Settings.
+
+## Dashboard
+
+At-a-glance store health:
+
+- **Today orders** and **Today revenue**.
+- **Pending orders** needing attention.
+- **Out of stock** count and **Published products** count.
+- **Payments to verify** (manual gateway payments awaiting verification in
+  standalone mode).
+- **Reviews to moderate**.
+- **EcoMate** connection state: *Connected* or *Standalone*.
+
+## Orders
+
+- List with search/filter by status; columns show order, customer, total,
+  payment, status and EcoMate sync state.
+- Order statuses match EcoMate's set: Pending, Confirmed, Processing, On hold,
+  Shipped, Delivered, Completed, Cancelled, Returned, Refunded.
+- Open an order for the detail view: items, customer and address, delivery
+  charge, coupon/discount, and payment state (method, gateway, transaction ID,
+  sender number for manual payments).
+- Update the order status from the detail view. In EcoMate-connected mode,
+  orders are delivered to EcoMate by webhook (watch the sync state; failures
+  retry automatically — see [ecomate-connection.md](ecomate-connection.md)),
+  and cancelled/completed/on-hold changes made in EcoMate flow back here.
+- **Invoice print:** from the order detail, open the invoice view and print —
+  an A4 invoice with your store name/logo.
+
+## Products
+
+- List with search by name or SKU, filter by status (Published/Draft) and
+  category; shows price, stock state and status.
+- **New product** / edit: name, slug, SKU, description, price and compare-at
+  price, category/brand/tags, images, variants (size/colour combinations with
+  their own SKU, price and stock), SEO fields. Prices are entered in taka and
+  stored as integer poisha.
+- In EcoMate-connected mode the catalogue is managed in EcoMate and synced
+  here; edit synced products in EcoMate (see
+  [ecomate-connection.md](ecomate-connection.md)). Stock from EcoMate is
+  in/out status only.
+- **Remove demo data:** if demo data was seeded, a button here removes all of
+  it in one click (with confirmation). Your own products are not touched.
+
+## Customers
+
+- List with search by name or phone; shows account type (registered/guest),
+  order count and total spent. Open a customer to see their order history.
+- **Blocked phone / IP:** block a phone number or IP address (with a reason)
+  to stop abusive orders at checkout; unblock from the same screen
+  (confirmation required).
+
+## Categories
+
+Manage the catalogue taxonomy: **Categories** (with parent categories for
+nesting), **Brands** and **Tags**. In connected mode, categories sync from
+EcoMate.
+
+## Content
+
+Everything editorial that is local to this store (in both modes):
+
+- **Pages** — CMS pages (About, policies, etc.): title, content, Draft/Published.
+- **Homepage blocks** — hero slides, homepage sections, banners, testimonials
+  and store locations. Add a block, set its title/text/image/link, save.
+
+## Marketing
+
+- **Coupons** — add a coupon code with type (percent/fixed), value and
+  conditions; customers apply it at checkout. In connected mode, coupons can
+  also be pushed from EcoMate (see
+  [ecomate-bridge-extensions.md](ecomate-bridge-extensions.md)).
+- **Size charts** — create size charts to show on product pages.
+- **Reviews moderation** — anyone can submit a product review; nothing shows
+  on the storefront until you **Approve** it here. **Reject** to discard.
+
+## Users & security
+
+- **Staff accounts** with fixed roles:
+  - **Owner** — full access, including users, settings and connection keys.
+  - **Manager** — day-to-day management below Owner level.
+  - **Staff** — limited operational access.
+  Role order is Owner > Manager > Staff; actions that need a higher role are
+  not available to lower roles.
+- **Create staff:** name, email, role and a temporary password (share it
+  securely; the user should change it after first sign-in).
+- **Set role** / **Deactivate** (with confirmation) for existing users.
+  Deactivated users can no longer sign in; their past activity remains.
+- **My security** (your own account):
+  - Change your password.
+  - **Two-factor authentication (2FA):** optional per user. Enable TOTP in the
+    security panel, scan the code with an authenticator app, and confirm.
+    Keep your recovery codes somewhere safe.
+  - **Revoke all my sessions** to sign out everywhere; Owners/Managers can
+    revoke another user's sessions.
+
+## Reports
+
+Basic sales reporting (detailed analytics live in EcoMate when connected):
+
+- Orders and revenue for today and recent periods, pending/cancelled counts,
+  published product count, and a "Needs attention" summary.
+- **CSV export:** Export products CSV, Export orders CSV, Export customers CSV
+  — downloads for spreadsheets, accounting or migration.
+
+## EcoMate
+
+Connection status and checklist, the values to paste into EcoMate (bridge
+endpoint, bridge key, webhook secret), EcoMate API base/store key for
+contact-check, capabilities and limits, webhook outbox state with
+**Retry failed now**, and the sync/webhook log. Full walkthrough:
+[ecomate-connection.md](ecomate-connection.md).
+
+## Settings
+
+- **Store** — store name, email, phone, address; currency code and symbol
+  (default BDT ৳; follows EcoMate when connected).
+- **Theme** — brand/accent colour, colour mode (light/dark/system), font,
+  logo and favicon (upload or URL), product image ratio. See
+  [theme-customisation.md](theme-customisation.md).
+- **Delivery** — two modes, same as EcoMate:
+  - *Customer picks option:* named shipping options/zones with charges
+    (e.g. Inside Dhaka ৳60, Outside Dhaka ৳120).
+  - *Auto by district:* charge is calculated from the customer's district
+    (per-district charges with a default), with district and thana/upazila
+    fields that can each be enabled and made required or optional.
+  - Free-delivery threshold (subtotal at/above which delivery is free;
+    0 disables). In connected mode, delivery config can be pushed from EcoMate.
+- **Payments** — Cash on delivery on/off; **manual payment gateways**
+  (add gateways such as bKash/Nagad with account type Personal/Agent, number
+  and customer instructions; each gateway can be switched on/off). In
+  connected mode, manual-payment verification happens in EcoMate, not here.
+- **Storage** — `local` (default; uploads in `public/uploads/`) or R2/S3:
+  driver, endpoint, bucket, access key ID, secret access key and public URL,
+  with **Save & test storage** to verify before relying on it. Secrets are
+  encrypted at rest and never shown back in plain text.
+- **SMTP** — host, port, username, password, from address, with **Save SMTP**
+  and **Send test**. If SMTP is not configured, email is simply off and orders
+  still work. (Order notifications in connected mode come from EcoMate.)
+- **SEO** — default SEO title and description.
+- **Tracking** — Meta Pixel ID, TikTok Pixel ID, GA4 ID. What sends from where
+  switches automatically between standalone and EcoMate-connected mode (see
+  [ecomate-connection.md](ecomate-connection.md#tracking-behaviour-automatic-switch)).
+
+Every settings card saves independently and reports success or the error.
+Destructive actions ask for confirmation.
