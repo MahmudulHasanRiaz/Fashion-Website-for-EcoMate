@@ -13,6 +13,7 @@ import { requireStaff } from "@/server/auth/session";
 import { maskPhone } from "@/lib/validate";
 import { orderSourceLabel } from "@/commerce/manual-order";
 import { btnCls } from "@/components/admin/ui";
+import { escapeLikePattern } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Orders" };
 
@@ -36,7 +37,7 @@ export default async function OrdersPage({ searchParams }: {
   const sp = await searchParams;
   const { q = "", status = "", payment = "", from = "", to = "" } = sp;
   const conds = [
-    q ? or(like(orders.number, `%${q}%`), like(orders.phone, `%${q}%`), like(orders.customerName, `%${q}%`)) : undefined,
+    q ? or(like(orders.number, `%${escapeLikePattern(q)}%`), like(orders.phone, `%${escapeLikePattern(q)}%`), like(orders.customerName, `%${escapeLikePattern(q)}%`)) : undefined,
     status ? eq(orders.status, status) : undefined,
     payment ? eq(orders.paymentStatus, payment) : undefined,
     from ? gte(orders.createdAt, new Date(`${from}T00:00:00`)) : undefined,

@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { AdminAlert, AdminEmptyState, Badge, ConfirmButton, Field, PageHeader, SavedBanner, SearchableSelect, btnCls, filterBarCls, filterFieldCls, filterFieldSmCls, filterSearchCls, inputCls, selectCls, tableCls, tableWrapCls, tdCls, tdNumCls, thCls, thNumCls, trCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
+import { escapeLikePattern } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 export default async function ProductsPage({ searchParams }: {
@@ -20,7 +21,7 @@ export default async function ProductsPage({ searchParams }: {
   const db = getDb();
   // All filters combine (AND) — search no longer silently ignores status.
   const conds = [
-    q ? or(like(products.name, `%${q}%`), like(products.sku, `%${q}%`)) : undefined,
+    q ? or(like(products.name, `%${escapeLikePattern(q)}%`), like(products.sku, `%${escapeLikePattern(q)}%`)) : undefined,
     status ? eq(products.status, status) : undefined,
     category ? eq(products.categoryId, category) : undefined,
     stock === "in" ? eq(products.inStock, true) : stock === "out" ? eq(products.inStock, false) : undefined,

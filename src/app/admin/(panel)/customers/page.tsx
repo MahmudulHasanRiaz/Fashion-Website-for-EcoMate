@@ -10,6 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, alertCls, filterBarCls, filterFieldCls, filterSearchCls, inputCls, selectCls, tableCls, tableWrapCls, tdCls, tdNumCls, thCls, thNumCls, trCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, ForbiddenState, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
+import { escapeLikePattern } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Customers" };
 export default async function CustomersPage({ searchParams }: {
@@ -21,7 +22,7 @@ export default async function CustomersPage({ searchParams }: {
   const { q = "", account = "", saved } = sp;
   const db = getDb();
   const conds = [
-    q ? or(like(customers.name, `%${q}%`), like(customers.phone, `%${q}%`), like(customers.email, `%${q}%`)) : undefined,
+    q ? or(like(customers.name, `%${escapeLikePattern(q)}%`), like(customers.phone, `%${escapeLikePattern(q)}%`), like(customers.email, `%${escapeLikePattern(q)}%`)) : undefined,
     account === "yes" ? isNotNull(customers.userId) : account === "guest" ? isNull(customers.userId) : undefined,
   ].filter(Boolean);
   const where = conds.length ? and(...conds) : undefined;

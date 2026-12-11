@@ -6,6 +6,7 @@ import { requireStaffPage } from "@/server/auth/session";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { AdminEmptyState, Card, Field, PageHeader, SubmitButton, filterBarCls, filterFieldCls, filterSearchCls, inputCls, selectCls } from "@/components/admin/ui";
 import { ClearFilters, Pagination, ResultsSummary } from "@/components/admin/list-ui";
+import { escapeLikePattern } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Audit log" };
 /** Owner-only admin audit log (audit M7): who changed gateways, coupons,
@@ -23,10 +24,10 @@ export default async function AuditPage({ searchParams }: {
   const from = sp.from ? new Date(`${sp.from}T00:00:00+06:00`) : null;
   const to = sp.to ? new Date(`${sp.to}T23:59:59+06:00`) : null;
   const conds = [
-    q ? or(like(adminAuditLog.action, `%${q}%`), like(adminAuditLog.target, `%${q}%`),
-      like(adminAuditLog.detail, `%${q}%`), like(adminAuditLog.actorEmail, `%${q}%`)) : undefined,
+    q ? or(like(adminAuditLog.action, `%${escapeLikePattern(q)}%`), like(adminAuditLog.target, `%${escapeLikePattern(q)}%`),
+      like(adminAuditLog.detail, `%${escapeLikePattern(q)}%`), like(adminAuditLog.actorEmail, `%${escapeLikePattern(q)}%`)) : undefined,
     action ? eq(adminAuditLog.action, action) : undefined,
-    actor ? like(adminAuditLog.actorEmail, `%${actor}%`) : undefined,
+    actor ? like(adminAuditLog.actorEmail, `%${escapeLikePattern(actor)}%`) : undefined,
     from && !Number.isNaN(from.getTime()) ? gte(adminAuditLog.createdAt, from) : undefined,
     to && !Number.isNaN(to.getTime()) ? lte(adminAuditLog.createdAt, to) : undefined,
   ].filter(Boolean);

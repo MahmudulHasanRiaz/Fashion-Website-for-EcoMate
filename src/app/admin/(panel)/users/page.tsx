@@ -10,6 +10,7 @@ import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { AdminAlert, AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, checkboxCls, filterBarCls, inputCls, selectCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 import { TwoFactorPanel } from "@/components/admin/TwoFactorPanel";
+import { escapeLikePattern } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Users" };
 export default async function UsersPage({ searchParams }: {
@@ -21,7 +22,7 @@ export default async function UsersPage({ searchParams }: {
   const db = getDb();
   const conds = [
     inArray(user.role, ["owner", "manager", "staff"]),
-    q ? or(like(user.name, `%${q}%`), like(user.email, `%${q}%`)) : undefined,
+    q ? or(like(user.name, `%${escapeLikePattern(q)}%`), like(user.email, `%${escapeLikePattern(q)}%`)) : undefined,
     role ? eq(user.role, role) : undefined,
   ].filter(Boolean);
   const where = and(...conds);

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ORDER_STATUS_LABELS, allowedNextStatuses, transitionRequiresManager, type OrderStatus } from "@/commerce/order-status";
 import { updateOrderStatus, verifyManualPayment } from "@/server/admin/actions";
 import { ConfirmButton, Field, SearchableSelect, SubmitButton } from "./ui";
+import { StepUpField } from "./step-up-field";
 
 const DESTRUCTIVE = new Set(["cancelled", "returned", "refunded"]);
 
@@ -54,12 +55,14 @@ export function OrderStatusForm({ number, status, canCancelRefund = true, paymen
 export function PaymentVerifyForm({ number }: { number: string }) {
   return (
     <div className="mt-3 flex flex-wrap gap-2">
-      <form action={verifyManualPayment}>
+      <form action={verifyManualPayment} className="grid gap-2">
+        <StepUpField />
         <input type="hidden" name="number" value={number} />
         <input type="hidden" name="decision" value="approve" />
         <SubmitButton admin>Approve payment</SubmitButton>
       </form>
-      <form action={verifyManualPayment}>
+      <form action={verifyManualPayment} className="grid gap-2">
+        <StepUpField />
         <input type="hidden" name="number" value={number} />
         <input type="hidden" name="decision" value="reject" />
         <ConfirmButton label="Reject" confirmLabel="Confirm reject"
