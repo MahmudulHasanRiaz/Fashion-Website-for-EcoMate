@@ -15,7 +15,7 @@ import { RowEditor } from "@/components/admin/list-ui";
 import { MediaPicker } from "@/components/admin/MediaPicker";
 import { GuardedForm } from "@/components/admin/guarded-form";
 import { StepUpField } from "@/components/admin/step-up-field";
-import { DistrictChargesEditor, StorageDriverFields, ThemeFields } from "@/components/admin/settings-controls";
+import { DistrictChargesEditor, LogoModeFields, StorageDriverFields, ThemeFields } from "@/components/admin/settings-controls";
 import { FONT_OPTIONS } from "@/theme/fonts";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
@@ -97,26 +97,21 @@ export default async function SettingsPage({ searchParams }: {
                 <Field label="Font" hint="Curated fonts, loaded automatically. Editorial options use a serif for headings.">
                   <SearchableSelect name="font" options={[...FONT_OPTIONS]} defaultValue={config.theme.font} placeholder="Select font" />
                 </Field>
+                <LogoModeFields storeName={config.storeName} brand={config.theme} />
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Logo upload"><input name="logoFile" type="file" accept="image/*" className={fileInputCls} /></Field>
-                  <Field label="Favicon upload"><input name="faviconFile" type="file" accept="image/*" className={fileInputCls} /></Field>
-                  <MediaPicker name="logo" label="Logo (library)" defaultValue={config.theme.logo} />
-                  <MediaPicker name="favicon" label="Favicon (library)" defaultValue={config.theme.favicon} />
+                  <Field label="Wide logo upload" hint="Name inside the artwork. Transparent PNG/WebP, wide (e.g. 600×140).">
+                    <input name="logoFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className={fileInputCls} /></Field>
+                  <Field label="Wide logo — dark mode (optional)" hint="Leave empty to use the light logo in dark mode too.">
+                    <input name="logoDarkFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className={fileInputCls} /></Field>
+                  <MediaPicker name="logo" label="Wide logo (library)" defaultValue={config.theme.logo} />
+                  <MediaPicker name="logoDark" label="Wide logo dark (library)" defaultValue={config.theme.logoDark} />
+                  <Field label="Icon / favicon upload" hint="Square mark. Also the browser tab and app icon.">
+                    <input name="faviconFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className={fileInputCls} /></Field>
+                  <Field label="Icon — dark mode (optional)" hint="Leave empty to use the light icon in dark mode too.">
+                    <input name="faviconDarkFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif" className={fileInputCls} /></Field>
+                  <MediaPicker name="favicon" label="Icon / favicon (library)" defaultValue={config.theme.favicon} />
+                  <MediaPicker name="faviconDark" label="Icon dark (library)" defaultValue={config.theme.faviconDark} />
                 </div>
-                {(config.theme.logo || config.theme.favicon) && (
-                  <div className="flex flex-wrap items-center gap-4">
-                    {config.theme.logo && (
-                      <span className="text-xs text-muted-foreground">Current logo
-                        <img src={config.theme.logo} alt="Current logo" className="mt-1 h-10 rounded border border-border object-contain p-1" />
-                      </span>
-                    )}
-                    {config.theme.favicon && (
-                      <span className="text-xs text-muted-foreground">Current favicon
-                        <img src={config.theme.favicon} alt="Current favicon" className="mt-1 h-10 w-10 rounded border border-border object-contain p-1" />
-                      </span>
-                    )}
-                  </div>
-                )}
               </ThemeFields>
             </GuardedForm>
           </Card>

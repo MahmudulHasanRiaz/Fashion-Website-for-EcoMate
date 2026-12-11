@@ -53,10 +53,10 @@ export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete
             className="animate-fade absolute inset-0 bg-black/55" />
           <div ref={dialogRef} role="alertdialog" aria-modal="true"
             aria-labelledby="confirm-title" aria-describedby={body ? "confirm-body" : undefined}
-            className="animate-sheet relative w-full max-w-sm rounded-2xl border border-border bg-background p-5 shadow-lg">
-            <h2 id="confirm-title" className="text-lg font-bold">{title ?? `${label}?`}</h2>
-            {body ? <p id="confirm-body" className="mt-2 text-sm text-muted-foreground">{body}</p> : null}
-            <div className="mt-5 flex flex-wrap justify-end gap-2">
+            className="animate-sheet relative w-full max-w-sm rounded-2xl border border-border bg-background p-4 shadow-lg sm:p-5">
+            <h2 id="confirm-title" className="text-base font-bold sm:text-lg">{title ?? `${label}?`}</h2>
+            {body ? <p id="confirm-body" className="mt-1.5 text-sm text-muted-foreground">{body}</p> : null}
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button type="button" data-autofocus className={ghost} onClick={() => setOpen(false)}>Cancel</button>
               <SubmitButton variant="danger" admin={admin} pendingLabel="Working...">{confirmLabel}</SubmitButton>
             </div>

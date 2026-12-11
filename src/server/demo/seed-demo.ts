@@ -15,6 +15,8 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db";
 import { seedLegalPages } from "../content/legal-seed";
+import { planDemoBrand } from "@/theme/logo";
+import { loadRawSetting, saveSetting } from "../settings/load";
 
 export const DEMO_CATEGORIES: [slug: string, name: string, parent: string | null][] = [
   ["women", "Women", null], ["women-kurti", "Kurti", "women"], ["women-dress", "Dresses", "women"],
@@ -64,8 +66,12 @@ export const DEMO_PAGES: [title: string, slug: string, body: string][] = [
   ["About us", "about", "## Everyday fashion for Bangladesh\n\nQuality fabrics, fair prices, cash on delivery all over the country.\n\n- New styles every season\n- Easy size exchange within 7 days\n- Cash on delivery, no advance needed"],
 ];
 export const DEMO_BLOCKS: [type: string, title: string, body: string, sort: number, image?: string, link?: string][] = [
-  ["hero", "Wear it your way", "New season styles for women, men and kids — cash on delivery all over Bangladesh.", 0, "/demo/summer-midi-dress-1.svg", "/shop"],
-  ["hero", "Eid collection", "Festive panjabi, kurti and saree for the whole family.", 1, "/demo/premium-panjabi-ivory-1.svg", "/shop?tag=eid"],
+  // Hero slides deliberately have NO image: demo placeholders are product
+  // art and must never sit behind hero copy (old copies baked the product
+  // name into the SVG). No image = designed gradient panel; the merchant
+  // adds a real landscape photo in Admin → Content.
+  ["hero", "Wear it your way", "New season styles for women, men and kids — cash on delivery all over Bangladesh.", 0, undefined, "/shop"],
+  ["hero", "Eid collection", "Festive panjabi, kurti and saree for the whole family.", 1, undefined, "/shop?tag=eid"],
   ["section", "Eid collection", "Festive pieces for the whole family.", 0],
   ["testimonial", "Fatema, Dhaka", "Fabric quality is excellent and delivery was fast.", 0],
   ["testimonial", "Arif, Chattogram", "Size fit perfectly. Easy exchange when I needed a bigger size.", 1],
@@ -137,8 +143,24 @@ async function queryRows(query: ReturnType<typeof sql>): Promise<Row[]> {
   return result as unknown as Row[];
 }
 
+/** Example "Eco Fashion" brand (public/brand/*.svg), insert-only: fills
+ *  empty logo fields so the logo setup is visible, never overwrites a
+ *  merchant's own brand or store name. Runs even when the demo catalogue
+ *  is already present, so existing demo installs pick the logo up. */
+async function seedDemoBrand(): Promise<void> {
+  const [theme, storeName] = await Promise.all([
+    loadRawSetting<Record<string, unknown>>("theme"),
+    loadRawSetting<string>("store_name"),
+  ]);
+  const patch = planDemoBrand(theme, storeName);
+  if (!patch) return;
+  await saveSetting("theme", patch.theme);
+  if (patch.storeName) await saveSetting("store_name", patch.storeName);
+}
+
 export async function seedDemoData(): Promise<DemoSeedResult> {
   const db = getDb();
+  await seedDemoBrand();
   const now = new Date();
   const [cats, brands, tags, products, pages, coupons, gateways, zones, blocks] = await Promise.all([
     queryRows(sql`SELECT id, slug FROM categories`),

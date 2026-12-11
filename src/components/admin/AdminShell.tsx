@@ -11,6 +11,8 @@ import { adminSectionsForRole, canAccessAdminSection, requiredRoleForAdminPath }
 import { confirmLeaveUnsaved } from "./guarded-form";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { skipLinkCls } from "@/components/ui/classes";
+import { BrandIcon, BrandLogo } from "@/components/brand/BrandLogo";
+import type { BrandLogoSettings } from "@/theme/logo";
 
 /** ThemeToggle is a 44px button; in a 17px icon column it overflowed onto
  *  the "Appearance" label. Pin it to the icon column and stretch its hit
@@ -30,8 +32,9 @@ const ICONS: Record<string, typeof LayoutDashboard> = {
 
 export interface AdminUser { name: string; email: string; role: string }
 
-export function AdminShell({ children, notice, user }: {
+export function AdminShell({ children, notice, user, storeName = "Store Admin", brand }: {
   children: React.ReactNode; notice?: string; user?: AdminUser;
+  storeName?: string; brand?: BrandLogoSettings;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -69,7 +72,13 @@ export function AdminShell({ children, notice, user }: {
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-svh w-16 overflow-y-auto shrink-0 flex-col border-r border-border p-2 md:flex lg:w-56 lg:p-4 print:hidden">
-        <p className="truncate px-2 text-center text-base font-bold lg:text-left"><span className="lg:hidden" aria-hidden>S</span><span className="sr-only lg:not-sr-only">Store Admin</span></p>
+        <Link href="/admin" title={storeName} aria-label={`${storeName} admin`}
+          className="flex min-h-10 items-center justify-center rounded-md px-1 focus-visible:outline-2 focus-visible:outline-ring lg:justify-start lg:px-2">
+          {brand ? (<>
+            <span className="lg:hidden"><BrandIcon storeName={storeName} brand={brand} /></span>
+            <span className="hidden min-w-0 lg:block"><BrandLogo storeName={storeName} brand={brand} size="admin" /></span>
+          </>) : <span className="truncate text-base font-bold">{storeName}</span>}
+        </Link>
         <nav className="mt-4 flex flex-col gap-0.5 text-sm" aria-label="Admin">
           {items.map(({ href, label, Icon }) => (
             <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined}

@@ -410,7 +410,9 @@ export interface ProductDetail extends ProductSummary {
   seoTitle: string | null; seoDescription: string | null; updatedAt: string | null;
   brand: string | null; categorySlug: string | null;
   images: string[]; tags: string[];
-  variants: { id: string; sku: string; size: string | null; colour: string | null; price: number; compareAtPrice: number | null; stockQty: number; stockStatus: string }[];
+  /** Same images with colour/variant links for the smart PDP gallery. */
+  imageMeta: { id: string; url: string; alt: string | null; colour: string | null; variantId: string | null }[];
+  variants: { id: string; externalId: string | null; sku: string; size: string | null; colour: string | null; price: number; compareAtPrice: number | null; stockQty: number; stockStatus: string }[];
 }
 export const getProduct = cache(async (slug: string): Promise<ProductDetail | null> => {
   if (!isDbConfigured()) return null;
@@ -419,7 +421,7 @@ export const getProduct = cache(async (slug: string): Promise<ProductDetail | nu
     WHERE p.slug = ${slug} AND p.status='published' LIMIT 1`);
   if (!p) return null;
   const [imgs, vars, tgs] = await Promise.all([
-    rows(sql`SELECT url FROM media WHERE product_id = ${String(p.id)} ORDER BY sort_order`),
+    rows(sql`SELECT id, url, alt, colour, variant_id FROM media WHERE product_id = ${String(p.id)} ORDER BY sort_order`),
     rows(sql`SELECT * FROM variants WHERE product_id = ${String(p.id)} ORDER BY size, colour`),
     rows(sql`SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id WHERE pt.product_id = ${String(p.id)}`),
   ]);
@@ -433,9 +435,15 @@ export const getProduct = cache(async (slug: string): Promise<ProductDetail | nu
     brand: p.brand_name ? String(p.brand_name) : null,
     categorySlug: p.category_slug ? String(p.category_slug) : null,
     images: imgs.map((i) => String(i.url)),
+    imageMeta: imgs.map((i) => ({
+      id: String(i.id), url: String(i.url), alt: i.alt ? String(i.alt) : null,
+      colour: i.colour ? String(i.colour) : null,
+      variantId: i.variant_id ? String(i.variant_id) : null,
+    })),
     tags: tgs.map((t) => String(t.name)),
     variants: vars.map((v) => ({
-      id: String(v.id), sku: String(v.sku), size: v.size ? String(v.size) : null,
+      id: String(v.id), externalId: v.external_id ? String(v.external_id) : null,
+      sku: String(v.sku), size: v.size ? String(v.size) : null,
       colour: v.colour ? String(v.colour) : null, price: Number(v.price),
       compareAtPrice: v.compare_at_price === null ? null : Number(v.compare_at_price),
       stockQty: Number(v.stock_qty), stockStatus: String(v.stock_status),

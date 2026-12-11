@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Banknote, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import { ProductRail } from "@/components/storefront/ProductRail";
-import { HeroCarousel } from "@/components/storefront/HeroCarousel";
+import { HeroCarousel, heroImageSrc } from "@/components/storefront/HeroCarousel";
+import { fillTemplate } from "@/features/content/site-content";
 import { categoryTree, listProducts } from "@/server/catalog/queries";
 import { loadStoreConfig } from "@/server/settings/load";
 import { activeBlocks } from "@/server/content/queries";
@@ -14,11 +15,12 @@ import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { cardCls, containerWide, sectionCls, sectionHeadingCls } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
 
-function SectionHeading({ title, href }: { title: string; href?: string }) {
+function SectionHeading({ title, href, viewAllLabel }: { title: string; href?: string; viewAllLabel: string }) {
+  if (!title && !(href && viewAllLabel)) return null;
   return (
     <div className={sectionHeadingCls}>
-      <h2 className="min-w-0 break-words text-lg leading-tight sm:text-xl">{title}</h2>
-      {href ? <Link href={href} className="flex min-h-11 shrink-0 items-center text-sm font-semibold underline hover:text-brand">View all</Link> : null}
+      {title ? <h2 className="min-w-0 break-words text-lg leading-tight sm:text-xl">{title}</h2> : <span />}
+      {href && viewAllLabel ? <Link href={href} className="flex min-h-11 shrink-0 items-center text-sm font-semibold underline hover:text-brand">{viewAllLabel}</Link> : null}
     </div>
   );
 }
@@ -47,10 +49,11 @@ export default async function HomePage() {
   // Max two product sections on home (audit: three look-alike sections
   // buried the page). Priority Featured → New in → Best sellers; a thin
   // catalogue simply shows fewer, never repeats.
+  const c = config.content;
   const productSections = [
-    { key: "featured", title: "Featured", href: "/shop?sort=featured", items: featured, layout: "rail" as const },
-    { key: "newest", title: "New in", href: "/shop?sort=newest", items: newest, layout: "grid" as const },
-    { key: "best", title: "Best sellers", href: "/shop?sort=best-selling", items: bestSellers, layout: "rail" as const },
+    { key: "featured", title: c.homeFeaturedTitle, href: "/shop?sort=featured", items: featured, layout: "rail" as const },
+    { key: "newest", title: c.homeNewTitle, href: "/shop?sort=newest", items: newest, layout: "grid" as const },
+    { key: "best", title: c.homeBestTitle, href: "/shop?sort=best-selling", items: bestSellers, layout: "rail" as const },
   ].filter((sec) => sec.items.length > 0).slice(0, 2);
   // Collection sections (e.g. "Eid collection") hide when nothing matches:
   // resolve the section link's tag/category/sale filter, and treat an
@@ -87,13 +90,16 @@ export default async function HomePage() {
   const roots = allRoots.slice(0, 12);
   const hasProducts = newestRes.total > 0;
   const promo = banners[0];
+  // Trust copy is admin-editable (Content → Site copy); empty title hides
+  // the item, empty body hides just the sub-line.
   const trust = [
-    ...(config.codEnabled ? [{ Icon: Banknote, title: "Cash on delivery", body: "Pay at your door" }] : []),
-    { Icon: Truck, title: "Nationwide delivery", body: config.shipping.freeDeliveryMin > 0
-      ? `Free over ${formatMoney(config.shipping.freeDeliveryMin, config.currency.symbol)}` : "All 64 districts" },
-    { Icon: RotateCcw, title: "Easy size exchange", body: "Within 7 days" },
-    { Icon: ShieldCheck, title: "Check before paying", body: "Inspect on delivery" },
-  ];
+    ...(config.codEnabled ? [{ Icon: Banknote, title: c.trustCodTitle, body: c.trustCodBody }] : []),
+    { Icon: Truck, title: c.trustDeliveryTitle, body: config.shipping.freeDeliveryMin > 0
+      ? fillTemplate(c.trustDeliveryBodyFree, { amount: formatMoney(config.shipping.freeDeliveryMin, config.currency.symbol) })
+      : c.trustDeliveryBody },
+    { Icon: RotateCcw, title: c.trustExchangeTitle, body: c.trustExchangeBody },
+    { Icon: ShieldCheck, title: c.trustInspectTitle, body: c.trustInspectBody },
+  ].filter((t) => t.title.trim());
   const orgSchema = {
     "@context": "https://schema.org", "@type": "Organization",
     name: config.storeName, url: absoluteUrl("/"),
@@ -115,6 +121,11 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(orgSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(websiteSchema) }} />
       <HeroCarousel storeName={config.storeName}
+        content={{
+          fallbackTitle: c.heroFallbackTitle, fallbackBody: c.heroFallbackBody,
+          ctaShopNow: c.heroCtaShopNow, ctaSale: c.heroCtaSale,
+          ctaCollection: c.heroCtaCollection, ctaCategories: c.heroCtaCategories,
+        }}
         slides={heroes.map((h) => ({ id: h.id, title: h.title, body: h.body, image: h.image, link: h.link }))} />
 
       {promo ? (
@@ -125,29 +136,31 @@ export default async function HomePage() {
         </Link>
       ) : null}
 
+      {trust.length > 0 && (
       <section aria-label="Why shop with us"
-        className={`mt-4 grid grid-cols-2 border-y border-border md:mt-6 ${trust.length === 3 ? "md:grid-cols-3" : "md:grid-cols-4"}`}>
+        className={`mt-4 grid grid-cols-2 border-y border-border md:mt-6 ${trust.length === 1 ? "md:grid-cols-1" : trust.length === 2 ? "md:grid-cols-2" : trust.length === 3 ? "md:grid-cols-3" : "md:grid-cols-4"}`}>
         {trust.map(({ Icon, title, body }, i) => (
           <div key={title} className={`flex items-start gap-2.5 px-3 py-3.5 sm:px-4 ${i % 2 === 1 ? "border-l border-border" : ""} ${i >= 2 ? "border-t border-border md:border-t-0" : ""} ${i > 0 ? "md:border-l md:border-border" : ""} ${trust.length === 3 && i === 2 ? "col-span-2 md:col-span-1" : ""}`}>
             <Icon size={18} aria-hidden className="mt-0.5 shrink-0 text-muted-foreground" />
             <span className="min-w-0">
               <span className="block break-words text-sm font-semibold leading-snug">{title}</span>
-              <span className="mt-0.5 block break-words text-[13px] leading-snug tabular-nums text-muted-foreground">{body}</span>
+              {body ? <span className="mt-0.5 block break-words text-[13px] leading-snug tabular-nums text-muted-foreground">{body}</span> : null}
             </span>
           </div>
         ))}
       </section>
+      )}
 
       {roots.length > 0 && (
         <section className={sectionCls}>
-          <SectionHeading title="Shop by category" href="/categories" />
-          <div className={`mt-4 grid gap-3 sm:gap-4 ${
+          <SectionHeading title={c.homeCategoriesTitle} href="/categories" viewAllLabel={c.homeViewAllLabel} />
+          <div className={`-mx-2 mt-3 grid gap-1.5 sm:mx-0 sm:mt-4 sm:gap-4 ${
             roots.length === 1 ? "max-w-md grid-cols-1"
             : roots.length === 2 ? "grid-cols-2 lg:max-w-3xl"
             : "grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"}`}>
             {roots.map((c) => (
               <Link key={c.id} href={`/shop?category=${c.slug}`}
-                className="group relative aspect-square overflow-hidden rounded-lg bg-surface sm:aspect-[4/5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                className="group relative aspect-square overflow-hidden rounded-md bg-surface sm:aspect-[4/5] sm:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 {c.image ? (
                   <img src={c.image} alt="" loading="lazy" decoding="async"
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-(--motion-slow) group-hover:scale-105 motion-reduce:transform-none" />
@@ -168,15 +181,15 @@ export default async function HomePage() {
 
       {!hasProducts && (
         <section className={sectionCls}>
-          <EmptyState title="No products yet"
-            body={`${config.storeName} is getting ready. Message us and we will tell you when the first collection lands.`}
+          <EmptyState title={c.homeEmptyTitle}
+            body={fillTemplate(c.homeEmptyBody, { store: config.storeName }) || undefined}
             actionHref="/contact" actionLabel="Contact us" />
         </section>
       )}
 
       {productSections[0] && (
         <section className={sectionCls}>
-          <SectionHeading title={productSections[0].title} href={productSections[0].href} />
+          <SectionHeading title={productSections[0].title} href={productSections[0].href} viewAllLabel={c.homeViewAllLabel} />
           {productSections[0].layout === "grid" ? (
             <div className={`mt-4 ${PRODUCT_GRID}`}>
               {productSections[0].items.map((p) => <ProductCard key={p.id} product={p} />)}
@@ -189,16 +202,18 @@ export default async function HomePage() {
 
       {sections.map((sec) => (
         <section key={sec.id} className="relative mt-6 overflow-hidden rounded-lg bg-surface px-5 py-8 text-center md:mt-10 md:py-12">
-          {sec.image ? (
+          {heroImageSrc(sec.image) ? (
             <>
-              <img src={sec.image} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+              <img src={heroImageSrc(sec.image)!} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
               <div aria-hidden className="absolute inset-0 bg-black/50" />
             </>
           ) : null}
-          <div className={`relative ${sec.image ? "text-white" : ""}`}>
+          <div className={`relative ${heroImageSrc(sec.image) ? "text-white" : ""}`}>
             <h2 className="text-balance break-words text-xl font-bold leading-tight sm:text-2xl">{sec.title}</h2>
-            {sec.body && <p className={`mx-auto mt-2 max-w-md break-words ${sec.image ? "text-white/90" : "text-muted-foreground"}`}>{sec.body}</p>}
-            <Link href={sec.link || (/\beid\b/i.test(sec.title) ? "/shop?tag=eid" : "/shop")} className={buttonClasses(sec.image ? "accent" : "primary", "mt-5")}>Explore</Link>
+            {sec.body && <p className={`mx-auto mt-2 max-w-md break-words ${heroImageSrc(sec.image) ? "text-white/90" : "text-muted-foreground"}`}>{sec.body}</p>}
+            {c.homeExploreLabel ? (
+              <Link href={sec.link || (/\beid\b/i.test(sec.title) ? "/shop?tag=eid" : "/shop")} className={buttonClasses(heroImageSrc(sec.image) ? "accent" : "primary", "mt-5")}>{c.homeExploreLabel}</Link>
+            ) : null}
           </div>
         </section>
       ))}
@@ -206,7 +221,7 @@ export default async function HomePage() {
 
       {productSections[1] && (
         <section className={sectionCls}>
-          <SectionHeading title={productSections[1].title} href={productSections[1].href} />
+          <SectionHeading title={productSections[1].title} href={productSections[1].href} viewAllLabel={c.homeViewAllLabel} />
           {productSections[1].layout === "grid" ? (
             <div className={`mt-4 ${PRODUCT_GRID}`}>
               {productSections[1].items.map((p) => <ProductCard key={p.id} product={p} />)}
@@ -219,7 +234,7 @@ export default async function HomePage() {
 
       {testimonials.length > 0 && (
         <section className="mt-10 md:mt-14">
-          <h2 className="text-lg leading-tight sm:text-xl">Loved by customers</h2>
+          {c.homeTestimonialsTitle ? <h2 className="text-lg leading-tight sm:text-xl">{c.homeTestimonialsTitle}</h2> : null}
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {testimonials.map((t) => (
               <figure key={t.id} className={`${cardCls} flex flex-col`}>

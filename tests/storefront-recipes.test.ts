@@ -27,13 +27,13 @@ describe("storefront recipes", () => {
   });
 
   it("one card/summary/alert/chip geometry, radius <= lg", () => {
-    expect(cardCls).toBe("rounded-lg border border-border bg-surface-raised p-4 sm:p-5");
+    expect(cardCls).toBe("rounded-lg border border-border bg-surface-raised p-3 sm:p-3.5 lg:p-4");
     expect(summaryCls).toContain(cardCls);
     expect(summaryCls).toContain("lg:sticky");
     expect(summaryCls).toContain("lg:max-h-");
     for (const tone of ["danger", "success", "warning", "info"] as const) {
       expect(alertCls(tone)).toContain(`border-${tone} bg-${tone}-surface`);
-      expect(alertCls(tone)).toContain("rounded-lg border px-3.5 py-3 text-sm");
+      expect(alertCls(tone)).toContain("rounded-lg border px-3 py-2 text-sm");
     }
     expect(chipCls(true)).toContain("bg-brand");
     expect(chipCls(false)).toContain("border-border-strong");
@@ -43,10 +43,11 @@ describe("storefront recipes", () => {
     }
   });
 
-  it("controls share 44px height; numbers are tabular; breadcrumb compact", () => {
-    expect(qtyBtnCls).toContain("h-11 w-11");
+  it("controls share 40/44px height; numbers are tabular; breadcrumb compact", () => {
+    expect(qtyBtnCls).toContain("h-10 w-10");
+    expect(qtyBtnCls).toContain("md:h-11 md:w-11");
     expect(numCls).toBe("tabular-nums");
-    expect(breadcrumbLinkCls).toContain("min-h-8");
+    expect(breadcrumbLinkCls).toContain("min-h-7");
     expect(textareaCls).toContain("!h-auto");
     expect(toolbarStickyCls).toContain("sticky");
     expect(toolbarStickyCls).toContain("z-(--z-toolbar)");

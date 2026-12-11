@@ -13,6 +13,7 @@ import { PRODUCT_GRID, type ProductSummary } from "@/features/catalog/types";
 import { SearchTrack } from "@/components/storefront/SearchTrack";
 import { AutoSubmitSelect } from "@/components/storefront/ShopFilters";
 import { chipCls, containerWide } from "@/components/storefront/recipes";
+import { loadStoreConfig } from "@/server/settings/load";
 export const dynamic = "force-dynamic";
 export const metadata = { robots: { index: false, follow: false }, title: "Search" };
 
@@ -66,6 +67,7 @@ export default async function SearchPage({ searchParams }: {
   searchParams: Promise<{ q?: string; page?: string; sort?: string }>;
 }) {
   const { q = "", page: pageRaw, sort: sortRaw } = await searchParams;
+  const content = (await loadStoreConfig()).content;
   const query = q.trim();
   const sort = (SEARCH_SORTS.some((s) => s.value === sortRaw) ? sortRaw : "relevance") as SearchSort;
   // Load-more: `page` = pages loaded cumulatively (list grows in place,
@@ -150,7 +152,7 @@ export default async function SearchPage({ searchParams }: {
             </section>
           ) : (
             <div className="mt-8">
-              <EmptyState title="Nothing to search yet" body="Products will appear here once the catalogue is ready."
+              <EmptyState title={content.emptySearchTitle} body={content.emptySearchBody || undefined}
                 actionHref="/contact" actionLabel="Contact us" />
             </div>
           )}
@@ -204,7 +206,7 @@ export default async function SearchPage({ searchParams }: {
                 </p>
                 {hasMore && (
                   <Link href={hrefWith({ page: String(nextPage) })} scroll={false}
-                    className={buttonClasses("outline", "!h-11 w-full max-w-sm rounded-md")}>
+                    className={buttonClasses("outline", "w-full max-w-sm rounded-md")}>
                     Load more results
                   </Link>
                 )}

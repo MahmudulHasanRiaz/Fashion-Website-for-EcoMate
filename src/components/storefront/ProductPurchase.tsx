@@ -10,6 +10,8 @@ import {
   ShoppingBag,
   Truck,
   X,
+  ChevronLeft,
+  ChevronRight,
   Zap,
   ZoomIn,
 } from "lucide-react";
@@ -25,12 +27,20 @@ import {
 import type { ShippingConfig } from "@/commerce/shipping";
 import { deliverySummaryLines, initialVariantChoice, priceRange } from "@/features/checkout/ux";
 import { isMultiColour, swatchColour } from "@/features/catalog/colour-swatch";
+import {
+  colourImage,
+  colourThumbs,
+  orderVariantImages,
+  variantGalleryImages,
+} from "@/features/catalog/variant-images";
+import { ColourChip } from "./ColourChip";
 import { buttonClasses } from "@/components/ui/classes";
 import { RichText } from "./RichText";
 import { qtyBtnCls, qtyCountCls } from "./recipes";
 import { sortSizes, sortVariantsBySize } from "./size-order";
 import { track } from "./track";
 import { PDP_SIZES, srcSetFor } from "@/lib/image";
+import { useSiteContent } from "./SiteContentProvider";
 
 export interface PurchaseInfo {
   codEnabled: boolean;
@@ -44,6 +54,7 @@ export interface PurchaseInfo {
 
 export function ProductPurchase({ product, info }: { product: ProductDetail; info: PurchaseInfo }) {
   const { add, wishlist, toggleWishlist, currencySymbol } = useCart();
+  const content = useSiteContent();
   const router = useRouter();
   // Canonical size order (S, M, L, XL…), not SQL alphabetical (L, M, S, XL).
   // Size and colour are NOT preselected when there is a real choice
@@ -74,7 +85,9 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   const [zoomOpen, setZoomOpen] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const [ctaVisible, setCtaVisible] = useState(true);
+  const [nearEnd, setNearEnd] = useState(false);
   const galleryRef = useRef<HTMLDivElement>(null);
+  const thumbStripRef = useRef<HTMLDivElement>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
   // Exact combination only — never fall back to a different variant.
   const variant = findVariant(product.variants, size, colour);
@@ -91,6 +104,47 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   const off = variant ? discountPercent(variant.price, variant.compareAtPrice) : null;
   const wished = wishlist.includes(product.id);
   const lowStock = inStock && variant && variant.stockQty > 0 && variant.stockQty <= 5;
+  // Smart variant images. With colour variants and a colour chosen, the
+  // main gallery holds only that colour's photos (count reads 1/3 for
+  // three reds; shared/full gallery is the fallback when unlinked).
+  // Before a colour is chosen — and for no/single-colour products — the
+  // full gallery shows, selected-variant photos first.
+  const hasColourVariants = colours.length > 1;
+  const gallery = useMemo(
+    () =>
+      hasColourVariants && colour
+        ? variantGalleryImages(
+            product.imageMeta,
+            { variantId: variant?.id, variantExternalId: variant?.externalId, colour },
+            product.variants,
+          )
+        : orderVariantImages(
+            product.imageMeta,
+            { variantId: variant?.id, variantExternalId: variant?.externalId, colour },
+            product.variants,
+          ),
+    [product, variant, colour, hasColourVariants],
+  );
+  const thumbs = useMemo(
+    () => (hasColourVariants ? colourThumbs(product.imageMeta, colours, product.variants) : []),
+    [product, colours, hasColourVariants],
+  );
+  const selectColour = (c: string) => {
+    setColour(c);
+    setColourPrompt(false);
+    setQty(1);
+  };
+  // Eager-load each colour's first photo so switching colour never flashes
+  // a blank frame; the rest stay lazy.
+  const eagerUrls = useMemo(() => {
+    const urls = new Set<string>(gallery[0] ? [gallery[0].url] : []);
+    for (const c of colours) {
+      const first = colourImage(product.imageMeta, c, product.variants);
+      if (first) urls.add(first.url);
+    }
+    return urls;
+  }, [gallery, colours, product]);
+  const activeImage = gallery[Math.min(img, Math.max(0, gallery.length - 1))];
 
   const viewedRef = useRef("");
   useEffect(() => {
@@ -106,6 +160,38 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
       },
     ]);
   }, [product]);
+  const selectionKey = `${colour ?? ""}|${size ?? ""}`;
+  const prevSelectionRef = useRef(selectionKey);
+  useEffect(() => {
+    if (prevSelectionRef.current === selectionKey) return;
+    prevSelectionRef.current = selectionKey;
+    setImg(0);
+    if (galleryRef.current) galleryRef.current.scrollLeft = 0;
+  }, [selectionKey]);
+  // Sticky bar must never cover the review submit / footer links: hide
+  // it while the reviews section or footer is on screen.
+  useEffect(() => {
+    const targets = [document.getElementById("reviews"), document.querySelector("footer")]
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (!targets.length) return;
+    const seen = new Map<Element, boolean>();
+    const obs = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) seen.set(e.target, e.isIntersecting);
+        setNearEnd([...seen.values()].some(Boolean));
+      },
+      { threshold: 0.05 },
+    );
+    targets.forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, []);
+  // Colour selector below -> keep the active colour thumb in view.
+  useEffect(() => {
+    if (!colour) return;
+    thumbStripRef.current
+      ?.querySelector<HTMLElement>(`[data-colour-thumb="${CSS.escape(colour)}"]`)
+      ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [colour]);
   useEffect(() => {
     const el = ctaRef.current;
     if (!el) return;
@@ -121,13 +207,15 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setZoomOpen(false);
+      if (e.key === "ArrowRight") setImg((i) => Math.min(gallery.length - 1, i + 1));
+      if (e.key === "ArrowLeft") setImg((i) => Math.max(0, i - 1));
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
       document.removeEventListener("keydown", onKey);
     };
-  }, [zoomOpen]);
+  }, [zoomOpen, gallery.length]);
 
   const goToImage = (i: number) => {
     setImg(i);
@@ -159,7 +247,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
         size: variant.size,
         colour: variant.colour,
         price: variant.price,
-        image: product.images[0] ?? "",
+        image: gallery[0]?.url ?? product.images[0] ?? "",
         qty: Math.min(qty, maxQty),
       },
       el,
@@ -194,6 +282,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   const deliveryLines = deliverySummaryLines(info.shipping, {
     codEnabled: info.codEnabled,
     format: (poisha) => formatMoney(poisha, currencySymbol),
+    content,
   });
   const sizeCls = (selected: boolean, state: string) =>
     `min-h-11 min-w-11 rounded-md border px-3 py-2 text-sm font-medium [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
@@ -219,9 +308,11 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
             className="-mx-4 flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] sm:mx-0 sm:rounded-lg [&::-webkit-scrollbar]:hidden"
             aria-label="Product images"
           >
-            {(product.images.length ? product.images : [""]).map((src, i) => (
+            {(gallery.length ? gallery : [null]).map((image, i) => {
+              const src = image?.url ?? "";
+              return (
               <div
-                key={src || i}
+                key={image?.id ?? i}
                 className="product-image relative w-full shrink-0 snap-center overflow-hidden bg-surface"
               >
                 {src ? (
@@ -229,9 +320,16 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
                     src={src}
                     srcSet={srcSetFor(src, [480, 640, 828, 1080, 1280])}
                     sizes={PDP_SIZES}
-                    alt={i === 0 ? product.name : `${product.name} — image ${i + 1}`}
+                    alt={
+                      image?.alt ||
+                      (image?.colour
+                        ? `${product.name} — ${image.colour}`
+                        : i === 0
+                          ? product.name
+                          : `${product.name} — image ${i + 1}`)
+                    }
                     fetchPriority={i === 0 ? "high" : undefined}
-                    loading={i === 0 ? undefined : "lazy"}
+                    loading={eagerUrls.has(src) ? "eager" : "lazy"}
                     decoding="async"
                     className="absolute inset-0 h-full w-full object-cover"
                   />
@@ -241,9 +339,10 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
-          {product.images.length > 0 && (
+          {gallery.length > 0 && (
             <button
               aria-label="Zoom image"
               onClick={() => {
@@ -255,24 +354,90 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
               <ZoomIn size={18} aria-hidden />
             </button>
           )}
-          {product.images.length > 1 && (
-            <span className="absolute bottom-3 left-3 rounded-md bg-black/60 px-2.5 py-1 text-xs font-semibold tabular-nums text-white">
-              {img + 1} / {product.images.length}
+          {gallery.length > 0 && (gallery.length > 1 || (hasColourVariants && colour)) && (
+            <span className="absolute bottom-3 left-3 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">
+              {Math.min(img, gallery.length - 1) + 1}/{gallery.length}
             </span>
           )}
         </div>
-        {product.images.length > 1 && (
+        {hasColourVariants ? (
+          <div
+            ref={thumbStripRef}
+            className="mt-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="group"
+            aria-label="Choose colour"
+          >
+            {/* w-max + min-w-full + justify-center: centred when the
+                colours fit, cleanly scrollable when they do not. */}
+            <div className="flex w-max min-w-full justify-center gap-2.5 px-1">
+              {thumbs.map(({ colour: c, image, count }) => {
+                const state = optionState(product.variants, "colour", c);
+                const selected = colour === c;
+                const hex = swatchColour(c);
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    data-colour-thumb={c}
+                    disabled={state !== "available"}
+                    aria-pressed={selected}
+                    aria-label={
+                      state === "out-of-stock"
+                        ? `Colour ${c}, out of stock`
+                        : `Colour ${c}, ${count} image${count === 1 ? "" : "s"}`
+                    }
+                    title={c}
+                    onClick={() => selectColour(c)}
+                    className={`w-14 shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed ${state === "out-of-stock" ? "opacity-50" : ""}`}
+                  >
+                    <span
+                      className={`relative block aspect-[3/4] overflow-hidden rounded-md border-2 transition-opacity duration-(--motion-fast) ${
+                        selected ? "border-brand" : "border-transparent opacity-75 hover:opacity-100"
+                      }`}
+                    >
+                      {image ? (
+                        <img src={image.url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      ) : (
+                        <span
+                          aria-hidden
+                          className="grid h-full w-full place-items-center bg-surface text-sm font-bold text-muted-foreground"
+                          style={
+                            isMultiColour(c)
+                              ? { background: "conic-gradient(#dc2626,#facc15,#1e7d46,#2563eb,#7c3aed,#dc2626)" }
+                              : hex
+                                ? { background: hex }
+                                : undefined
+                          }
+                        >
+                          {!hex && !isMultiColour(c) ? c.slice(0, 1).toUpperCase() : null}
+                        </span>
+                      )}
+                      {count > 1 && (
+                        <span aria-hidden className="absolute bottom-1 right-1 rounded-full bg-black/60 px-1.5 py-px text-[10px] font-semibold tabular-nums text-white">
+                          {count}
+                        </span>
+                      )}
+                    </span>
+                    <span className={`mt-1 block truncate text-center text-[11px] leading-tight ${selected ? "font-semibold" : "text-muted-foreground"}`}>
+                      {c}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : gallery.length > 1 ? (
           <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="Choose image">
-            {product.images.map((src, i) => (
+            {gallery.map((image, i) => (
               <button
-                key={src}
+                key={image.id}
                 onClick={() => goToImage(i)}
-                aria-label={`Image ${i + 1}`}
+                aria-label={image.colour ? `Image ${i + 1} (${image.colour})` : `Image ${i + 1}`}
                 aria-pressed={i === img}
                 className={`h-16 w-12 shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${i === img ? "border-brand" : "border-transparent"}`}
               >
                 <img
-                  src={src}
+                  src={image.url}
                   alt=""
                   loading="lazy"
                   decoding="async"
@@ -281,7 +446,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
               </button>
             ))}
           </div>
-        )}
+        ) : null}
       </div>
 
       <div>
@@ -420,54 +585,16 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
             >
               {colours.map((c) => {
                 const state = optionState(product.variants, "colour", c);
-                const hex = swatchColour(c);
-                const selected = colour === c;
+                const thumb = colourImage(product.imageMeta, c, product.variants);
                 return (
-                  <button
+                  <ColourChip
                     key={c}
+                    colour={c}
+                    image={thumb?.url}
+                    selected={colour === c}
                     disabled={state !== "available"}
-                    aria-pressed={selected}
-                    aria-label={
-                      state === "out-of-stock" ? `Colour ${c}, out of stock` : `Colour ${c}`
-                    }
-                    title={c}
-                    onClick={() => {
-                      setColour(c);
-                      setColourPrompt(false);
-                      setQty(1);
-                    }}
-                    className={`grid h-11 w-11 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed ${state === "out-of-stock" ? "opacity-50" : ""}`}
-                  >
-                    <span
-                      aria-hidden
-                      className={`relative grid h-8 w-8 place-items-center overflow-hidden rounded-full border text-xs font-bold ${
-                        selected
-                          ? "ring-2 ring-brand ring-offset-2 ring-offset-background"
-                          : "border-border-strong"
-                      }`}
-                      style={
-                        isMultiColour(c)
-                          ? {
-                              background:
-                                "conic-gradient(#dc2626,#facc15,#1e7d46,#2563eb,#7c3aed,#dc2626)",
-                            }
-                          : hex
-                            ? { background: hex }
-                            : undefined
-                      }
-                    >
-                      {!hex && !isMultiColour(c) ? c.slice(0, 1).toUpperCase() : null}
-                      {state === "out-of-stock" ? (
-                        <span
-                          className="absolute inset-0"
-                          style={{
-                            background:
-                              "linear-gradient(to top right, transparent 46%, var(--danger) 46%, var(--danger) 54%, transparent 54%)",
-                          }}
-                        />
-                      ) : null}
-                    </span>
-                  </button>
+                    onClick={() => selectColour(c)}
+                  />
                 );
               })}
             </div>
@@ -541,10 +668,12 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
               <span className="[overflow-wrap:anywhere]">{line}</span>
             </li>
           ))}
-          <li className="flex items-center gap-2.5 py-2.5">
-            <RotateCcw size={16} aria-hidden className="shrink-0 text-muted-foreground" />
-            Easy size exchange within 7 days
-          </li>
+          {content.pdpExchangeLine.trim() ? (
+            <li className="flex items-center gap-2.5 py-2.5">
+              <RotateCcw size={16} aria-hidden className="shrink-0 text-muted-foreground" />
+              {content.pdpExchangeLine}
+            </li>
+          ) : null}
         </ul>
 
         <div className="mt-6">
@@ -631,7 +760,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
           visible). One compact row at any width: price block shrinks its
           meta line first, both buttons share the rest equally, labels
           never wrap (fluid size + icons only when there is room). */}
-      {!ctaVisible && (
+      {!ctaVisible && !nearEnd && (
         <div className="fixed inset-x-0 bottom-(--bottom-nav-h) z-(--z-sticky) border-t border-border bg-background/95 px-3 py-2 backdrop-blur md:hidden print:hidden">
           <div className="flex items-center gap-2">
             <p className="min-w-0 shrink" title={stickyMeta}>
@@ -668,7 +797,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
         </div>
       )}
 
-      {zoomOpen && product.images[img] && (
+      {zoomOpen && activeImage && (
         <div
           role="dialog"
           aria-modal="true"
@@ -684,14 +813,35 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
           </button>
           <div className="max-h-full overflow-auto">
             <img
-              src={product.images[img]}
-              alt={product.name}
+              src={activeImage.url}
+              alt={activeImage.alt || product.name}
               onClick={() => setZoomed((z) => !z)}
               className={`max-h-[86svh] w-auto cursor-zoom-in rounded-lg object-contain transition-transform duration-(--motion-base) motion-reduce:transition-none ${zoomed ? "scale-150 cursor-zoom-out" : ""}`}
             />
           </div>
+          {gallery.length > 1 && (
+            <>
+              <button
+                aria-label="Previous image"
+                disabled={img <= 0}
+                onClick={() => { setImg(Math.max(0, img - 1)); setZoomed(false); }}
+                className="absolute left-3 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <ChevronLeft size={20} aria-hidden />
+              </button>
+              <button
+                aria-label="Next image"
+                disabled={img >= gallery.length - 1}
+                onClick={() => { setImg(Math.min(gallery.length - 1, img + 1)); setZoomed(false); }}
+                className="absolute right-3 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-full bg-white/10 text-white hover:bg-white/20 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white"
+              >
+                <ChevronRight size={20} aria-hidden />
+              </button>
+            </>
+          )}
           <p className="absolute bottom-4 text-xs text-white/70">
             Tap image to {zoomed ? "zoom out" : "zoom in"}
+            {gallery.length > 1 ? ` · ${Math.min(img, gallery.length - 1) + 1} / ${gallery.length}` : ""}
           </p>
         </div>
       )}

@@ -11,8 +11,8 @@ export function Field({ label, htmlFor, hint, error, children, className = "", r
   const labelText = required ? <>{label} <span aria-hidden className="text-danger">*</span><span className="sr-only"> (required)</span></> : label;
   const extras = (
     <>
-      {hint && !error ? <span className="mt-1 block text-xs text-muted-foreground">{hint}</span> : null}
-      {error ? <span role="alert" className="mt-1 block text-sm font-medium text-danger">{error}</span> : null}
+      {hint && !error ? <span className="mt-1 block text-xs leading-snug text-muted-foreground">{hint}</span> : null}
+      {error ? <span role="alert" className="mt-1 block text-[13px] font-medium leading-snug text-danger">{error}</span> : null}
     </>
   );
   if (htmlFor) return (

@@ -17,6 +17,7 @@ import { requireStaff } from "@/server/auth/session";
 import { ensureLegalPages } from "@/server/content/legal-seed";
 import { TrackingPixels } from "@/components/storefront/TrackingPixels";
 import { TrackingInit } from "@/components/storefront/TrackingInit";
+import { SiteContentProvider } from "@/components/storefront/SiteContentProvider";
 export const dynamic = "force-dynamic";
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
   // First run on shared hosting: auto-migrate, and until the owner account
@@ -54,14 +55,38 @@ export default async function StorefrontLayout({ children }: { children: React.R
   // Bag badge count mirrored in a cookie by CartProvider: rendering it
   // server-side keeps the badge correct on first paint after reload.
   const initialCartCount = parseCartCountCookie((await cookies()).get(CART_COUNT_COOKIE)?.value);
+  const c = config.content;
+  const announcementExternal = c.announcementLink.startsWith("https://");
   return (
+    <SiteContentProvider content={c}>
     <CartProvider freeDeliveryMin={config.shipping.freeDeliveryMin} initialCount={initialCartCount} currencySymbol={config.currency.symbol}>
       <TrackingPixels metaPixelId={config.tracking.metaPixelId} tiktokPixelId={config.tracking.tiktokPixelId} ga4Id={config.tracking.ga4Id} />
       <TrackingInit currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
       <a href="#main-content" className={skipLinkCls}>Skip to content</a>
+      {/* Announcement bar: admin-editable (Content → Site copy); empty = hidden. */}
+      {c.announcementText ? (
+        <div className="bg-brand px-4 py-1.5 text-center text-[13px] font-semibold leading-snug text-brand-foreground">
+          {c.announcementLink && !c.announcementLinkLabel ? (
+            <a href={c.announcementLink} {...(announcementExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              {c.announcementText}
+            </a>
+          ) : (
+            <>
+              <span>{c.announcementText}</span>
+              {c.announcementLink && c.announcementLinkLabel ? (
+                <>{" "}<a href={c.announcementLink} {...(announcementExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                  className="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  {c.announcementLinkLabel}
+                </a></>
+              ) : null}
+            </>
+          )}
+        </div>
+      ) : null}
       {/* Suspense: Header reads useSearchParams for active nav state. */}
       <Suspense>
-        <Header storeName={config.storeName}
+        <Header storeName={config.storeName} brand={config.theme}
           pages={pages.map((p) => ({ slug: p.slug, title: p.title }))}
           popular={popular} currencySymbol={config.currency.symbol} isAdmin={Boolean(staff)}
           whatsappHref={config.storePhone
@@ -76,5 +101,6 @@ export default async function StorefrontLayout({ children }: { children: React.R
       <BottomNav />
       <CartDrawer shipping={config.shipping} codEnabled={config.codEnabled} storePhone={config.storePhone} />
     </CartProvider>
+    </SiteContentProvider>
   );
 }

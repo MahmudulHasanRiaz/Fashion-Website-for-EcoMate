@@ -21,11 +21,11 @@ export const containerNarrow = "mx-auto w-full max-w-md px-4 sm:px-6";
 
 /** The one card recipe: same radius/border/elevation/padding everywhere,
  *  light and dark (matches ui/classes cardCls). */
-export const cardCls = "rounded-lg border border-border bg-surface-raised p-4 sm:p-5";
+export const cardCls = "rounded-lg border border-border bg-surface-raised p-3 sm:p-3.5 lg:p-4";
 /** Order-summary panel shared by cart + checkout (identical recipe and
  *  sticky behaviour; capped height so the CTA is never stranded). */
 export const summaryCls =
-  `${cardCls} h-fit text-sm lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto`;
+  `${cardCls} h-fit text-sm lg:sticky lg:top-[4.5rem] lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto`;
 
 export type AlertTone = "danger" | "success" | "warning" | "info";
 const alertTones: Record<AlertTone, string> = {
@@ -37,11 +37,11 @@ const alertTones: Record<AlertTone, string> = {
 /** The one alert recipe (boxed, tone border + surface, foreground text
  *  for AA in both themes). Inline field errors stay plain danger text. */
 export function alertCls(tone: AlertTone, extra = ""): string {
-  return `rounded-lg border px-3.5 py-3 text-sm ${alertTones[tone]} ${extra}`.trim();
+  return `rounded-lg border px-3 py-2 text-sm ${alertTones[tone]} ${extra}`.trim();
 }
 
 const chipBase =
-  "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-3.5 text-sm font-medium transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium md:min-h-10 md:text-sm transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 /** Navigation / option chip (sub-categories, popular searches, gateways). */
 export function chipCls(active = false, extra = ""): string {
   return `${chipBase} border ${
@@ -53,40 +53,40 @@ export function chipCls(active = false, extra = ""): string {
 /** Removable active-filter chip. */
 export const filterChipCls = `${chipBase} bg-surface hover:bg-surface-hover`;
 
-/** Compact breadcrumb: 32px rows, not 44px (audit: 44px rows pushed
+/** Compact breadcrumb: 28px rows, not 44px (audit: 44px rows pushed
  *  products ~264px down the mobile shop page). */
-export const breadcrumbCls = "flex flex-wrap items-center text-sm text-muted-foreground";
+export const breadcrumbCls = "flex flex-wrap items-center text-[13px] text-muted-foreground md:text-sm";
 export const breadcrumbLinkCls =
-  "flex min-h-8 items-center rounded-sm px-0.5 hover:underline focus-visible:outline-2 focus-visible:outline-ring";
-export const breadcrumbCurrentCls = "min-h-8 content-center px-0.5 font-medium text-foreground";
+  "flex min-h-7 items-center rounded-sm px-0.5 hover:underline focus-visible:outline-2 focus-visible:outline-ring";
+export const breadcrumbCurrentCls = "min-h-7 content-center px-0.5 font-medium text-foreground";
 
 import { inputCls } from "@/components/ui/classes";
 
 /** Textarea: shared input look, but height follows rows (inputCls is
- *  fixed h-11 for single-line controls). */
-export const textareaCls = `${inputCls} !h-auto py-2.5 leading-normal`;
+ *  min-h for single-line controls). */
+export const textareaCls = `${inputCls} !h-auto py-2 leading-normal`;
 
 /** Money, counts, dates, quantities: digits never jitter. */
 export const numCls = "tabular-nums";
 
 /** Home/section rhythm: one spacing value, heading row centred. */
-export const sectionCls = "mt-6 md:mt-10";
-export const sectionHeadingCls = "flex items-center justify-between gap-4";
+export const sectionCls = "mt-4 md:mt-6";
+export const sectionHeadingCls = "flex items-center justify-between gap-3";
 
-/** Quantity stepper buttons: same 44px control height as inputs/buttons. */
+/** Quantity stepper buttons: same control height as inputs/buttons. */
 export const qtyBtnCls =
-  "grid h-11 w-11 place-items-center rounded-md border border-border-strong transition-colors duration-(--motion-fast) hover:bg-surface active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40";
+  "grid h-10 w-10 place-items-center rounded-md border border-border-strong md:h-11 md:w-11 transition-colors duration-(--motion-fast) hover:bg-surface active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40";
 export const qtyCountCls = "min-w-6 text-center text-sm font-semibold tabular-nums";
 
-/** Pagination: 44px targets, tabular page numbers. */
+/** Pagination: 40/44px targets, tabular page numbers. */
 export const paginationCls =
-  "mt-8 flex flex-wrap items-center justify-center gap-1.5 text-sm font-medium tabular-nums";
+  "mt-5 flex flex-wrap items-center justify-center gap-1.5 md:mt-6 text-sm font-medium tabular-nums";
 export const pageNumCls =
-  "grid min-h-11 min-w-11 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
+  "grid min-h-10 min-w-10 place-items-center rounded-md hover:bg-surface md:min-h-11 md:min-w-11 focus-visible:outline-2 focus-visible:outline-ring";
 export const pageNumCurrentCls =
-  "grid min-h-11 min-w-11 place-items-center rounded-md bg-brand font-bold text-brand-foreground";
+  "grid min-h-10 min-w-10 place-items-center rounded-md bg-brand md:min-h-11 md:min-w-11 font-bold text-brand-foreground";
 
-/** Sticky shop toolbar offset: directly below the 56px sticky header
- *  (mobile search is an icon + overlay, no second header row). */
+/** Sticky shop toolbar offset: directly below the sticky header
+ *  (52px mobile / 56px md+, mobile search is an icon + overlay). */
 export const toolbarStickyCls =
-  "sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-(--z-toolbar) -mx-4 border-b border-border bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-lg lg:border lg:px-2";
+  "sticky top-[calc(3.25rem+env(safe-area-inset-top))] z-(--z-toolbar) -mx-4 border-b border-border bg-background/95 px-4 py-1.5 backdrop-blur sm:-mx-6 sm:px-6 md:top-[calc(3.5rem+env(safe-area-inset-top))] lg:mx-0 lg:rounded-lg lg:border lg:px-2";

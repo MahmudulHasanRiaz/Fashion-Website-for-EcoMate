@@ -6,9 +6,9 @@ import { ProductCard } from "./ProductCard";
 
 /**
  * Horizontal product carousel: swipe on mobile, arrow buttons on desktop.
- * Arrows render only when the rail actually overflows (audit: arrow row
- * wasted space for 1–few products); an empty rail renders nothing.
- * Radius discipline: subtle rounded-md arrows, compact h-10.
+ * Arrows render only when the rail actually overflows; an empty rail
+ * renders nothing. Mobile runs near-full-bleed (8px edge, 6px gap,
+ * 46vw cards) so images stay king; sm+ returns to container gutters.
  */
 export function ProductRail({ products, label }: { products: ProductSummary[]; label: string }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -27,7 +27,7 @@ export function ProductRail({ products, label }: { products: ProductSummary[]; l
     const el = trackRef.current;
     if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
   };
-  const btn = "hidden h-10 w-10 place-items-center rounded-md border border-border-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring md:grid";
+  const btn = "hidden h-9 w-9 place-items-center rounded-md border border-border-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring md:grid";
   return (
     <div className="relative min-w-0 max-w-full">
       {overflows && (
@@ -37,9 +37,9 @@ export function ProductRail({ products, label }: { products: ProductSummary[]; l
         </div>
       )}
       <div ref={trackRef} role="region" aria-label={label}
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
+        className="-mx-4 flex snap-x snap-mandatory gap-1.5 overflow-x-auto px-2 pb-2 [scrollbar-width:none] sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
         {products.map((p) => (
-          <div key={p.id} className="w-[42vw] max-w-56 shrink-0 snap-start sm:w-52 lg:w-60">
+          <div key={p.id} className="w-[46vw] max-w-60 shrink-0 snap-start sm:w-52 sm:max-w-none lg:w-60">
             <ProductCard product={p} />
           </div>
         ))}

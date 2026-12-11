@@ -81,7 +81,7 @@ function parsePrices(body: Row): { price?: number; compareAt: number | null } {
 
 export async function productShape(p: Row): Promise<Row> {
   const vars = await rows(sql`SELECT * FROM variants WHERE product_id=${String(p.id)} ORDER BY created_at`);
-  const imgs = await rows(sql`SELECT url, external_id, alt, hash FROM media WHERE product_id=${String(p.id)} ORDER BY sort_order`);
+  const imgs = await rows(sql`SELECT url, external_id, alt, hash, colour, variant_id FROM media WHERE product_id=${String(p.id)} ORDER BY sort_order`);
   const tagRows = await rows(sql`SELECT t.name FROM product_tags pt JOIN tags t ON t.id=pt.tag_id WHERE pt.product_id=${String(p.id)}`);
   const brand = p.brand_id ? (await rows(sql`SELECT name FROM brands WHERE id=${String(p.brand_id)} LIMIT 1`))[0] : null;
   return {
@@ -92,7 +92,7 @@ export async function productShape(p: Row): Promise<Row> {
     sale_price: p.compare_at_price ? poishaToPrice(Number(p.price)) : null,
     status: p.status, brand: brand?.name ?? null, tags: tagRows.map((t) => t.name),
     category_ids: p.category_id ? [await externalCategoryId(p.category_id)] : [],
-    images: imgs.map((i) => ({ id: i.external_id ? String(i.external_id) : null, src: i.url, alt: i.alt ?? null, hash: i.hash ?? null })),
+    images: imgs.map((i) => ({ id: i.external_id ? String(i.external_id) : null, src: i.url, alt: i.alt ?? null, hash: i.hash ?? null, colour: i.colour ?? null, variant_id: i.variant_id ?? null })),
     seo_title: p.seo_title ?? null, seo_description: p.seo_description ?? null,
     variants: vars.map(variantShape),
   };
@@ -220,6 +220,12 @@ async function upsertProduct(body: Row, existingId?: string): Promise<BridgeResu
         for (const img of images) {
           if (!img?.src) continue;
           const extId = img.id ? String(img.id) : null;
+          const imgColour = img.colour !== undefined ? img.colour : img.color;
+          const imgVariant = img.variant_id !== undefined ? img.variant_id : img.variantId;
+          const linkColour = imgColour === undefined ? undefined
+            : imgColour ? String(imgColour).trim().slice(0, 64) || null : null;
+          const linkVariant = imgVariant === undefined ? undefined
+            : imgVariant ? String(imgVariant).trim().slice(0, 128) || null : null;
           const match = current.find((m) =>
             (extId && String(m.external_id ?? "") === extId) || String(m.url) === String(img.src));
           if (match) {
@@ -227,12 +233,14 @@ async function upsertProduct(body: Row, existingId?: string): Promise<BridgeResu
             await exec(sql`UPDATE media SET url=${String(img.src)}, external_id=${extId ?? (match.external_id as string | null)},
               alt=${img.alt ? String(img.alt).slice(0, 255) : (match.alt as string | null)},
               hash=${img.hash ? String(img.hash) : (match.hash as string | null)},
+              colour=${linkColour === undefined ? (match.colour as string | null) : linkColour},
+              variant_id=${linkVariant === undefined ? (match.variant_id as string | null) : linkVariant},
               sort_order=${i++}, updated_at=${now} WHERE id=${String(match.id)}`, tx);
           } else {
             const id = randomUUID(); keep.add(id);
-            await exec(sql`INSERT INTO media (id,external_id,hash,product_id,url,alt,sort_order,is_demo,source,created_at,updated_at)
+            await exec(sql`INSERT INTO media (id,external_id,hash,product_id,url,alt,colour,variant_id,sort_order,is_demo,source,created_at,updated_at)
               VALUES (${id},${extId},${img.hash ? String(img.hash) : null},${savedId},${String(img.src)},
-              ${img.alt ? String(img.alt).slice(0, 255) : null},${i++},0,'ecomate',${now},${now})`, tx);
+              ${img.alt ? String(img.alt).slice(0, 255) : null},${linkColour ?? null},${linkVariant ?? null},${i++},0,'ecomate',${now},${now})`, tx);
           }
         }
         for (const m of current)
@@ -255,6 +263,17 @@ async function upsertVariant(productExtId: string, body: Row, variantExtId?: str
   let price: number | undefined; let compareAt: number | null;
   try { ({ price, compareAt } = parsePrices(body)); }
   catch (e) { if (e instanceof BridgeError) return err(e.status, e.code, e.message); throw e; }
+  const variantImageSrcs: string[] = [];
+  const collectSrc = (v: unknown) => {
+    const src = typeof v === "string" ? v : v && typeof v === "object" ? String((v as Row).src ?? "") : "";
+    if (src && !variantImageSrcs.includes(src)) variantImageSrcs.push(src);
+  };
+  collectSrc(body.image);
+  if (Array.isArray(body.images)) for (const v of body.images.slice(0, 20)) collectSrc(v);
+  for (const src of variantImageSrcs) {
+    try { await assertPublicUrl(src); }
+    catch { return err(422, "validation_failed", "variant image src must be a public http(s) URL"); }
+  }
   const attrs = (body.attributes ?? {}) as Row;
   const size = body.size ?? attrs.size ?? attrs.Size ?? null;
   const colour = body.colour ?? body.color ?? attrs.colour ?? attrs.color ?? attrs.Colour ?? null;
@@ -289,6 +308,24 @@ async function upsertVariant(productExtId: string, body: Row, variantExtId?: str
         await exec(sql`INSERT INTO variants (id,external_id,product_id,sku,size,colour,price,compare_at_price,stock_qty,stock_status,stock_tracked,is_default,created_at,updated_at)
           VALUES (${savedId},${body.id ? String(body.id) : null},${String(product.id)},${sku},${size ? String(size) : null},${colour ? String(colour) : null},
           ${price ?? Number(product.price)},${compareAt},0,${body.stock_status === "out_of_stock" ? "out_of_stock" : "in_stock"},0,0,${now},${now})`, tx);
+      }
+      // Variant-linked images (smart PDP gallery): upsert by URL within
+      // the product, tagged with this variant (external id when known so
+      // it matches before/after local id assignment) and its colour.
+      if (variantImageSrcs.length) {
+        const linkId = body.id ? String(body.id) : variantExtId ? String(variantExtId) : savedId;
+        const linkColour = colour ? String(colour).slice(0, 64) : null;
+        const existingImgs = await rows(sql`SELECT * FROM media WHERE product_id=${String(product.id)}`, tx);
+        let nextSort = existingImgs.reduce((max, m) => Math.max(max, Number(m.sort_order) + 1), 0);
+        for (const src of variantImageSrcs) {
+          const match = existingImgs.find((m) => String(m.url) === src);
+          if (match)
+            await exec(sql`UPDATE media SET colour=${linkColour ?? (match.colour as string | null)},
+              variant_id=${linkId}, updated_at=${now} WHERE id=${String(match.id)}`, tx);
+          else
+            await exec(sql`INSERT INTO media (id,product_id,url,colour,variant_id,sort_order,is_demo,source,created_at,updated_at)
+              VALUES (${randomUUID()},${String(product.id)},${src},${linkColour},${linkId},${nextSort++},0,'ecomate',${now},${now})`, tx);
+        }
       }
       // Retire the placeholder default variant once a real variant exists.
       const isReal = !(existing?.is_default) && savedId !== undefined;

@@ -45,7 +45,7 @@ export function SearchableSelect({ name, options, defaultValue = "", placeholder
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         {staleLabel ? <option value={value}>{staleLabel}</option> : null}
       </select>
-      <ChevronDown size={18} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <ChevronDown size={16} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
     </span>
   );
 
@@ -74,16 +74,16 @@ export function SearchableSelect({ name, options, defaultValue = "", placeholder
         onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
         onKeyDown={onKeyDown}
         onBlur={() => setTimeout(() => { setOpen(false); setQuery(""); }, 150)} />
-      <ChevronDown size={18} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+      <ChevronDown size={16} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
       {open ? (
         <ul ref={listRef} id={listId} role="listbox" aria-label={placeholder}
           className="animate-fade absolute z-(--z-dropdown) mt-1 max-h-64 w-full overflow-auto rounded-xl border border-border bg-background py-1 shadow-lg">
           {filtered.length <= 1 ? (
-            <li className="px-3 py-3 text-sm text-muted-foreground">No matches</li>
+            <li className="px-3 py-2.5 text-sm text-muted-foreground">No matches</li>
           ) : filtered.map((o, i) => (
             <li key={`${o.value}-${i}`} id={`${uid}-opt-${i}`} role="option" data-index={i}
               aria-selected={o.value === value}
-              className={`flex min-h-11 cursor-pointer items-center gap-2 px-3 py-2 text-base ${i === active ? "bg-surface" : ""} ${o.value === value ? "font-semibold" : ""}`}
+              className={`flex min-h-10 cursor-pointer items-center gap-2 px-3 py-1.5 text-base md:min-h-11 ${i === active ? "bg-surface" : ""} ${o.value === value ? "font-semibold" : ""}`}
               onMouseEnter={() => setActive(i)}
               onMouseDown={(e) => { e.preventDefault(); choose(o); e.currentTarget.closest("div")?.querySelector("input")?.focus(); }}>
               <span className="min-w-0 flex-1 truncate">{o.label}</span>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Heart } from "lucide-react";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import { useCart } from "@/features/cart/CartProvider";
+import { useSiteContent } from "@/components/storefront/SiteContentProvider";
 import { PRODUCT_GRID, type ProductSummary } from "@/features/catalog/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,6 +25,7 @@ interface VariantOption {
  */
 export default function WishlistPage() {
   const { wishlist, toggleWishlist, add } = useCart();
+  const content = useSiteContent();
   const toast = useToast();
   const [items, setItems] = useState<ProductSummary[] | null>(null);
   const [error, setError] = useState(false);
@@ -105,18 +107,17 @@ export default function WishlistPage() {
         <div className={`mt-6 ${PRODUCT_GRID}`} role="status" aria-label="Loading wishlist">
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i}>
-              <Skeleton className="product-image w-full rounded-md" />
-              <div className="pt-2">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="mt-1.5 h-5 w-1/3" />
-                <Skeleton className="mt-2.5 h-10 w-full" />
+              <Skeleton className="product-image w-full rounded-[2px] sm:rounded-md" />
+              <div className="px-1.5 pt-1.5 sm:px-0 sm:pt-2">
+                <Skeleton className="h-8 w-full" />
+                <Skeleton className="mt-1 h-4 w-1/3" />
               </div>
             </div>
           ))}
         </div>
       ) : items.length === 0 && staleIds.length === 0 ? (
         <div className="mt-6 grid gap-6">
-          <EmptyState title="Nothing saved yet" body="Tap the heart on any product to keep it here for later."
+          <EmptyState title={content.emptyWishlistTitle} body={content.emptyWishlistBody || undefined}
             actionHref="/shop" actionLabel="Browse products" />
           <nav aria-label="Start browsing" className="flex flex-wrap justify-center gap-2">
             <Link href="/shop" className={chipCls(false)}><Heart size={14} aria-hidden /> Shop all</Link>

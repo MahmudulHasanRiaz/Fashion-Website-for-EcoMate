@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Truck } from "lucide-react";
 import { formatMoney } from "@/lib/money";
 import { useCart } from "@/features/cart/CartProvider";
+import { useSiteContent } from "./SiteContentProvider";
+import { fillTemplate } from "@/features/content/site-content";
 /** Free-delivery progress toward the store threshold (hidden when disabled). */
 export function FreeDeliveryProgress({
   subtotal,
@@ -12,6 +14,7 @@ export function FreeDeliveryProgress({
   freeDeliveryMin: number;
 }) {
   const { currencySymbol } = useCart();
+  const content = useSiteContent();
   if (freeDeliveryMin <= 0) return null;
   const remaining = freeDeliveryMin - subtotal;
   const pct = Math.min(100, Math.round((subtotal / freeDeliveryMin) * 100));
@@ -19,22 +22,18 @@ export function FreeDeliveryProgress({
     <div className="text-sm tabular-nums">
       <p className="flex items-center gap-2 font-medium">
         <Truck size={16} aria-hidden className="shrink-0 text-muted-foreground" />
-        {remaining > 0 ? (
-          <span>
-            Add <strong>{formatMoney(remaining, currencySymbol)}</strong> more for free delivery
-          </span>
-        ) : (
-          <span>
-            You have unlocked <strong>free delivery</strong>
-          </span>
-        )}
+        {remaining > 0
+          ? (content.freeDeliveryProgress ? (
+              <span>{fillTemplate(content.freeDeliveryProgress, { amount: formatMoney(remaining, currencySymbol) })}</span>
+            ) : null)
+          : (content.freeDeliveryUnlocked ? <span>{content.freeDeliveryUnlocked}</span> : null)}
       </p>
-      {remaining > 0 ? (
+      {remaining > 0 && content.freeDeliveryAddLabel ? (
         <Link
           href="/shop"
           className="mt-0.5 inline-flex min-h-8 items-center text-xs font-semibold underline underline-offset-2"
         >
-          Add something small to reach free delivery
+          {content.freeDeliveryAddLabel}
         </Link>
       ) : null}
       <div

@@ -26,16 +26,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-(--z-toast) flex flex-col items-center gap-2 md:bottom-24" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--bottom-nav-h)+5.25rem)] z-(--z-toast) flex flex-col items-center gap-1.5 md:bottom-24" aria-live="polite">
         {toasts.map((t) => {
           const Icon = ToneIcon[t.tone];
           return (
             <div key={t.id} role={t.tone === "danger" ? "alert" : "status"}
-              className={`animate-toast pointer-events-auto flex w-full max-w-[min(28rem,calc(100vw-2rem))] items-center gap-2.5 rounded-lg border px-4 py-3 text-sm font-medium shadow-lg ${toneCls[t.tone]}`}>
-              <Icon size={18} aria-hidden className="flex-none" />
+              className={`animate-toast pointer-events-auto flex w-full max-w-[min(28rem,calc(100vw-2rem))] items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm font-medium shadow-lg ${toneCls[t.tone]}`}>
+              <Icon size={17} aria-hidden className="flex-none" />
               <p className="min-w-0 flex-1 break-words">{t.message}</p>
               <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)}
-                className="grid min-h-11 min-w-11 flex-none place-items-center rounded-md hover:bg-background/50">
+                className="grid min-h-10 min-w-10 flex-none place-items-center rounded-md hover:bg-background/50">
                 <X size={16} />
               </button>
             </div>
@@ -66,11 +66,11 @@ export function FeedbackBanner({ show, message = "Saved.", tone = "success" }: {
   const Icon = ToneIcon[tone];
   return (
     <div role={tone === "danger" ? "alert" : "status"}
-      className={`animate-fade mb-4 flex items-center gap-2.5 rounded-xl border px-4 py-2 text-sm font-medium ${toneCls[tone]}`}>
-      <Icon size={18} aria-hidden className="flex-none" />
+      className={`animate-fade mb-3 flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-medium ${toneCls[tone]}`}>
+      <Icon size={17} aria-hidden className="flex-none" />
       <p className="min-w-0 flex-1">{message}</p>
       <button type="button" aria-label="Dismiss" onClick={() => setVisible(false)}
-        className="grid min-h-11 min-w-11 flex-none place-items-center rounded-md hover:bg-background/50">
+        className="grid min-h-10 min-w-10 flex-none place-items-center rounded-md hover:bg-background/50">
         <X size={16} />
       </button>
     </div>

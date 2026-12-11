@@ -22,11 +22,11 @@ export function sanitizeContentLink(v: unknown): string | null {
 }
 
 /** Merchant-supplied image URL (product imageUrl, logo, favicon, category
- *  image): local /uploads or /demo path, or public https URL. No data:
+ *  image): local /uploads, /demo or /brand path, or public https URL. No data:
  *  URIs, no http (mixed content / cleartext), no protocol-relative. */
 export function validImageUrl(v: string): boolean {
   if (!v) return true;
-  if (/^\/(uploads|demo)\//.test(v)) return !/[\s\\]/.test(v) && !v.includes("..");
+  if (/^\/(uploads|demo|brand)\//.test(v)) return !/[\s\\]/.test(v) && !v.includes("..");
   try {
     const u = new URL(v);
     if (u.protocol !== "https:") return false;

@@ -1,10 +1,27 @@
 @import "tailwindcss";
 @import "../theme/tokens.css";
-/* Slimmer bottom nav (52px cells, still ≥44px tap targets) — overrides
-   the token default so footer/sticky offsets stay in sync. */
+/* Compact premium scale (Boss 2026-12-11: heights/inner content too
+   big everywhere). Token-level overrides of theme/tokens.css so the
+   scale-down propagates sitewide incl. admin: slimmer type scale,
+   40px tap target, 44px bottom-nav cells (= tap minimum),
+   52px mobile header. Desktop stays balanced via clamp ceilings +
+   md: control heights in ui/classes.ts. Inputs stay 16px (iOS zoom). */
 :root {
-  --bottom-nav-cell: 3.25rem;
+  --bottom-nav-cell: 2.75rem;
   --bottom-nav-h: calc(var(--bottom-nav-cell) + env(safe-area-inset-bottom));
+  --header-h: 3.25rem;
+  --tap-target: 2.5rem;
+  --text-display: clamp(1.75rem, 5.5vw, 3rem);
+  --text-h1: clamp(1.375rem, 3.5vw, 2rem);
+  --text-h2: clamp(1.125rem, 2.5vw, 1.375rem);
+  --text-h3: 1rem;
+  --text-body: 0.9375rem;
+  --text-small: 0.8125rem;
+  --text-caption: 0.6875rem;
+  --leading-body: 1.45;
+}
+@media (min-width: 768px) {
+  :root { --header-h: 3.5rem; --text-body: 1rem; --leading-body: 1.5; }
 }
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* Radius scale (ASOS geometry): controls/cards <= 10px, panels 12px max.
@@ -56,9 +73,9 @@
 @layer base {
   html {
     scroll-behavior: smooth; -webkit-tap-highlight-color: transparent;
-    /* Anchors/focus never hide under the sticky header (56px at every
-       width now that mobile search is an icon + overlay). */
-    scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
+    /* Anchors/focus never hide under the sticky header (52px mobile /
+       56px md+, mobile search is an icon + overlay). */
+    scroll-padding-top: calc(var(--header-h) + 0.75rem + env(safe-area-inset-top));
   }
   body {
     /* Guard only: surfaces use container gutters, never 100vw widths. */
@@ -68,15 +85,15 @@
     line-height: var(--leading-body);
   }
   h1 { font-family: var(--font-display); font-size: var(--text-h1); line-height: var(--leading-tight); font-weight: 700; letter-spacing: -0.02em; }
-  h2 { font-family: var(--font-display); font-size: var(--text-h2); line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
-  h3 { font-size: var(--text-h3); line-height: 1.35; font-weight: 600; }
+  h2 { font-family: var(--font-display); font-size: var(--text-h2); line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+  h3 { font-size: var(--text-h3); line-height: 1.3; font-weight: 600; }
   /* 16px minimum on every text-entry control: stops iOS auto-zoom. */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
   select, textarea { font-size: 1rem; }
   input[type="checkbox"], input[type="radio"] {
-    width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--brand);
+    width: 1.125rem; height: 1.125rem; flex: none; accent-color: var(--brand);
   }
-  /* Checkbox/radio labels get a 44px hit area. */
+  /* Checkbox/radio labels get a 40px hit area. */
   label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
     min-height: var(--tap-target); align-items: center;
   }

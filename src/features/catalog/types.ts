@@ -24,6 +24,9 @@ export interface ProductSummary {
   priceMax?: Poisha | null;
 }
 export interface CategorySummary { id: string; slug: string; name: string; image: string; }
-/** Product grid breakpoints everywhere: 2 / 3 / 4 / 5. Row gap larger than
- *  column gap so cards breathe (audit: jungle density overshot). */
-export const PRODUCT_GRID = "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";
+/** Product grid breakpoints everywhere: 2 / 3 / 4 / 5. Mobile is
+ *  full-bleed fashion: the grid cancels the container's 16px gutter
+ *  (-mx-4, every consumer sits in containerWide) with a 4px column gap
+ *  so images are as large as possible; card info carries its own small
+ *  inset. From sm up the sensible container/gaps return. */
+export const PRODUCT_GRID = "-mx-4 grid grid-cols-2 gap-x-1 gap-y-5 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-4 xl:grid-cols-5";

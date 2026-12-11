@@ -18,7 +18,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ number
   const m = (v: number) => formatMoney(v, config.currency.symbol);
   return <div className="mx-auto max-w-[210mm] bg-white p-4 text-black tabular-nums sm:p-8 print:p-0">
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div>{config.theme.logo ? <img src={config.theme.logo} alt="" className="mb-2 h-10 object-contain" /> : null}
+      <div>{config.theme.logo ? <img src={config.theme.logo} alt="" className="mb-2 h-10 w-auto max-w-56 object-contain object-left" /> : null}
         <h1 className="font-bold">{config.storeName}</h1>
         {config.storeAddress && <p className="text-sm">{config.storeAddress}</p>}
         {config.storePhone && <p className="text-sm">{config.storePhone}</p>}

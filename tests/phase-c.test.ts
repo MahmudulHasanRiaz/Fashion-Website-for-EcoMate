@@ -136,7 +136,7 @@ describe("phase C surface wiring", () => {
   it("footer has legal links, copyright, no coming-soon", () => {
     const footer = read("src/components/storefront/Footer.tsx");
     expect(footer).toContain("LEGAL_PAGES");
-    expect(footer).toContain("All rights reserved");
+    expect(footer).toContain("c.footerCopyright"); // admin-editable copy, seeded default in site-content
     expect(footer.toLowerCase()).not.toContain("coming soon");
   });
 });

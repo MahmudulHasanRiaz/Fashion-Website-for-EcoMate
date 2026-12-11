@@ -176,11 +176,18 @@ export const media = mysqlTable("media", {
   productId: varchar("product_id", { length: 36 }).references(() => products.id, { onDelete: "cascade" }),
   url: text("url").notNull(),
   alt: varchar("alt", { length: 255 }),
+  // Smart variant images: colour this image belongs to (null = shared,
+  // shown for every variant) and/or the exact variant (local id from
+  // admin, EcoMate external id from bridge — no FK so a bridge image can
+  // arrive before its variant; colour is denormalised alongside).
+  colour: varchar("colour", { length: 64 }),
+  variantId: varchar("variant_id", { length: 128 }),
   source: varchar("source", { length: 16 }).notNull().default("local"), // local | ecomate
   sortOrder: int("sort_order").notNull().default(0),
   isDemo: boolean("is_demo").notNull().default(false),
   ...ts,
 }, (t) => [index("media_product_idx").on(t.productId, t.sortOrder),
+  index("media_product_colour_idx").on(t.productId, t.colour),
   uniqueIndex("media_external_uq").on(t.externalId), index("media_hash_idx").on(t.hash)]);
 
 /** Media library assets (admin Media page + reusable picker). Separate from

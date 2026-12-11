@@ -16,14 +16,41 @@ export function heroTitleClass(title: string): string {
   return "text-[clamp(1.5rem,4.5vw,2.25rem)] leading-[1.2]";
 }
 
+/** Admin-editable hero copy (Admin → Content → Site copy). */
+export interface HeroContent {
+  fallbackTitle: string; fallbackBody: string;
+  ctaShopNow: string; ctaSale: string; ctaCollection: string; ctaCategories: string;
+}
+export const DEFAULT_HERO_CONTENT: HeroContent = {
+  fallbackTitle: "Wear it your way",
+  fallbackBody: "Fresh fashion at {store}. Cash on delivery, easy size exchange.",
+  ctaShopNow: "Shop now", ctaSale: "Shop sale",
+  ctaCollection: "Shop the collection", ctaCategories: "Browse categories",
+};
+
 /** CTA label follows the destination instead of generic "Shop now". Pure. */
-export function heroCtaLabel(link: string | null): string {
-  if (!link) return "Shop now";
-  if (/[?&]sale=1\b/.test(link)) return "Shop sale";
-  if (/[?&]category=/.test(link)) return "Shop the collection";
-  if (/[?&]tag=/.test(link)) return "Shop the collection";
-  if (link.startsWith("/categories")) return "Browse categories";
-  return "Shop now";
+export function heroCtaLabel(link: string | null, labels: HeroContent = DEFAULT_HERO_CONTENT): string {
+  if (!link) return labels.ctaShopNow;
+  if (/[?&]sale=1\b/.test(link)) return labels.ctaSale;
+  if (/[?&]category=/.test(link)) return labels.ctaCollection;
+  if (/[?&]tag=/.test(link)) return labels.ctaCollection;
+  if (link.startsWith("/categories")) return labels.ctaCategories;
+  return labels.ctaShopNow;
+}
+
+/**
+ * Bundled demo placeholders (/demo/*.svg) are product-card art, never hero
+ * art: older copies baked the product name into the SVG, which showed
+ * through behind the headline/subtitle. Treat them as "no image" so the
+ * gradient panel renders instead — in every state (fresh seed, existing
+ * DB pointing at a demo file, stale service-worker cache). Real merchant
+ * uploads/URLs are untouched. Pure.
+ */
+export function heroImageSrc(image: string | null | undefined): string | null {
+  if (!image) return null;
+  let path = image.trim();
+  try { path = new URL(path, "https://store.invalid").pathname; } catch { /* keep raw */ }
+  return path.startsWith("/demo/") ? null : image;
 }
 
 /**
@@ -38,17 +65,18 @@ export function heroCtaLabel(link: string | null): string {
  * - Multiple slides: swipeable, dots (counter past 7), autoplay that
  *   pauses on hover/focus/touch and via an explicit pause button.
  */
-export function HeroCarousel({ slides, storeName }: {
-  slides: HeroSlide[]; storeName: string;
+export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT }: {
+  slides: HeroSlide[]; storeName: string; content?: HeroContent;
 }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const trackRef = useRef<HTMLDivElement>(null);
-  const effective: HeroSlide[] = slides.length ? slides : [{
-    id: "fallback", title: "Wear it your way",
-    body: `Fresh fashion at ${storeName}. Cash on delivery, easy size exchange.`,
+  const visible = slides.filter((sl) => sl.title.trim() || (sl.body ?? "").trim());
+  const effective: HeroSlide[] = visible.length ? visible : content.fallbackTitle.trim() ? [{
+    id: "fallback", title: content.fallbackTitle,
+    body: content.fallbackBody.replaceAll("{store}", storeName) || null,
     image: null, link: "/shop",
-  }];
+  }] : [];
   const goTo = (i: number) => {
     trackRef.current?.scrollTo({ left: i * trackRef.current.clientWidth, behavior: "smooth" });
     setIndex(i);
@@ -66,6 +94,8 @@ export function HeroCarousel({ slides, storeName }: {
     return () => clearInterval(t);
   }, [effective.length, paused]);
 
+  // No slides and the merchant emptied the fallback headline: no hero.
+  if (effective.length === 0) return null;
   return (
     <section aria-label="Featured" aria-roledescription="carousel"
       className="relative -mx-4 overflow-hidden sm:mx-0 sm:mt-4 sm:rounded-lg"
@@ -82,9 +112,9 @@ export function HeroCarousel({ slides, storeName }: {
           <div key={slide.id} role="group" aria-roledescription="slide"
             aria-label={`${i + 1} of ${effective.length}`}
             className="relative flex min-h-[21rem] w-full shrink-0 snap-center items-end overflow-hidden sm:min-h-[26rem] md:min-h-[min(58svh,36rem)]">
-            {slide.image ? (
+            {heroImageSrc(slide.image) ? (
               <>
-                <img src={slide.image} srcSet={srcSetFor(slide.image, [640, 828, 1080, 1280, 1600])}
+                <img src={heroImageSrc(slide.image)!} srcSet={srcSetFor(heroImageSrc(slide.image)!, [640, 828, 1080, 1280, 1600])}
                   sizes="(max-width: 640px) 100vw, 1280px" alt=""
                   fetchPriority={i === 0 ? "high" : undefined}
                   loading={i === 0 ? undefined : "lazy"} decoding="async"
@@ -109,13 +139,15 @@ export function HeroCarousel({ slides, storeName }: {
                 <p className="mt-3 max-w-md break-words text-base leading-relaxed text-white/90">{slide.body}</p>
               ) : null}
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link href={slide.link || "/shop"} className={buttonClasses("accent")}>
-                  {heroCtaLabel(slide.link)}
-                </Link>
-                {slide.link && slide.link !== "/categories" && (
+                {heroCtaLabel(slide.link, content) ? (
+                  <Link href={slide.link || "/shop"} className={buttonClasses("accent")}>
+                    {heroCtaLabel(slide.link, content)}
+                  </Link>
+                ) : null}
+                {slide.link && slide.link !== "/categories" && content.ctaCategories && (
                   <Link href="/categories"
                     className="inline-flex h-11 items-center justify-center rounded-md border border-white/50 px-5 text-sm font-semibold text-white transition-colors duration-(--motion-fast) hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
-                    Browse categories
+                    {content.ctaCategories}
                   </Link>
                 )}
               </div>

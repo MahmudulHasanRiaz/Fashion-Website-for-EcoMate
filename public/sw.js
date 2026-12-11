@@ -1,6 +1,6 @@
 /* PWA service worker v2: static assets only. Never cache private/API/
  * checkout/admin HTML or data. Bump VERSION to invalidate old caches. */
-const VERSION = "v2";
+const VERSION = "v3"; // v3: evict old demo placeholder SVGs (baked-in product-name text)
 const STATIC_CACHE = `store-static-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
 self.addEventListener("install", (e) => {

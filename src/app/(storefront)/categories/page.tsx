@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { categoryTree, type CategoryNode } from "@/server/catalog/queries";
+import { loadStoreConfig } from "@/server/settings/load";
 import { EmptyState } from "@/components/ui/empty-state";
 import { chipCls, containerWide } from "@/components/storefront/recipes";
 
@@ -58,16 +59,19 @@ function SubcategoryList({ nodes, depth }: { nodes: Node[]; depth: number }) {
 }
 
 export default async function CategoriesPage() {
-  const categories = await categoryTree().catch(() => [] as CategoryNode[]);
+  const [categories, config] = await Promise.all([
+    categoryTree().catch(() => [] as CategoryNode[]), loadStoreConfig(),
+  ]);
+  const c = config.content;
   const roots = visible(buildTree(categories));
   const withChildren = roots.filter((r) => r.children.length > 0);
 
   return (
     <div className={`${containerWide} py-5 sm:py-8`}>
       <h1 className="text-2xl font-bold leading-tight sm:text-3xl">Categories</h1>
-      <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-        Browse the whole store by category — or jump straight in.
-      </p>
+      {c.categoriesIntro ? (
+        <p className="mt-1 max-w-xl text-sm text-muted-foreground">{c.categoriesIntro}</p>
+      ) : null}
       <div className="mt-4 flex flex-wrap gap-2">
         <Link href="/shop" className={chipCls()}>Shop all</Link>
         <Link href="/shop?sort=newest" className={chipCls()}>New in</Link>
@@ -76,20 +80,20 @@ export default async function CategoriesPage() {
 
       {roots.length === 0 ? (
         <div className="mt-8">
-          <EmptyState title="No categories yet"
-            body="Categories will appear here once the catalogue is ready."
+          <EmptyState title={c.emptyCategoriesTitle}
+            body={c.emptyCategoriesBody || undefined}
             actionHref="/shop" actionLabel="Shop all products" />
         </div>
       ) : (
         <>
           <section aria-label="All categories" className="mt-6 sm:mt-8">
-            <div className={`grid gap-3 sm:gap-4 ${
+            <div className={`-mx-2 grid gap-1.5 sm:mx-0 sm:gap-4 ${
               roots.length === 1 ? "max-w-md grid-cols-1"
               : roots.length === 2 ? "grid-cols-2 lg:max-w-3xl"
               : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"}`}>
               {roots.map((c) => (
                 <Link key={c.id} href={`/shop?category=${c.slug}`}
-                  className="group relative aspect-[4/5] overflow-hidden rounded-lg bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  className="group relative aspect-[4/5] overflow-hidden rounded-md bg-surface sm:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   {c.image ? (
                     <img src={c.image} alt="" loading="lazy" decoding="async"
                       className="absolute inset-0 h-full w-full object-cover transition-transform duration-(--motion-slow) group-hover:scale-105 motion-reduce:transform-none" />

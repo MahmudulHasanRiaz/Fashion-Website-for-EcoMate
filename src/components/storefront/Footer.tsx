@@ -7,17 +7,25 @@ import { LEGAL_PAGES, LEGAL_SLUGS } from "@/features/content/legal-pages";
 import { formatMoney } from "@/lib/money";
 import { containerWide } from "./recipes";
 import { normalizePhone } from "@/lib/phone";
+import { BrandLogo } from "@/components/brand/BrandLogo";
+import { fillTemplate } from "@/features/content/site-content";
 
-/* One row geometry for every footer link: 44px target, text flush with the
-   column heading (-mx/px pair gives the focus ring breathing room without
-   shifting the text), wraps inside its own column only. */
+/* Mobile footer = clear stacked sections (brand/contact, Shop|Help,
+   Policies, trust, copyright) split by hairlines, tight 36px rows,
+   13px text; desktop = balanced 4 columns, 40px rows, 14px text.
+   Link text flush with its heading (-mx/px pair = focus-ring room
+   without shifting text); long names wrap inside their own column. */
 const linkCls =
-  "-mx-1.5 flex min-h-11 min-w-0 items-center break-words rounded-md px-1.5 py-1 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring";
+  "-mx-1.5 flex min-h-9 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10";
 const headingCls =
-  "flex h-6 items-center text-xs font-bold uppercase tracking-[0.08em] text-foreground";
+  "flex h-5 items-center text-[11px] font-bold uppercase tracking-[0.1em] text-foreground";
 const contactCls =
-  "-mx-1.5 flex min-h-11 min-w-0 items-start gap-2.5 break-words rounded-md px-1.5 py-2.5 leading-snug text-muted-foreground";
-const trustCls = "flex min-h-11 min-w-0 items-center gap-1.5 leading-snug";
+  "-mx-1.5 flex min-h-9 min-w-0 items-center gap-2 break-words rounded-md px-1.5 py-1 leading-snug text-muted-foreground lg:min-h-10";
+/* Policies: tidy wrap-chips on mobile (long titles never ragged-wrap in
+   a half column), plain list rows in the desktop column. */
+const policyLinkCls =
+  "inline-flex min-h-9 max-w-full items-center break-words rounded-md border border-border bg-background px-2.5 py-1 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring lg:-mx-1.5 lg:flex lg:min-h-10 lg:border-0 lg:bg-transparent lg:px-1.5 lg:py-0.5 lg:hover:underline lg:hover:underline-offset-4";
+const trustCls = "flex min-h-8 min-w-0 items-center gap-1.5 leading-snug";
 
 async function enabledGatewayNames(): Promise<string[]> {
   try {
@@ -35,10 +43,10 @@ export async function Footer() {
   const [config, pages, categories, gateways] = await Promise.all([
     loadStoreConfig(), publishedPages(), categoryTree().catch(() => []), enabledGatewayNames(),
   ]);
-  /* Caps keep the three link columns near-equal height however many
+  /* Caps balance Shop vs Help row-for-row (max 7 each) however many
      categories/pages exist; with none, the fixed links still fill them. */
-  const roots = categories.filter((c) => !c.parentId && c.count > 0).slice(0, 4);
-  const otherPages = pages.filter((p) => !LEGAL_SLUGS.has(p.slug)).slice(0, 3);
+  const roots = categories.filter((c) => !c.parentId && c.count > 0).slice(0, 3);
+  const otherPages = pages.filter((p) => !LEGAL_SLUGS.has(p.slug)).slice(0, 2);
   const socials = [
     { label: "Facebook", href: config.social.facebook },
     { label: "Instagram", href: config.social.instagram },
@@ -46,36 +54,41 @@ export async function Footer() {
     { label: "YouTube", href: config.social.youtube },
   ].filter((s) => s.href);
   const year = new Date().getFullYear();
+  const c = config.content; // admin-editable copy; empty hides the element
+  const tagline = config.codEnabled ? c.footerTaglineCod : c.footerTagline;
   return (
-    <footer className="mt-10 border-t border-border bg-surface pb-(--bottom-nav-h) md:mt-16 md:pb-0 print:hidden">
-      {/* Mobile: brand full width, Shop/Help side by side, Policies full
-          width below (never a lone half-width column). Desktop: 4 columns. */}
-      <div className={`${containerWide} grid grid-cols-2 gap-x-6 gap-y-8 py-8 text-sm sm:gap-x-8 md:py-10 lg:grid-cols-[1.35fr_1fr_1fr_1fr] lg:gap-x-10 lg:py-12`}>
-        <div className="col-span-2 min-w-0 lg:col-span-1">
-          <p className="flex min-h-6 items-center break-words font-display text-lg font-bold leading-tight text-foreground">
-            {config.storeName}
-          </p>
-          <p className="mt-2.5 max-w-[34ch] leading-relaxed text-muted-foreground">
-            Fashion for everyone, delivered all over Bangladesh{config.codEnabled ? " — cash on delivery" : ""}.
-          </p>
+    <footer className="mt-6 border-t border-border bg-surface pb-(--bottom-nav-h) md:mt-10 md:pb-0 print:hidden">
+      {/* Mobile sections: brand/contact, Shop|Help, Policies — hairline
+          between each, no giant gaps. Desktop: 4 balanced columns. */}
+      <div className={`${containerWide} grid grid-cols-2 gap-x-5 gap-y-4 pb-4 pt-5 text-[13px] sm:gap-x-8 lg:grid-cols-[1.35fr_1fr_1fr_1fr] lg:gap-x-10 lg:gap-y-0 lg:py-8 lg:text-sm`}>
+        <div className="col-span-2 min-w-0 border-b border-border pb-4 lg:col-span-1 lg:border-0 lg:pb-0">
+          <div className="flex min-h-6 items-center text-foreground">
+            <BrandLogo storeName={config.storeName} brand={config.theme} size="footer" />
+          </div>
+          {tagline ? (
+            <p className="mt-1 max-w-[38ch] leading-snug text-muted-foreground">{tagline}</p>
+          ) : null}
           {(config.storePhone || config.storeEmail || config.storeAddress || config.openingHours) && (
-            <address className="mt-3 not-italic">
-              <ul>
+            <address className="mt-1.5 not-italic">
+              {/* 2-col contact grid on mobile: phone/WhatsApp/email/hours
+                  pair up instead of five tall stacked rows; address (long)
+                  spans both. Desktop: single column. */}
+              <ul className="grid grid-cols-2 gap-x-5 lg:grid-cols-1">
                 {config.storePhone ? (
                   <li>
                     <a href={`tel:${config.storePhone.replace(/[^+\d]/g, "")}`}
                       className={`${contactCls} tabular-nums transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring`}>
-                      <Phone size={16} aria-hidden className="mt-0.5 shrink-0" />
+                      <Phone size={15} aria-hidden className="shrink-0" />
                       <span className="min-w-0">{config.storePhone}</span>
                     </a>
                   </li>
                 ) : null}
-                {config.storePhone ? (
+                {config.storePhone && c.footerWhatsappLabel ? (
                   <li>
                     <a href={`https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}`} target="_blank" rel="noreferrer"
                       className={`${contactCls} transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring`}>
-                      <MessageCircle size={16} aria-hidden className="mt-0.5 shrink-0" />
-                      <span className="min-w-0">Chat on WhatsApp</span>
+                      <MessageCircle size={15} aria-hidden className="shrink-0" />
+                      {c.footerWhatsappLabel ? <span className="min-w-0">{c.footerWhatsappLabel}</span> : null}
                     </a>
                   </li>
                 ) : null}
@@ -83,20 +96,20 @@ export async function Footer() {
                   <li>
                     <a href={`mailto:${config.storeEmail}`}
                       className={`${contactCls} [overflow-wrap:anywhere] transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring`}>
-                      <Mail size={16} aria-hidden className="mt-0.5 shrink-0" />
+                      <Mail size={15} aria-hidden className="shrink-0" />
                       <span className="min-w-0">{config.storeEmail}</span>
                     </a>
                   </li>
                 ) : null}
                 {config.storeAddress ? (
-                  <li className={contactCls}>
-                    <MapPin size={16} aria-hidden className="mt-0.5 shrink-0" />
+                  <li className={`${contactCls} order-last col-span-2 lg:col-span-1`}>
+                    <MapPin size={15} aria-hidden className="shrink-0" />
                     <span className="min-w-0">{config.storeAddress}</span>
                   </li>
                 ) : null}
                 {config.openingHours ? (
                   <li className={contactCls}>
-                    <Clock size={16} aria-hidden className="mt-0.5 shrink-0" />
+                    <Clock size={15} aria-hidden className="shrink-0" />
                     <span className="min-w-0">{config.openingHours}</span>
                   </li>
                 ) : null}
@@ -104,11 +117,11 @@ export async function Footer() {
             </address>
           )}
           {socials.length > 0 && (
-            <ul className="mt-4 flex flex-wrap gap-2" aria-label="Social links">
+            <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Social links">
               {socials.map((s) => (
                 <li key={s.label}>
                   <a href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`${config.storeName} on ${s.label}`}
-                    className="inline-flex min-h-11 items-center rounded-md border border-border bg-background px-3.5 text-[13px] font-semibold text-foreground transition-colors duration-(--motion-fast) hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
+                    className="inline-flex min-h-9 items-center rounded-md border border-border bg-background px-2.5 text-[13px] lg:min-h-10 lg:px-3 font-semibold text-foreground transition-colors duration-(--motion-fast) hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
                     {s.label}
                   </a>
                 </li>
@@ -118,8 +131,8 @@ export async function Footer() {
         </div>
 
         <nav aria-label="Shop" className="min-w-0">
-          <p className={headingCls}>Shop</p>
-          <ul className="mt-1.5">
+          {c.footerShopHeading ? <p className={headingCls}>{c.footerShopHeading}</p> : null}
+          <ul className="mt-0.5">
             {roots.map((c) => (
               <li key={c.id}><Link href={`/shop?category=${c.slug}`} className={linkCls}>{c.name}</Link></li>
             ))}
@@ -131,8 +144,8 @@ export async function Footer() {
         </nav>
 
         <nav aria-label="Help" className="min-w-0">
-          <p className={headingCls}>Help</p>
-          <ul className="mt-1.5">
+          {c.footerHelpHeading ? <p className={headingCls}>{c.footerHelpHeading}</p> : null}
+          <ul className="mt-0.5">
             <li><Link href="/orders" className={linkCls}>Track order</Link></li>
             <li><Link href="/contact" className={linkCls}>Contact us</Link></li>
             <li><Link href="/account" className={linkCls}>My account</Link></li>
@@ -144,14 +157,14 @@ export async function Footer() {
           </ul>
         </nav>
 
-        {/* Full width on mobile with its own 2-col list, so long policy
-            titles get half the screen each instead of a quarter. */}
-        <nav aria-label="Policies" className="col-span-2 min-w-0 lg:col-span-1">
-          <p className={headingCls}>Policies</p>
-          <ul className="mt-1.5 grid grid-cols-2 gap-x-6 sm:gap-x-8 lg:grid-cols-1 lg:gap-x-0">
+        {/* Policies: own full-width section, wrap-chips on mobile so
+            long titles stay tidy at any count/length; desktop column list. */}
+        <nav aria-label="Policies" className="col-span-2 min-w-0 border-t border-border pt-4 lg:col-span-1 lg:border-0 lg:pt-0">
+          {c.footerPoliciesHeading ? <p className={headingCls}>{c.footerPoliciesHeading}</p> : null}
+          <ul className="mt-2 flex flex-wrap gap-1.5 lg:mt-0.5 lg:flex-col lg:flex-nowrap lg:gap-0">
             {LEGAL_PAGES.map((p) => (
-              <li key={p.slug} className="min-w-0">
-                <Link href={`/pages/${p.slug}`} className={linkCls}>{p.title}</Link>
+              <li key={p.slug} className="min-w-0 max-w-full">
+                <Link href={`/pages/${p.slug}`} className={policyLinkCls}>{p.title}</Link>
               </li>
             ))}
           </ul>
@@ -159,30 +172,38 @@ export async function Footer() {
       </div>
 
       <div className="border-t border-border">
-        <div className={`${containerWide} flex flex-col gap-1 py-4 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between md:gap-x-8 md:py-3`}>
-          <ul className="grid grid-cols-2 gap-x-6 tabular-nums sm:flex sm:flex-wrap sm:items-center sm:gap-x-6">
-            {config.codEnabled ? (
-              <li className={trustCls}><Banknote size={15} aria-hidden className="shrink-0" /> Cash on delivery</li>
+        <div className={`${containerWide} flex flex-col gap-1.5 py-3 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between md:gap-x-8`}>
+          {/* One tidy trust/payment row that wraps cleanly at any
+              gateway count/name length — never a ragged 2-col grid. */}
+          <ul className="flex flex-wrap items-center gap-x-4 gap-y-0.5 tabular-nums md:gap-x-6">
+            {config.codEnabled && c.footerCodLabel ? (
+              <li className={trustCls}><Banknote size={14} aria-hidden className="shrink-0" /> {c.footerCodLabel}</li>
             ) : null}
-            {gateways.length > 0 ? (
-              <li className={trustCls}><ShieldCheck size={15} aria-hidden className="shrink-0" /> Pay with {gateways.join(", ")}</li>
+            {gateways.length > 0 && c.footerPayWithLabel ? (
+              <li className={trustCls}><ShieldCheck size={14} aria-hidden className="shrink-0" /> {fillTemplate(c.footerPayWithLabel, { gateways: gateways.join(", ") })}</li>
             ) : null}
-            <li className={trustCls}>
-              <Truck size={15} aria-hidden className="shrink-0" />
-              {config.shipping.freeDeliveryMin > 0
-                ? `Free delivery over ${formatMoney(config.shipping.freeDeliveryMin, config.currency.symbol)}`
-                : "Delivery all over Bangladesh"}
-            </li>
-            <li className="min-w-0">
-              <Link href="/pages/returns-and-refunds"
-                className={`${trustCls} -mx-1.5 rounded-md px-1.5 transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring`}>
-                <RotateCcw size={15} aria-hidden className="shrink-0" /> Easy size exchange
-              </Link>
-            </li>
+            {(config.shipping.freeDeliveryMin > 0 ? c.footerFreeDeliveryLabel : c.footerDeliveryLabel) ? (
+              <li className={trustCls}>
+                <Truck size={14} aria-hidden className="shrink-0" />
+                {config.shipping.freeDeliveryMin > 0
+                  ? fillTemplate(c.footerFreeDeliveryLabel, { amount: formatMoney(config.shipping.freeDeliveryMin, config.currency.symbol) })
+                  : c.footerDeliveryLabel}
+              </li>
+            ) : null}
+            {c.footerExchangeLabel ? (
+              <li className="min-w-0">
+                <Link href="/pages/returns-and-refunds"
+                  className={`${trustCls} -mx-1.5 rounded-md px-1.5 transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring`}>
+                  <RotateCcw size={14} aria-hidden className="shrink-0" /> {c.footerExchangeLabel}
+                </Link>
+              </li>
+            ) : null}
           </ul>
-          <p className="flex min-h-11 shrink-0 items-center leading-snug md:justify-end">
-            © {year} {config.storeName}. All rights reserved.
-          </p>
+          {c.footerCopyright ? (
+            <p className="shrink-0 leading-snug md:text-right">
+              {fillTemplate(c.footerCopyright, { year, store: config.storeName })}
+            </p>
+          ) : null}
         </div>
       </div>
     </footer>

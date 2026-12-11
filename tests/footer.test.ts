@@ -14,27 +14,32 @@ describe("storefront footer layout", () => {
     expect(src).not.toContain("theme-toggle");
   });
 
-  it("balances columns: mobile 2-col with Policies full width, desktop 4-col", () => {
+  it("mobile sections with hairlines; Policies wrap-chips, desktop 4-col", () => {
     expect(src).toContain("grid grid-cols-2");
     expect(src).toContain("lg:grid-cols-[1.35fr_1fr_1fr_1fr]");
-    // Policies spans both mobile columns and lists in its own 2-col grid,
-    // so long titles never wrap inside a lone half-width column.
-    expect(src).toContain('aria-label="Policies" className="col-span-2 min-w-0 lg:col-span-1"');
-    expect(src).toContain("grid grid-cols-2 gap-x-6 sm:gap-x-8 lg:grid-cols-1");
+    // Policies is its own full-width mobile section; wrap-chips keep long
+    // titles tidy, desktop reverts to a plain column list.
+    expect(src).toContain('aria-label="Policies" className="col-span-2 min-w-0 border-t border-border pt-4 lg:col-span-1 lg:border-0 lg:pt-0"');
+    expect(src).toContain("flex flex-wrap gap-1.5 lg:mt-0.5 lg:flex-col");
+    expect(src).toContain("policyLinkCls");
+    // Brand/contact section separated by hairline on mobile only.
+    expect(src).toContain("border-b border-border pb-4 lg:col-span-1 lg:border-0 lg:pb-0");
   });
 
-  it("keeps 44px targets, bottom-nav safe padding and a tidy trust line", () => {
-    expect(src).toContain("min-h-11");
+  it("keeps compact targets, bottom-nav safe padding and a tidy trust line", () => {
+    expect(src).toContain("min-h-9");
+    expect(src).toContain("lg:min-h-10");
+    expect(src).not.toContain("min-h-11");
     expect(src).toContain("pb-(--bottom-nav-h)");
     expect(src).toContain("md:pb-0");
     // Copyright sits in the flex flow, not pushed by a stray ml-auto.
     expect(src).not.toContain("ml-auto");
-    expect(src).toContain("All rights reserved.");
+    expect(src).toContain("c.footerCopyright"); // copy is admin-editable (site-content defaults)
   });
 
   it("caps dynamic links so many/few categories and pages stay balanced", () => {
-    expect(src).toContain(".slice(0, 4)");
     expect(src).toContain(".slice(0, 3)");
+    expect(src).toContain(".slice(0, 2)");
     expect(src).toContain("min-w-0");
   });
 });

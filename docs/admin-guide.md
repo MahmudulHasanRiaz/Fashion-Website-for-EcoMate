@@ -72,6 +72,10 @@ Everything editorial that is local to this store (in both modes):
 - **Pages** — CMS pages (About, policies, etc.): title, content, Draft/Published.
 - **Homepage blocks** — hero slides, homepage sections, banners, testimonials
   and store locations. Add a block, set its title/text/image/link, save.
+- **Site copy** — announcement bar, hero fallback/buttons, trust strip,
+  homepage headings, footer, delivery/COD/checkout lines, contact page and
+  empty states. Clear a field to hide that element; edits are never
+  overwritten by defaults. See [site-content.md](site-content.md).
 
 ## Marketing
 

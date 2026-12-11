@@ -77,7 +77,7 @@ describe("discovery chrome wiring", () => {
   });
   it("footer WhatsApp is a real wa.me link, no Appearance row", () => {
     expect(footer).toContain("https://wa.me/");
-    expect(footer).toContain("Chat on WhatsApp");
+    expect(footer).toContain("c.footerWhatsappLabel"); // admin-editable copy, seeded default in site-content
     expect(footer).not.toContain("Appearance");
     expect(footer).not.toContain("ThemeToggle");
   });

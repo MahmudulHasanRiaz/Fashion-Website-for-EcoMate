@@ -154,13 +154,16 @@ async function variantFacets(categoryIds: string[] | null): Promise<{ sizes: Var
   if (!isDbConfigured()) return { sizes: [], colours: [] };
   const scope = categoryIds ? sql` AND p.category_id IN (${inList(categoryIds)})` : sql``;
   const facet = async (column: "size" | "colour") => {
-    const r = await rows(sql`SELECT v.${sql.raw(column)} AS value, COUNT(DISTINCT p.id) AS count
+    const imageCol = column === "colour"
+      ? sql`, (SELECT m.url FROM media m WHERE LOWER(m.colour) = LOWER(v.colour) ORDER BY m.sort_order LIMIT 1) AS image`
+      : sql``;
+    const r = await rows(sql`SELECT v.${sql.raw(column)} AS value, COUNT(DISTINCT p.id) AS count${imageCol}
       FROM variants v
       JOIN products p ON p.id = v.product_id AND p.status = 'published'${scope}
       WHERE v.stock_status = 'in_stock' AND v.${sql.raw(column)} IS NOT NULL AND TRIM(v.${sql.raw(column)}) <> ''
       GROUP BY v.${sql.raw(column)}`);
     return shapeVariantFacets(
-      r.map((x) => ({ value: x.value ? String(x.value) : null, count: Number(x.count) })), column);
+      r.map((x) => ({ value: x.value ? String(x.value) : null, count: Number(x.count), image: x.image ? String(x.image) : null })), column);
   };
   const [sizes, colours] = await Promise.all([facet("size"), facet("colour")]);
   return { sizes, colours };
@@ -250,8 +253,10 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     .flatMap(([k, v]) => (Array.isArray(v) ? v : [v!]).map((x, i) => (
       <input key={`${k}-${i}`} type="hidden" name={k} value={x} />
     )));
+  // Compact archive chips on mobile (32px), standard from sm up.
+  const compactChip = "!min-h-8 !px-3 !text-[13px] sm:!min-h-10 sm:!px-3.5 sm:!text-sm";
   const viewBtn = (active: boolean) =>
-    `grid h-10 w-10 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-brand text-brand-foreground" : "hover:bg-surface-hover"}`;
+    `grid h-9 w-9 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-brand text-brand-foreground" : "hover:bg-surface-hover"}`;
   // Category chips: roots on /shop; children (or siblings) inside a category.
   const chipCategories = invalidCategory
     ? categories.filter((c) => !c.parentId && c.count > 0)
@@ -265,7 +270,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
   const { showing, hasMore, nextPage } = loadMoreState(result.total, pagesLoaded);
 
   return (
-    <div className={`${containerWide} py-4 sm:py-6`}>
+    <div className={`${containerWide} py-3 sm:py-6`}>
       <nav aria-label="Breadcrumb" className={breadcrumbCls}>
         <Link href="/" className={breadcrumbLinkCls}>Home</Link>
         <span aria-hidden className="mx-1">/</span>
@@ -286,9 +291,9 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
         )}
       </nav>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-        <h1 className="min-w-0 break-words text-[1.375rem] font-bold leading-tight tracking-tight sm:text-2xl">{heading}</h1>
+        <h1 className="min-w-0 break-words text-xl font-bold leading-tight tracking-tight sm:text-2xl">{heading}</h1>
         {!invalidCategory && (
-          <p className="text-sm tabular-nums text-muted-foreground" role="status">
+          <p className="text-[13px] tabular-nums text-muted-foreground sm:text-sm" role="status">
             {storeEmpty ? "No products yet" : `${result.total} ${result.total === 1 ? "product" : "products"}`}
             {price.adjusted ? " · Price range adjusted (min was above max)" : ""}
           </p>
@@ -296,20 +301,21 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
       </div>
       {chipCategories.length > 0 && (
         <nav aria-label="Categories"
-          className="-mx-4 mt-3 flex min-w-0 gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0 [&::-webkit-scrollbar]:hidden">
+          className="-mx-4 mt-2.5 flex min-w-0 gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] sm:-mx-6 sm:mt-3 sm:gap-2 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0 [&::-webkit-scrollbar]:hidden">
           {!activeCategory && !invalidCategory ? (
-            <Link href={hrefWith({ category: null, page: null })} aria-current="page" className={chipCls(true)}>All</Link>
+            <Link href={hrefWith({ category: null, page: null })} aria-current="page" className={chipCls(true, compactChip)}>All</Link>
           ) : parentCategory && activeCategory?.parentId ? (
-            <Link href={hrefWith({ category: parentCategory.slug, page: null })} className={chipCls(false)}>
+            <Link href={hrefWith({ category: parentCategory.slug, page: null })} className={chipCls(false, compactChip)}>
               All {parentCategory.name}
             </Link>
           ) : activeCategory ? (
-            <Link href={hrefWith({ category: null, page: null })} className={chipCls(false)}>All categories</Link>
+            <Link href={hrefWith({ category: null, page: null })} className={chipCls(false, compactChip)}>
+              All categories</Link>
           ) : null}
           {chipCategories.map((c) => (
             <Link key={c.id} href={hrefWith({ category: c.slug, page: null })}
               aria-current={activeCategory?.slug === c.slug ? "page" : undefined}
-              className={chipCls(activeCategory?.slug === c.slug)}>
+              className={chipCls(activeCategory?.slug === c.slug, compactChip)}>
               {c.name}
               <span className={`tabular-nums ${activeCategory?.slug === c.slug ? "opacity-80" : "text-muted-foreground"}`}>{c.count}</span>
             </Link>
@@ -325,12 +331,12 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
         </div>
       ) : storeEmpty ? (
         <div className="mt-8">
-          <EmptyState title="No products yet"
-            body="This store has no products yet. Message us and we will tell you when the first collection lands."
+          <EmptyState title={config.content.emptyShopTitle}
+            body={config.content.emptyShopBody || undefined}
             actionHref="/contact" actionLabel="Contact us" />
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-3 sm:mt-4 sm:gap-y-4 lg:grid-cols-[250px_minmax(0,1fr)]">
           {/* Filter panel renders once: drawer below lg, sticky sidebar
               above; toolbar (Filters + sort) sticks under header. The
               grid/list toggle is desktop-only — it wasted mobile width. */}
@@ -343,7 +349,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 <AutoSubmitSelect key={sort} id="shop-sort" name="sort" defaultValue={sort}>
                   {SORT_MODES.map((s) => <option key={s.value} value={s.value}>{sortLabel(s.value, s.label)}</option>)}
                 </AutoSubmitSelect>
-                <noscript><button className={buttonClasses("outline", "!h-10 shrink-0 rounded-md")}>Sort</button></noscript>
+                <noscript><button className={buttonClasses("outline", "!h-9 shrink-0 rounded-md sm:!h-10")}>Sort</button></noscript>
               </form>
               <div className="ml-auto hidden shrink-0 items-center gap-0.5 rounded-md bg-surface p-0.5 sm:flex" role="group" aria-label="View">
                 <Link href={hrefWith({ view: null, page: null })} aria-label="Grid view" aria-current={view === "grid" ? "true" : undefined} className={viewBtn(view === "grid")}>
@@ -361,15 +367,15 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
           </ShopFilters>
           <section className="min-w-0 lg:col-start-2 lg:row-start-2">
             {chips.length > 0 && (
-              <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Active filters">
-                <span className="text-sm font-semibold tabular-nums">{chips.length} active {chips.length === 1 ? "filter" : "filters"}:</span>
+              <div className="mb-3 flex flex-wrap items-center gap-1.5 sm:mb-4 sm:gap-2" aria-label="Active filters">
+                <span className="text-[13px] font-semibold tabular-nums sm:text-sm">{chips.length} active {chips.length === 1 ? "filter" : "filters"}:</span>
                 {chips.map((chip) => (
                   <Link key={chip.key} href={chip.href} aria-label={`Remove filter ${chip.label}`}
-                    className={filterChipCls}>
+                    className={`${filterChipCls} ${compactChip}`}>
                     {chip.label} <X size={14} aria-hidden />
                   </Link>
                 ))}
-                <Link href={clearHref} className="inline-flex min-h-10 items-center px-2 text-sm font-semibold underline">
+                <Link href={clearHref} className="inline-flex min-h-8 items-center px-1.5 text-[13px] font-semibold underline sm:min-h-10 sm:px-2 sm:text-sm">
                   Clear all{activeCategory ? ` in ${activeCategory.name}` : ""}
                 </Link>
               </div>
@@ -382,7 +388,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 actionHref={chips.length ? clearHref : undefined}
                 actionLabel={chips.length ? "Clear filters" : undefined} />
             ) : view === "grid" ? (
-              <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 xl:grid-cols-4">
+              <div className="-mx-4 grid min-w-0 grid-cols-2 gap-x-1 gap-y-5 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4">
                 {result.items.map((p) => <ProductCard key={p.id} product={p} />)}
               </div>
             ) : (
@@ -398,7 +404,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 </p>
                 {hasMore && (
                   <Link href={hrefWith({ page: String(nextPage) })} scroll={false}
-                    className={buttonClasses("outline", "!h-11 w-full max-w-sm rounded-md")}>
+                    className={buttonClasses("outline", "w-full max-w-sm rounded-md")}>
                     Load more products
                   </Link>
                 )}

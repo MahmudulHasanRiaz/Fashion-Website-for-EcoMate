@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 288 64" role="img" aria-label="Eco Fashion">
+<g><defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0">
+<stop offset="0" stop-color="#059669"/><stop offset="1" stop-color="#65a30d"/></linearGradient></defs>
+<path d="M12 52C12 29 29 12 52 12c0 24-16 40-39 40H12Z" fill="url(#g)"/>
+<path d="M17.5 46.5C25 34.5 35 24.5 46.5 17.5" fill="none" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" opacity="0.92"/>
+<circle cx="50" cy="50" r="6" fill="#fb7185"/></g>
+<text x="74" y="43" font-family="Inter, Manrope, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="35" font-weight="800" letter-spacing="-1.2"><tspan fill="#059669">Eco</tspan><tspan dx="7" fill="#111827">Fashion</tspan></text>
+</svg>

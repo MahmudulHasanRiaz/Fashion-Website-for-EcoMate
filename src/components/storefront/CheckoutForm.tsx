@@ -16,7 +16,11 @@ import {
 import { fetchJson } from "@/lib/fetch-json";
 import { SearchableField } from "./SearchableField";
 import { captureAttribution, track } from "./track";
-import { buttonClasses, inputCls as sharedInputCls, labelCls } from "@/components/ui/classes";
+import {
+  buttonClasses,
+  inputCls as sharedInputCls,
+  labelCls as sharedLabelCls,
+} from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   alertCls,
@@ -39,6 +43,7 @@ import {
   type CheckoutDraft,
 } from "@/features/checkout/ux";
 import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
+import { useSiteContent } from "./SiteContentProvider";
 
 export interface GatewayOption {
   id: string;
@@ -48,12 +53,17 @@ export interface GatewayOption {
   instructions: string | null;
 }
 export type CheckoutPrefill = Partial<CheckoutDraft>;
+/** Shared inputs are already mobile-compact (40px, 16px font — no iOS
+ *  zoom); checkout only tightens the label gap. */
+const compactInputCls = sharedInputCls;
+const labelCls = sharedLabelCls.replace("mb-1.5", "mb-1");
+const headingCls = "text-[15px] font-bold leading-tight";
 /** Contact/address fields a prefill note may claim, with shopper wording. */
 const PREFILL_FIELDS = ["name", "phone", "district", "thana", "address"] as const;
 type PrefillField = (typeof PREFILL_FIELDS)[number];
 const PREFILL_LABELS: Record<PrefillField, string> = {
   name: "name",
-  phone: "mobile number",
+  phone: "mobile",
   district: "district",
   thana: "thana",
   address: "address",
@@ -87,6 +97,7 @@ export function CheckoutForm({
   storePhone?: string;
 }) {
   const { items, subtotal, clear, reprice, hydrated, currencySymbol } = useCart();
+  const content = useSiteContent();
   const router = useRouter();
   const initialPrefill = mergePrefill(prefill, EMPTY_DRAFT);
   const [name, setName] = useState(initialPrefill.name);
@@ -257,25 +268,26 @@ export function CheckoutForm({
   const totalLabel = `Total ${formatMoney(total, currencySymbol)} ${totalQualifier}`;
   const gateway = gateways.find((g) => g.id === gatewayId);
   const inputCls = (field?: CheckoutField) =>
-    `${sharedInputCls} ${field && errors[field] ? "border-danger ring-2 ring-danger/30" : ""}`;
+    `${compactInputCls} ${field && errors[field] ? "border-danger ring-2 ring-danger/30" : ""}`;
   const fieldError = (field: CheckoutField) =>
     errors[field] ? (
       <p
         id={`checkout-${field}-error`}
         role="alert"
-        className="mt-1 text-sm font-medium text-danger"
+        className="mt-1 text-[13px] font-medium leading-snug text-danger"
       >
         {errors[field]}
       </p>
     ) : null;
   const cardCls = (selected: boolean) =>
-    `flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm tabular-nums transition-colors duration-(--motion-fast) hover:border-ring focus-within:outline-2 focus-within:outline-ring ${selected ? "border-brand bg-surface font-medium ring-1 ring-brand" : "border-border-strong"}`;
+    `flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm tabular-nums transition-colors duration-(--motion-fast) hover:border-ring focus-within:outline-2 focus-within:outline-ring ${selected ? "border-brand bg-surface font-medium ring-1 ring-brand" : "border-border-strong"}`;
 
   const clearError = (field: CheckoutField) =>
     setErrors((prev) => (prev[field] ? { ...prev, [field]: undefined } : prev));
   const deliveryLines = deliverySummaryLines(shipping, {
     codEnabled,
     format: (poisha) => formatMoney(poisha, currencySymbol),
+    content,
   });
   const whatsapp = whatsappHelpUrl(
     storePhone,
@@ -346,9 +358,7 @@ export function CheckoutForm({
           });
           if (changed) {
             reprice(data.lines);
-            setCartNotice(
-              "Prices or availability changed since you added these items — your bag has been updated.",
-            );
+            setCartNotice("Prices/availability changed — bag updated.");
           }
           if (appliedCoupon) {
             setDiscount(data.discount ?? 0);
@@ -380,10 +390,9 @@ export function CheckoutForm({
       }
       setDiscount(res.data.discount);
       setAppliedCoupon(coupon.trim().toUpperCase());
-      setCouponMsg({
-        kind: "success",
-        text: `Coupon applied — you save ${formatMoney(res.data.discount, currencySymbol)}`,
-      });
+      // No success banner: the applied-coupon chip in the summary already
+      // shows the code + saving; a second line is just noise on mobile.
+      setCouponMsg(null);
     } finally {
       setCouponBusy(false);
     }
@@ -435,7 +444,7 @@ export function CheckoutForm({
     // Manual payment amount must include delivery: never let the shopper
     // send a pre-delivery total because district is not chosen yet.
     if (payment === "manual" && !deliveryKnown) {
-      setErrors({ district: "Select your district first so the amount includes delivery" });
+      setErrors({ district: "Select district — total must include delivery" });
       scrollToField("district");
       return;
     }
@@ -495,14 +504,7 @@ export function CheckoutForm({
       </div>
     );
   if (items.length === 0)
-    return (
-      <EmptyState
-        title="Your bag is empty"
-        body="Add something you love and it will show up here."
-        actionHref="/shop"
-        actionLabel="Start shopping"
-      />
-    );
+    return <EmptyState title="Your bag is empty" actionHref="/shop" actionLabel="Start shopping" />;
   const thanaOptions = district ? THANAS[district] : undefined;
   const units = items.reduce((n, i) => n + i.qty, 0);
   // Prefill note: claim only fields a source actually filled. A saved
@@ -520,18 +522,24 @@ export function CheckoutForm({
   const prefillNote = !prefillChecked
     ? null
     : serverPrefillFields.length > 0 && localPrefillFields.length > 0
-      ? `Prefilled: ${fieldList(serverPrefillFields)} from ${serverLabel} · ${fieldList(localPrefillFields)} from this device — please check`
+      ? `Filled: ${fieldList(serverPrefillFields)} · restored: ${fieldList(localPrefillFields)} — check`
       : serverPrefillFields.length > 0
         ? requiredFields.every((f) => serverPrefillFields.includes(f))
-          ? `Prefilled from ${serverLabel} — please check`
-          : `Prefilled from ${serverLabel}: ${fieldList(serverPrefillFields)} — please check`
+          ? `Filled from ${serverLabel} — check`
+          : `Filled: ${fieldList(serverPrefillFields)} — check`
         : localPrefillFields.length > 0
           ? requiredFields.every((f) => localPrefillFields.includes(f))
-            ? "Restored your saved details from this device — please check"
-            : `Restored from this device: ${fieldList(localPrefillFields)} — please check`
+            ? "Restored saved details — check"
+            : `Restored: ${fieldList(localPrefillFields)} — check`
           : null;
-  const deliveryHint = deliveryLines[0] ?? "";
-  const etaHint = deliveryLines.find((l) => l.startsWith("Usually")) ?? "";
+  // Option cards already show each charge, so the hint line there is ETA
+  // only; district mode keeps the charge line (nothing else shows it
+  // before a district is picked). ETA copy is shortened for one line.
+  const deliveryHint = shipping.mode === "options" ? "" : (deliveryLines[0] ?? "");
+  const etaHint = (deliveryLines.find((l) => l.startsWith("Usually")) ?? "")
+    .replace("Usually ", "")
+    .replace("working days inside", "days in")
+    .replace(", after confirmation", "");
   const itemLine = (i: (typeof items)[number]) => (
     <li key={i.variantId} className="flex items-center gap-3">
       {i.image ? (
@@ -569,12 +577,12 @@ export function CheckoutForm({
         </div>
       )}
       <div className="flex justify-between gap-3">
-        <dt className="text-muted-foreground">Delivery charge</dt>
+        <dt className="text-muted-foreground">Delivery</dt>
         <dd className="text-right font-medium">
           {!deliveryKnown
             ? "+ delivery"
             : delivery === 0
-              ? "Free delivery"
+              ? "Free"
               : formatMoney(delivery, currencySymbol)}
         </dd>
       </div>
@@ -589,14 +597,14 @@ export function CheckoutForm({
       ref={formRef}
       onSubmit={submit}
       noValidate
-      className="grid items-start gap-5 pb-24 lg:grid-cols-[1fr_360px] lg:gap-8 lg:pb-0"
+      className="grid items-start gap-4 pb-20 sm:gap-5 lg:grid-cols-[1fr_360px] lg:gap-8 lg:pb-0"
     >
-      <div className="space-y-5">
+      <div className="space-y-4 sm:space-y-5">
         {/* Compact expandable summary — visible, one tap to inspect. */}
         <details className="rounded-md border border-border bg-surface lg:hidden">
-          <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3.5 py-1.5 text-sm [&::-webkit-details-marker]:hidden">
             <span className="font-semibold">
-              Order summary · {units} item{units === 1 ? "" : "s"}
+              Summary · {units} item{units === 1 ? "" : "s"}
             </span>
             <span className="ml-auto flex items-center gap-1.5 text-right font-bold tabular-nums">
               {totalLabel}
@@ -613,14 +621,14 @@ export function CheckoutForm({
 
         <section>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <h2 className="text-base font-bold">Your details</h2>
+            <h2 className={headingCls}>Contact</h2>
             {prefillNote ? (
               <span aria-live="polite" className="min-w-0 text-xs text-muted-foreground">
                 {prefillNote}
               </span>
             ) : null}
           </div>
-          <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+          <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
             <div>
               <label htmlFor="checkout-name" className={labelCls}>
                 Name *
@@ -636,13 +644,14 @@ export function CheckoutForm({
                 aria-invalid={Boolean(errors.name)}
                 aria-describedby={errors.name ? "checkout-name-error" : undefined}
                 className={inputCls("name")}
-                placeholder="Your full name"
+                placeholder="Full name"
+                enterKeyHint="next"
               />
               {fieldError("name")}
             </div>
             <div>
               <label htmlFor="checkout-phone" className={labelCls}>
-                Mobile number *
+                Mobile *
               </label>
               <input
                 id="checkout-phone"
@@ -663,6 +672,7 @@ export function CheckoutForm({
                 className={inputCls("phone")}
                 placeholder="01XXXXXXXXX"
                 inputMode="tel"
+                enterKeyHint="next"
               />
               {fieldError("phone")}
             </div>
@@ -670,19 +680,16 @@ export function CheckoutForm({
         </section>
 
         <section>
-          <h2 className="text-base font-bold">Delivery address</h2>
-          {deliveryHint ? (
-            <p className="mt-1 flex items-start gap-1.5 text-xs tabular-nums text-muted-foreground">
+          <h2 className={headingCls}>Delivery</h2>
+          {deliveryHint || etaHint ? (
+            <p className="mt-0.5 flex items-start gap-1.5 text-xs leading-snug tabular-nums text-muted-foreground">
               <Truck size={13} aria-hidden className="mt-0.5 shrink-0" />
-              <span>
-                {deliveryHint}
-                {etaHint ? ` · ${etaHint.replace("Usually ", "")}` : ""}
-              </span>
+              <span>{[deliveryHint, etaHint].filter(Boolean).join(" · ")}</span>
             </p>
           ) : null}
           {shipping.mode === "options" && (
             <div
-              className={`mt-2.5 space-y-2 ${shipping.options.length > 6 ? "max-h-80 overflow-y-auto pr-1" : ""}`}
+              className={`mt-2 space-y-1.5 ${shipping.options.length > 6 ? "max-h-80 overflow-y-auto pr-1" : ""}`}
             >
               {shipping.options.map((o) => (
                 <label key={o.id} className={cardCls(optionId === o.id)}>
@@ -698,20 +705,26 @@ export function CheckoutForm({
                     {optionId === o.id ? <Check size={16} /> : null}
                   </span>
                   <span className="font-bold">
-                    {o.charge === 0 ? "Free delivery" : formatMoney(o.charge, currencySymbol)}
+                    {o.charge === 0 ? "Free" : formatMoney(o.charge, currencySymbol)}
                   </span>
                 </label>
               ))}
             </div>
           )}
-          <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+          <div
+            className={`mt-2 grid gap-2.5 [&_label]:mb-1 ${
+              shipping.districtEnabled && shipping.thanaEnabled
+                ? "grid-cols-2"
+                : "grid-cols-1 sm:grid-cols-2"
+            }`}
+          >
             {shipping.districtEnabled && (
               <SearchableField
                 id="checkout-district"
                 label={`District${shipping.districtRequired ? " *" : ""}`}
                 value={district}
                 options={[...DISTRICTS]}
-                placeholder="Select district"
+                placeholder="District"
                 error={errors.district}
                 autoComplete="address-level1"
                 onChange={(v) => {
@@ -725,10 +738,10 @@ export function CheckoutForm({
               (thanaOptions && thanaOptions.length > 5 ? (
                 <SearchableField
                   id="checkout-thana"
-                  label={`Thana / Upazila${shipping.thanaRequired ? " *" : ""}`}
+                  label={`Thana${shipping.thanaRequired ? " *" : ""}`}
                   value={thana}
                   options={thanaOptions}
-                  placeholder="Select thana"
+                  placeholder="Thana"
                   error={errors.thana}
                   autoComplete="address-level2"
                   onChange={(v) => {
@@ -739,7 +752,7 @@ export function CheckoutForm({
               ) : (
                 <div>
                   <label htmlFor="checkout-thana" className={labelCls}>
-                    Thana / Upazila{shipping.thanaRequired ? " *" : ""}
+                    Thana{shipping.thanaRequired ? " *" : ""}
                   </label>
                   {thanaOptions ? (
                     <select
@@ -753,7 +766,7 @@ export function CheckoutForm({
                       }}
                       className={inputCls("thana")}
                     >
-                      <option value="">Select thana</option>
+                      <option value="">Thana</option>
                       {thanaOptions.map((t) => (
                         <option key={t} value={t}>
                           {t}
@@ -771,16 +784,16 @@ export function CheckoutForm({
                         clearError("thana");
                       }}
                       className={inputCls("thana")}
-                      placeholder="Thana / Upazila"
+                      placeholder="Thana"
                     />
                   )}
                   {fieldError("thana")}
                 </div>
               ))}
           </div>
-          <div className="mt-3">
+          <div className="mt-2.5">
             <label htmlFor="checkout-address" className={labelCls}>
-              Full address *
+              Address *
             </label>
             <textarea
               id="checkout-address"
@@ -801,8 +814,8 @@ export function CheckoutForm({
         </section>
 
         <section>
-          <h2 className="text-base font-bold">Payment</h2>
-          <div className="mt-2.5 space-y-2">
+          <h2 className={headingCls}>Payment</h2>
+          <div className="mt-2 space-y-1.5">
             {codEnabled && (
               <label className={cardCls(payment === "cod")}>
                 <input
@@ -815,7 +828,7 @@ export function CheckoutForm({
                 <span className="min-w-0 flex-1">
                   Cash on delivery
                   <span className="block text-xs font-normal tabular-nums text-muted-foreground">
-                    Pay {formatMoney(total, currencySymbol)} {totalQualifier} at your door
+                    Pay {formatMoney(total, currencySymbol)} {totalQualifier}
                   </span>
                 </span>
                 <span aria-hidden className="grid w-4 shrink-0 place-items-center">
@@ -841,7 +854,7 @@ export function CheckoutForm({
           </div>
           {fieldError("payment")}
           {payment === "manual" && gateway && (
-            <div className={`${panelCls} mt-2.5 text-sm`}>
+            <div className={`${panelCls} mt-2 text-sm`}>
               {gateways.length > 1 ? (
                 <div className="flex flex-wrap gap-2">
                   {gateways.map((g) => (
@@ -858,13 +871,12 @@ export function CheckoutForm({
                 </div>
               ) : null}
               <p className="mt-2 tabular-nums">
-                Send <span className="font-bold">{formatMoney(total, currencySymbol)}</span>
-                {deliveryKnown ? ` (${totalQualifier})` : ""} to {gateway.name}{" "}
-                {gateway.accountType ?? ""}:
+                Send <span className="font-bold">{formatMoney(total, currencySymbol)}</span> to{" "}
+                {gateway.name} {gateway.accountType ?? ""}
               </p>
               {!deliveryKnown ? (
                 <p role="alert" className="mt-1.5 font-semibold text-warning">
-                  Select district first — amount must include delivery.
+                  Select district first.
                 </p>
               ) : null}
               <p className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -883,7 +895,7 @@ export function CheckoutForm({
               {gateway.instructions ? (
                 <p className="mt-1 text-muted-foreground">{gateway.instructions}</p>
               ) : null}
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
                 <div>
                   <label htmlFor="checkout-transactionId" className={labelCls}>
                     Transaction ID *
@@ -904,7 +916,7 @@ export function CheckoutForm({
                 </div>
                 <div>
                   <label htmlFor="checkout-senderNumber" className={labelCls}>
-                    Your {gateway.name} number *
+                    {gateway.name} number *
                   </label>
                   <input
                     id="checkout-senderNumber"
@@ -946,13 +958,15 @@ export function CheckoutForm({
             )}
           >
             {busy
-              ? "Placing order..."
+              ? "Placing order…"
               : `Place order · ${formatMoney(total, currencySymbol)} ${totalQualifier}`}
           </button>
-          <p className="mt-2 text-center text-xs text-muted-foreground">
-            {codEnabled && payment === "cod"
-              ? "No advance payment — we call to confirm."
-              : "We call to confirm your order."}{" "}
+          <p className="mt-1.5 text-center text-xs text-muted-foreground">
+            {(codEnabled && payment === "cod"
+              ? content.checkoutConfirmNoteCod
+              : content.checkoutConfirmNote).trim()
+              ? `${codEnabled && payment === "cod" ? content.checkoutConfirmNoteCod : content.checkoutConfirmNote} · `
+              : ""}
             <Link href="/pages/terms-and-conditions" className="underline">
               Terms
             </Link>{" "}
@@ -966,12 +980,12 @@ export function CheckoutForm({
 
       {/* Full summary after the button on mobile; sticky rail on desktop. */}
       <aside className={summaryCls} aria-label="Order summary">
-        <h2 className="text-base font-bold">Order summary</h2>
-        <ul className="mt-3 space-y-2.5">{items.slice(0, 4).map(itemLine)}</ul>
+        <h2 className={headingCls}>Summary</h2>
+        <ul className="mt-2.5 space-y-2.5">{items.slice(0, 4).map(itemLine)}</ul>
         {items.length > 4 ? (
           <details className="mt-1">
             <summary className="flex min-h-11 cursor-pointer list-none items-center text-sm font-semibold underline underline-offset-2 [&::-webkit-details-marker]:hidden">
-              Show all {items.length} items ▾
+              All {items.length} items ▾
             </summary>
             <ul className="space-y-2.5 pb-1">{items.slice(4).map(itemLine)}</ul>
           </details>
@@ -1011,7 +1025,7 @@ export function CheckoutForm({
                   void applyCoupon();
                 }
               }}
-              className={`${sharedInputCls} min-w-0 flex-1 uppercase`}
+              className={`${compactInputCls} min-w-0 flex-1 uppercase`}
             />
             <button
               type="button"
@@ -1019,7 +1033,7 @@ export function CheckoutForm({
               disabled={couponBusy || !coupon.trim()}
               className={buttonClasses("outline", "shrink-0")}
             >
-              {couponBusy ? "Applying..." : "Apply"}
+              {couponBusy ? "Applying…" : "Apply"}
             </button>
           </div>
         ) : (
@@ -1028,7 +1042,7 @@ export function CheckoutForm({
             onClick={() => setCouponOpen(true)}
             className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2"
           >
-            Have a coupon code?
+            Add coupon
           </button>
         )}
         {couponMsg ? (
@@ -1074,7 +1088,7 @@ export function CheckoutForm({
         }`}
       >
         <div
-          className={`${containerWide} flex items-center gap-3 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]`}
+          className={`${containerWide} flex items-center gap-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]`}
         >
           <p className="min-w-0 text-sm font-bold leading-tight tabular-nums">{totalLabel}</p>
           <button
@@ -1082,7 +1096,7 @@ export function CheckoutForm({
             tabIndex={stickyVisible ? 0 : -1}
             className={buttonClasses("primary", "min-w-0 flex-1")}
           >
-            {busy ? "Placing order..." : "Place order"}
+            {busy ? "Placing order…" : "Place order"}
           </button>
         </div>
       </div>

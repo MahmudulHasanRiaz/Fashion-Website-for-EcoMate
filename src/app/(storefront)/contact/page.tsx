@@ -11,17 +11,18 @@ export default async function ContactPage() {
   const [config, locations] = await Promise.all([loadStoreConfig(), activeBlocks("location")]);
   const whatsapp = config.storePhone
     ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}` : null;
+  const c = config.content;
   const cards = [
-    ...(whatsapp ? [{ Icon: MessageCircle, title: "WhatsApp", body: "Fastest reply — send your order number", href: whatsapp, external: true }] : []),
-    ...(config.storePhone ? [{ Icon: Phone, title: "Call us", body: config.storePhone, href: `tel:${config.storePhone.replace(/[^+\d]/g, "")}`, external: false }] : []),
-    ...(config.storeEmail ? [{ Icon: Mail, title: "Email", body: config.storeEmail, href: `mailto:${config.storeEmail}`, external: false }] : []),
+    ...(whatsapp ? [{ Icon: MessageCircle, title: c.contactWhatsappTitle, body: c.contactWhatsappBody, href: whatsapp, external: true }] : []),
+    ...(config.storePhone ? [{ Icon: Phone, title: c.contactCallTitle, body: config.storePhone, href: `tel:${config.storePhone.replace(/[^+\d]/g, "")}`, external: false }] : []),
+    ...(config.storeEmail ? [{ Icon: Mail, title: c.contactEmailTitle, body: config.storeEmail, href: `mailto:${config.storeEmail}`, external: false }] : []),
   ];
   return (
     <div className={`${containerContent} py-8 sm:py-10`}>
-      <h1 className="font-bold">Contact us</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Questions about an order, size or exchange? Reach us below — include your order number if you have one.
-      </p>
+      <h1 className="font-bold">{c.contactTitle}</h1>
+      {c.contactIntro ? (
+        <p className="mt-2 text-sm text-muted-foreground">{c.contactIntro}</p>
+      ) : null}
       {config.openingHours ? (
         <p className="mt-3 flex items-center gap-2 text-sm font-medium">
           <Clock size={16} aria-hidden className="text-muted-foreground" /> {config.openingHours}
@@ -45,7 +46,7 @@ export default async function ContactPage() {
         <p className="mt-4 flex items-start gap-2 text-sm"><MapPin size={16} aria-hidden className="mt-0.5 shrink-0" /> {config.storeAddress}</p>
       ) : null}
       <section className="mt-10">
-        <h2>Send a message</h2>
+        {c.contactMessageHeading ? <h2>{c.contactMessageHeading}</h2> : null}
         <div className="mt-4 max-w-xl"><ContactForm /></div>
       </section>
       <p className="mt-8 text-sm text-muted-foreground">
@@ -55,7 +56,7 @@ export default async function ContactPage() {
       </p>
       {locations.length > 0 && (
         <section className="mt-10">
-          <h2>Our stores</h2>
+          {c.contactStoresHeading ? <h2>{c.contactStoresHeading}</h2> : null}
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {locations.map((l) => (
               <div key={l.id} className={cardCls}>

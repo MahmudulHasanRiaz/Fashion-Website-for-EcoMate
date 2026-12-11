@@ -11,6 +11,8 @@ import { useCart } from "@/features/cart/CartProvider";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { formatMoney } from "@/lib/money";
 import { containerWide } from "./recipes";
+import { BrandLogo } from "@/components/brand/BrandLogo";
+import type { BrandLogoSettings } from "@/theme/logo";
 
 export interface HeaderCategory { slug: string; name: string; parentSlug: string | null; count: number }
 export interface HeaderPage { slug: string; title: string }
@@ -97,14 +99,14 @@ function useSuggestions(query: string, enabled: boolean) {
 }
 
 /* Subtle radius + compact heights throughout the header chrome (Boss:
-   search bars were too round / pill-everything). Tap targets stay ≥44px. */
+   search bars too round, heights too big). 40px mobile / 44px md+ rows. */
 const iconBtnCls =
-  "relative grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-foreground transition-colors duration-(--motion-fast) hover:bg-surface active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring";
+  "relative grid min-h-10 min-w-10 md:min-h-11 md:min-w-11 shrink-0 place-items-center rounded-md text-foreground transition-colors duration-(--motion-fast) hover:bg-surface active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring";
 const searchInputCls =
   "h-10 w-full rounded-md border border-border-strong bg-background py-2 pl-9 pr-9 text-base placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30";
 const chipCls =
-  "inline-flex min-h-11 items-center rounded-md border border-border-strong bg-background px-3.5 text-sm font-medium transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
-const sectionLabelCls = "px-3 pb-1 pt-4 text-xs font-bold uppercase tracking-wider text-muted-foreground";
+  "inline-flex min-h-9 items-center rounded-md border border-border-strong bg-background px-3 text-[13px] font-medium md:min-h-10 md:text-sm transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
+const sectionLabelCls = "px-3 pb-1 pt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground";
 
 function SuggestionList({ query, data, loading, popularFallback, recent, currencySymbol, onNavigate, onClearRecent }: {
   query: string; data: Suggestions; loading: boolean; popularFallback: string[];
@@ -115,13 +117,13 @@ function SuggestionList({ query, data, loading, popularFallback, recent, currenc
   const popular = data.popular.length ? data.popular : popularFallback;
   if (!q) {
     return (
-      <div className="pb-4">
+      <div className="pb-3">
         {recent.length > 0 && (
           <section aria-label="Recent searches">
             <div className="flex items-center justify-between pr-2">
               <p className={sectionLabelCls}>Recent searches</p>
               <button type="button" onClick={onClearRecent}
-                className="flex min-h-11 items-center rounded-md px-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                className="flex min-h-10 md:min-h-11 items-center rounded-md px-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
                 Clear
               </button>
             </div>
@@ -129,7 +131,7 @@ function SuggestionList({ query, data, loading, popularFallback, recent, currenc
               {recent.map((term) => (
                 <li key={term}>
                   <Link href={`/search?q=${encodeURIComponent(term)}`} onClick={onNavigate}
-                    className="flex min-h-11 items-center gap-3 rounded-md px-3 text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                    className="flex min-h-10 md:min-h-11 items-center gap-3 rounded-md px-3 text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                     <Clock size={16} aria-hidden className="shrink-0 text-muted-foreground" />
                     <span className="min-w-0 break-words">{term}</span>
                   </Link>
@@ -150,7 +152,7 @@ function SuggestionList({ query, data, loading, popularFallback, recent, currenc
           </section>
         )}
         {recent.length === 0 && popular.length === 0 && (
-          <p className="px-3 pt-4 text-sm text-muted-foreground">
+          <p className="px-3 pt-3 text-sm text-muted-foreground">
             Search by product name, category, brand or SKU.
           </p>
         )}
@@ -167,7 +169,7 @@ function SuggestionList({ query, data, loading, popularFallback, recent, currenc
             {data.categories.map((c) => (
               <li key={c.slug}>
                 <Link href={`/shop?category=${c.slug}`} onClick={onNavigate}
-                  className="flex min-h-11 items-center gap-3 rounded-md px-3 py-1.5 text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                  className="flex min-h-10 md:min-h-11 items-center gap-3 rounded-md px-3 py-1.5 text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                   <LayoutGrid size={16} aria-hidden className="shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1 break-words font-medium">{c.name}</span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -186,12 +188,12 @@ function SuggestionList({ query, data, loading, popularFallback, recent, currenc
             {data.products.map((p) => (
               <li key={p.slug}>
                 <Link href={`/product/${p.slug}`} onClick={onNavigate}
-                  className="flex min-h-11 items-center gap-3 rounded-md px-3 py-2 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                  className="flex min-h-10 md:min-h-11 items-center gap-3 rounded-md px-3 py-1.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                   {p.image ? (
                     <img src={p.image} alt="" loading="lazy" decoding="async"
-                      className="h-12 w-10 shrink-0 rounded-md bg-surface object-cover" />
+                      className="h-11 w-9 shrink-0 rounded-md bg-surface object-cover" />
                   ) : (
-                    <span aria-hidden className="grid h-12 w-10 shrink-0 place-items-center rounded-md bg-surface text-muted-foreground">
+                    <span aria-hidden className="grid h-11 w-9 shrink-0 place-items-center rounded-md bg-surface text-muted-foreground">
                       <PackageSearch size={16} />
                     </span>
                   )}
@@ -214,13 +216,13 @@ function SuggestionList({ query, data, loading, popularFallback, recent, currenc
         </section>
       )}
       {!hasResults && !loading && (
-        <p className="px-3 pt-4 text-sm text-muted-foreground">
+        <p className="px-3 pt-3 text-sm text-muted-foreground">
           No matches for “{q}” yet — try a shorter word, or see all results below.
         </p>
       )}
       {loading && <p className="px-3 pt-3 text-sm text-muted-foreground">Searching…</p>}
       <Link href={`/search?q=${encodeURIComponent(q)}`} onClick={() => { saveRecentSearch(q); onNavigate(); }}
-        className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-md px-3 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+        className="mt-2 flex min-h-10 md:min-h-11 items-center justify-between gap-3 rounded-md px-3 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
         <span className="min-w-0 break-words">See all results for “{q}”</span>
         <ArrowRight size={16} aria-hidden className="shrink-0" />
       </Link>
@@ -244,7 +246,7 @@ function DrawerCategory({ node, depth, activeSlug, expanded, onToggle }: {
       <div className={`flex items-stretch rounded-md ${active ? "bg-surface" : ""}`}>
         <Link href={`/shop?category=${node.slug}`} aria-current={active ? "page" : undefined}
           style={{ paddingLeft: indent }}
-          className={`flex min-h-11 min-w-0 flex-1 items-center break-words rounded-md py-2 pr-2 leading-snug hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${
+          className={`flex min-h-10 min-w-0 flex-1 items-center break-words rounded-md py-2 pr-2 leading-snug hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${
             depth === 0 ? "font-semibold" : "text-sm"} ${active ? "font-bold" : ""}`}>
           {node.name}
         </Link>
@@ -252,8 +254,8 @@ function DrawerCategory({ node, depth, activeSlug, expanded, onToggle }: {
           <button type="button" onClick={() => onToggle(node.slug)}
             aria-expanded={open} aria-controls={`drawer-cat-${node.slug}`}
             aria-label={`${open ? "Collapse" : "Expand"} ${node.name} subcategories`}
-            className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
-            <ChevronDown size={18} aria-hidden
+            className="grid min-h-10 min-w-10 md:min-h-11 md:min-w-11 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <ChevronDown size={17} aria-hidden
               className={`transition-transform duration-(--motion-base) ${open ? "rotate-180" : ""}`} />
           </button>
         )}
@@ -283,8 +285,8 @@ const FALLBACK_PAGES: HeaderPage[] = [
   { slug: "payment-and-cod", title: "Payment and cash on delivery" },
 ];
 
-export function Header({ storeName, categories, pages = [], popular = [], currencySymbol, whatsappHref, isAdmin = false }: {
-  storeName: string; categories: HeaderCategory[]; pages?: HeaderPage[];
+export function Header({ storeName, brand, categories, pages = [], popular = [], currencySymbol, whatsappHref, isAdmin = false }: {
+  storeName: string; brand: BrandLogoSettings; categories: HeaderCategory[]; pages?: HeaderPage[];
   popular?: string[]; currencySymbol?: string; whatsappHref?: string | null;
   /** Signed-in staff only — shows the Admin dashboard link in the drawer. */
   isAdmin?: boolean;
@@ -371,9 +373,9 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
   }, [menuOpen, searchOpen]);
 
   const navCls = (active: boolean) =>
-    `flex min-h-11 shrink-0 items-center break-words rounded-md px-2.5 leading-snug transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-surface font-bold" : ""}`;
+    `flex min-h-10 md:min-h-11 shrink-0 items-center break-words rounded-md px-2.5 leading-snug transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-surface font-bold" : ""}`;
   const drawerLinkCls = (active = false) =>
-    `flex min-h-11 items-center gap-3 rounded-md px-3 py-2 leading-snug hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-surface font-bold" : ""}`;
+    `flex min-h-10 md:min-h-11 items-center gap-3 rounded-md px-3 py-1.5 leading-snug hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-surface font-bold" : ""}`;
   const badge = count > 0 ? (
     <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-0.5 text-[10px] font-bold tabular-nums text-accent-foreground">
       {count > 99 ? "99+" : count}
@@ -383,14 +385,14 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
 
   return (
     <header className="sticky top-0 z-(--z-sticky) border-b border-border bg-background/95 pt-[env(safe-area-inset-top)] backdrop-blur print:hidden">
-      <div className={`${containerWide} flex min-h-14 items-center gap-1 py-1 sm:gap-2`}>
+      <div className={`${containerWide} flex min-h-[3.25rem] items-center gap-0.5 py-0.5 sm:gap-2 md:min-h-14 md:py-1`}>
         <button ref={menuButtonRef} type="button" aria-label="Open menu" aria-expanded={menuOpen}
           onClick={() => setMenuOpen(true)} className={`${iconBtnCls} lg:hidden`} title="Menu">
-          <Menu size={20} aria-hidden />
+          <Menu size={19} aria-hidden />
         </button>
-        <Link href="/" title={storeName}
-          className="min-w-0 flex-1 break-words text-[17px] font-bold leading-tight tracking-tight focus-visible:outline-2 focus-visible:outline-ring lg:max-w-60 lg:flex-none">
-          {storeName}
+        <Link href="/" title={storeName} aria-label={storeName}
+          className="flex min-h-10 min-w-0 flex-1 items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring lg:max-w-64 lg:flex-none">
+          <BrandLogo storeName={storeName} brand={brand} size="header" />
         </Link>
         <nav className="ml-1 hidden min-w-0 items-center gap-0.5 overflow-x-auto text-sm font-medium [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex" aria-label="Categories">
           {roots.slice(0, 6).map((c, i) => (
@@ -422,7 +424,7 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
             placeholder="Search products, brands, SKU" className={searchInputCls} />
           {desktopQuery && (
             <button type="button" aria-label="Clear search" onClick={() => setDesktopQuery("")}
-              className="absolute right-0 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+              className="absolute right-0 top-1/2 grid min-h-10 min-w-10 md:min-h-11 md:min-w-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
               <X size={16} aria-hidden />
             </button>
           )}
@@ -441,22 +443,22 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
           <button ref={searchButtonRef} type="button" aria-label="Search" aria-expanded={searchOpen}
             onClick={() => { setOverlayQuery(searchQuery); setRecent(readRecentSearches()); setSearchOpen(true); }}
             className={`${iconBtnCls} md:hidden`} title="Search">
-            <Search size={20} aria-hidden />
+            <Search size={19} aria-hidden />
           </button>
           <Link href="/wishlist" aria-label="Wishlist" title="Wishlist"
             aria-current={pathname === "/wishlist" ? "page" : undefined}
             className={`${iconBtnCls} hidden md:grid ${pathname === "/wishlist" ? "bg-surface" : ""}`}>
-            <Heart size={20} aria-hidden />
+            <Heart size={19} aria-hidden />
           </Link>
           <Link href="/account" aria-label="Account" title="Account"
             aria-current={pathname === "/account" ? "page" : undefined}
             className={`${iconBtnCls} hidden md:grid ${pathname === "/account" ? "bg-surface" : ""}`}>
-            <User size={20} aria-hidden />
+            <User size={19} aria-hidden />
           </Link>
           <span className="hidden md:block"><ThemeToggle /></span>
           <button type="button" data-cart-bag aria-label={`Bag, ${count} items`} title="Bag"
             onClick={() => setDrawerOpen(true)} className={iconBtnCls}>
-            <ShoppingBag size={20} aria-hidden />{badge}
+            <ShoppingBag size={19} aria-hidden />{badge}
           </button>
         </div>
       </div>
@@ -475,21 +477,21 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
                 autoComplete="off" autoFocus value={overlayQuery}
                 onChange={(e) => setOverlayQuery(e.target.value)}
                 placeholder="Search products"
-                className={`${searchInputCls} h-11`} />
+                className={searchInputCls} />
               {overlayQuery && (
                 <button type="button" aria-label="Clear search"
                   onClick={() => { setOverlayQuery(""); overlayInputRef.current?.focus(); }}
-                  className="absolute right-0 top-1/2 grid min-h-11 min-w-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                  className="absolute right-0 top-1/2 grid min-h-10 min-w-10 md:min-h-11 md:min-w-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
                   <X size={16} aria-hidden />
                 </button>
               )}
             </div>
             <button type="button" onClick={() => { setSearchOpen(false); searchButtonRef.current?.focus(); }}
-              className="flex min-h-11 shrink-0 items-center rounded-md px-2.5 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+              className="flex min-h-10 md:min-h-11 shrink-0 items-center rounded-md px-2.5 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
               Cancel
             </button>
           </form>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <SuggestionList query={overlayQuery} data={overlaySuggestions.data}
               loading={overlaySuggestions.loading} popularFallback={popular}
               recent={recent} currencySymbol={currencySymbol ?? "৳"}
@@ -507,32 +509,32 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
           <div ref={menuRef} role="dialog" aria-modal="true" aria-label="Menu"
             className="animate-fade absolute inset-y-0 left-0 flex h-dvh w-[min(88vw,22rem)] max-w-full flex-col overflow-hidden bg-background shadow-lg">
             <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-              <p className="min-w-0 flex-1 break-words font-bold leading-snug">{storeName}</p>
+              <div className="min-w-0 flex-1"><BrandLogo storeName={storeName} brand={brand} size="header" /></div>
               <button type="button" data-autofocus aria-label="Close menu"
                 onClick={() => { setMenuOpen(false); menuButtonRef.current?.focus(); }} className={iconBtnCls}>
-                <X size={20} aria-hidden />
+                <X size={19} aria-hidden />
               </button>
             </div>
-            <nav aria-label="Menu" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              <div className="pt-2">
+            <nav aria-label="Menu" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="pt-1.5">
                 <Link href="/shop" className={`${drawerLinkCls(pathname === "/shop" && !activeCategory && !saleActive && !newActive)} font-semibold`}>
-                  <ShoppingBag size={18} aria-hidden className="shrink-0 text-muted-foreground" /> Shop all
+                  <ShoppingBag size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Shop all
                 </Link>
                 <Link href="/shop?sort=newest" aria-current={newActive ? "page" : undefined}
                   className={`${drawerLinkCls(newActive)} font-semibold`}>
-                  <Sparkles size={18} aria-hidden className="shrink-0 text-muted-foreground" /> New in
+                  <Sparkles size={17} aria-hidden className="shrink-0 text-muted-foreground" /> New in
                 </Link>
                 <Link href="/shop?sale=1" aria-current={saleActive ? "page" : undefined}
                   className={`${drawerLinkCls(saleActive)} font-semibold text-accent`}>
-                  <ChevronRight size={18} aria-hidden className="shrink-0" /> Sale
+                  <ChevronRight size={17} aria-hidden className="shrink-0" /> Sale
                 </Link>
               </div>
 
-              <div className="mt-2 border-t border-border">
+              <div className="mt-1.5 border-t border-border">
                 <div className="flex items-center justify-between">
                   <p className={sectionLabelCls}>Categories</p>
                   <Link href="/categories" aria-current={pathname === "/categories" ? "page" : undefined}
-                    className="flex min-h-11 items-center rounded-md px-2 text-sm font-semibold underline hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
+                    className="flex min-h-10 md:min-h-11 items-center rounded-md px-2 text-sm font-semibold underline hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
                     View all
                   </Link>
                 </div>
@@ -548,31 +550,31 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
                 )}
               </div>
 
-              <div className="mt-2 border-t border-border">
+              <div className="mt-1.5 border-t border-border">
                 <p className={sectionLabelCls}>Pages</p>
                 {isAdmin && (
                   <Link href="/admin" className={`${drawerLinkCls()} font-semibold`}>
-                    <LayoutDashboard size={18} aria-hidden className="shrink-0 text-muted-foreground" /> Admin dashboard
+                    <LayoutDashboard size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Admin dashboard
                   </Link>
                 )}
                 <Link href="/orders" className={drawerLinkCls(pathname.startsWith("/order"))}>
-                  <PackageSearch size={18} aria-hidden className="shrink-0 text-muted-foreground" /> Track order
+                  <PackageSearch size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Track order
                 </Link>
                 <Link href="/account" aria-current={pathname === "/account" ? "page" : undefined}
                   className={drawerLinkCls(pathname === "/account")}>
-                  <User size={18} aria-hidden className="shrink-0 text-muted-foreground" /> My account
+                  <User size={17} aria-hidden className="shrink-0 text-muted-foreground" /> My account
                 </Link>
                 <Link href="/wishlist" aria-current={pathname === "/wishlist" ? "page" : undefined}
                   className={drawerLinkCls(pathname === "/wishlist")}>
-                  <Heart size={18} aria-hidden className="shrink-0 text-muted-foreground" /> Wishlist
+                  <Heart size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Wishlist
                 </Link>
                 <Link href="/contact" aria-current={pathname === "/contact" ? "page" : undefined}
                   className={drawerLinkCls(pathname === "/contact")}>
-                  <ChevronRight size={18} aria-hidden className="shrink-0 text-muted-foreground" /> Contact us
+                  <ChevronRight size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Contact us
                 </Link>
                 {whatsappHref && (
                   <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className={drawerLinkCls()}>
-                    <MessageCircle size={18} aria-hidden className="shrink-0 text-muted-foreground" /> Chat on WhatsApp
+                    <MessageCircle size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Chat on WhatsApp
                   </a>
                 )}
                 <ul className="mt-1">
@@ -588,7 +590,7 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
                 </ul>
               </div>
             </nav>
-            <div className="shrink-0 border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="shrink-0 border-t border-border px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
               <ThemeToggle variant="segmented" />
             </div>
           </div>

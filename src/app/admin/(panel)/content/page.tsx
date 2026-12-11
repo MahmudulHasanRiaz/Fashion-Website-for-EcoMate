@@ -4,7 +4,10 @@ import { asc } from "drizzle-orm";
 import { ExternalLink } from "lucide-react";
 import { getDb } from "@/server/db";
 import { cmsPages, contentBlocks } from "@/server/db/schema";
-import { deleteCmsPage, deleteContentBlock, saveCmsPage, saveContentBlock } from "@/server/admin/actions";
+import { deleteCmsPage, deleteContentBlock, saveCmsPage, saveContentBlock, saveSiteContent } from "@/server/admin/actions";
+import { loadStoreConfig } from "@/server/settings/load";
+import { SITE_CONTENT_GROUPS, type SiteContent } from "@/features/content/site-content";
+import { heroImageSrc } from "@/components/storefront/HeroCarousel";
 import { ensureLegalPages } from "@/server/content/legal-seed";
 import { LEGAL_SLUGS } from "@/features/content/legal-pages";
 import { AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, btnCompactCls, checkboxCls, checkboxRowCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
@@ -55,6 +58,8 @@ function BlockFields({ block }: { block?: typeof contentBlocks.$inferSelect }) {
       ? [`Sub-line is ${(block.body ?? "").trim().length} characters — aim for about 90 so the hero stays clean.`] : []),
     ...(!block.image
       ? ["No image set — the hero shows the designed gradient panel. Add a landscape image (1600 × 900px+) for a photo banner."] : []),
+    ...(block.image && !heroImageSrc(block.image)
+      ? ["This is a bundled demo placeholder image — it is never shown behind hero text, so the gradient panel renders instead. Upload a real landscape photo to use a photo banner."] : []),
   ] : [];
   return (
     <form action={saveContentBlock} encType="multipart/form-data" className="grid min-w-0 gap-3 [&>*]:min-w-0">
@@ -102,9 +107,10 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   // store where the storefront has not seeded them yet.
   await ensureLegalPages();
   const db = getDb();
-  const [pages, blocks] = await Promise.all([
+  const [pages, blocks, config] = await Promise.all([
     db.select().from(cmsPages).orderBy(asc(cmsPages.title)).limit(500),
     db.select().from(contentBlocks).orderBy(asc(contentBlocks.type), asc(contentBlocks.sortOrder), asc(contentBlocks.title)).limit(500),
+    loadStoreConfig(),
   ]);
   return (
     <div>
@@ -191,6 +197,48 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
           </div>
         </Card>
       </div>
+      <div className="mt-4">
+        <Card title="Site copy">
+          <p className="mb-3 text-sm text-muted-foreground">
+            Every merchant text on the storefront — announcement, hero, trust strip, homepage
+            headings, footer, delivery/COD lines, contact page and empty states. Clear a field
+            to hide that element. Your edits are never overwritten by defaults or demo data.
+          </p>
+          <SiteCopyForm content={config.content} />
+        </Card>
+      </div>
     </div>
+  );
+}
+
+function SiteCopyForm({ content }: { content: SiteContent }) {
+  return (
+    <form action={saveSiteContent} className="grid gap-2">
+      {SITE_CONTENT_GROUPS.map((group, gi) => (
+        <details key={group.id} open={gi === 0} className="rounded-lg border border-border">
+          <summary className="flex min-h-11 cursor-pointer items-center px-3.5 text-sm font-bold">
+            {group.title}
+          </summary>
+          <div className="grid gap-3 border-t border-border px-3.5 py-3">
+            <p className="text-xs text-muted-foreground">{group.description}</p>
+            <div className="grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2">
+              {group.fields.map((field) => (
+                <Field key={field.key} label={field.label} hint={field.hint}
+                  className={field.multiline ? "sm:col-span-2" : undefined}>
+                  {field.multiline ? (
+                    <textarea name={field.key} rows={2} maxLength={field.maxLength}
+                      defaultValue={content[field.key]} className={textareaCls} />
+                  ) : (
+                    <input name={field.key} maxLength={field.maxLength}
+                      defaultValue={content[field.key]} className={inputCls} />
+                  )}
+                </Field>
+              ))}
+            </div>
+          </div>
+        </details>
+      ))}
+      <div><SubmitButton admin>Save site copy</SubmitButton></div>
+    </form>
   );
 }

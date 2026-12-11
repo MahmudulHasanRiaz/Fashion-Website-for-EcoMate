@@ -15,12 +15,10 @@ function ProductCards({ count, gridCls }: { count: number; gridCls: string }) {
     <div className={gridCls}>
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="min-w-0">
-          <Skeleton className="product-image w-full rounded-md" />
-          <div className="pt-2">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="mt-0.5 h-4 w-1/2" />
-            <Skeleton className="mt-1 h-5 w-1/3" />
-            <Skeleton className="mt-2.5 h-10 w-full rounded-md" />
+          <Skeleton className="product-image w-full rounded-[2px] sm:rounded-md" />
+          <div className="px-1.5 pt-1.5 sm:px-0 sm:pt-2">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="mt-1 h-4 w-1/3" />
           </div>
         </div>
       ))}
@@ -28,9 +26,9 @@ function ProductCards({ count, gridCls }: { count: number; gridCls: string }) {
   );
 }
 /** Shop grid geometry (cap xl:4 — cards never shrink at 2xl). */
-const SHOP_GRID = "grid min-w-0 grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 xl:grid-cols-4";
+const SHOP_GRID = "-mx-4 grid min-w-0 grid-cols-2 gap-x-1 gap-y-5 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4";
 /** PRODUCT_GRID geometry (home/search/wishlist). */
-const WIDE_GRID = "grid min-w-0 grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";
+const WIDE_GRID = "-mx-4 grid min-w-0 grid-cols-2 gap-x-1 gap-y-5 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-4 xl:grid-cols-5";
 
 export function HomePageSkeleton() {
   return (
@@ -49,7 +47,7 @@ export function HomePageSkeleton() {
       </div>
       <section className="mt-6 md:mt-10">
         <Skeleton className="h-8 w-48" />
-        <div className="mt-4 grid grid-cols-3 gap-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
+        <div className="-mx-2 mt-3 grid grid-cols-3 gap-1.5 sm:mx-0 sm:mt-4 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="aspect-square rounded-lg sm:aspect-[4/5]" />
           ))}
@@ -76,7 +74,7 @@ export function ShopPageSkeleton() {
           <Skeleton key={i} className="h-10 w-24 shrink-0 rounded-md" />
         ))}
       </div>
-      <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-3 sm:mt-4 sm:gap-y-4 lg:grid-cols-[250px_minmax(0,1fr)]">
         <div className="hidden lg:block">
           <Skeleton className="h-11 w-full" />
           {Array.from({ length: 6 }).map((_, i) => (
@@ -84,7 +82,7 @@ export function ShopPageSkeleton() {
           ))}
         </div>
         <div className="min-w-0 lg:col-start-2">
-          <Skeleton className="h-10 w-full rounded-md" />
+          <Skeleton className="h-9 w-full rounded-md sm:h-10" />
           <ProductCards count={8} gridCls={`mt-4 ${SHOP_GRID}`} />
         </div>
       </div>
@@ -98,7 +96,7 @@ export function SearchPageSkeleton() {
       <Skeleton className="h-9 w-32" />
       <div className="mt-4 flex gap-2">
         <Skeleton className="h-10 min-w-0 flex-1 rounded-md" />
-        <Skeleton className="h-10 w-24 shrink-0 rounded-md" />
+        <Skeleton className="h-8 w-24 shrink-0 rounded-md sm:h-10" />
       </div>
       <ProductCards count={10} gridCls={`mt-6 ${WIDE_GRID}`} />
     </div>

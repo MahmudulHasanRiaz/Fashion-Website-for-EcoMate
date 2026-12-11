@@ -140,12 +140,12 @@ export function sortLabel(value: string, fallback: string): string {
   return SORT_LABELS[value] ?? fallback;
 }
 
-export interface VariantFacet { value: string; count: number }
+export interface VariantFacet { value: string; count: number; image?: string | null }
 /** Shape raw size/colour facet rows: drop blanks/zero counts, merge
  *  case/whitespace duplicates (variant data is merchant-typed), sort sizes
  *  in wearing order and colours A–Z. First-seen casing wins for display. */
 export function shapeVariantFacets(
-  rows: { value: string | null; count: number }[],
+  rows: { value: string | null; count: number; image?: string | null }[],
   kind: "size" | "colour",
 ): VariantFacet[] {
   const byKey = new Map<string, VariantFacet>();
@@ -154,8 +154,10 @@ export function shapeVariantFacets(
     if (!value || !(r.count > 0)) continue;
     const key = value.toLowerCase();
     const existing = byKey.get(key);
-    if (existing) existing.count += r.count;
-    else byKey.set(key, { value, count: r.count });
+    if (existing) {
+      existing.count += r.count;
+      if (!existing.image && r.image) existing.image = r.image;
+    } else byKey.set(key, r.image ? { value, count: r.count, image: r.image } : { value, count: r.count });
   }
   const out = [...byKey.values()];
   out.sort((a, b) => kind === "size" ? compareSizes(a.value, b.value) : a.value.localeCompare(b.value));

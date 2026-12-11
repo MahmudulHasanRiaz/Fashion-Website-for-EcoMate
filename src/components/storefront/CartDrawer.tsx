@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Info, MessageCircle, Minus, Plus, Trash2, Truck, X } from "lucide-react";
 import { useCart } from "@/features/cart/CartProvider";
+import { useSiteContent } from "./SiteContentProvider";
 import { formatMoney } from "@/lib/money";
 import { buttonClasses, iconButtonCls } from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -36,9 +37,11 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
   } = useCart();
   const { removed, removeWithUndo, undo, dismiss } = useUndoRemove(items, remove, add);
   const units = items.reduce((n, i) => n + i.qty, 0);
+  const content = useSiteContent();
   const deliveryLines = deliverySummaryLines(shipping, {
     codEnabled,
     format: (poisha) => formatMoney(poisha, currencySymbol),
+    content,
   });
   const whatsapp = whatsappHelpUrl(
     storePhone,
@@ -123,8 +126,8 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
             </p>
           ) : items.length === 0 ? (
             <EmptyState
-              title="Your bag is empty"
-              body="Add something you love and it will show up here."
+              title={content.emptyBagTitle}
+              body={content.emptyBagBody || undefined}
               actionHref="/shop"
               actionLabel="Start shopping"
             />

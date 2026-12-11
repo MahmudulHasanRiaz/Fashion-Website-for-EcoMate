@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { MessageCircle, Minus, Plus, Trash2, Truck, X } from "lucide-react";
 import { useCart } from "@/features/cart/CartProvider";
+import { useSiteContent } from "./SiteContentProvider";
 import { formatMoney } from "@/lib/money";
 import { buttonClasses } from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -25,9 +26,11 @@ export function CartView({
     useCart();
   const { removed, removeWithUndo, undo, dismiss } = useUndoRemove(items, remove, add);
   const units = items.reduce((n, i) => n + i.qty, 0);
+  const content = useSiteContent();
   const deliveryLines = deliverySummaryLines(shipping, {
     codEnabled,
     format: (poisha) => formatMoney(poisha, currencySymbol),
+    content,
   });
   const whatsapp = whatsappHelpUrl(
     storePhone,
@@ -46,8 +49,8 @@ export function CartView({
     return (
       <div className="mt-6">
         <EmptyState
-          title="Your bag is empty"
-          body="Add something you love and it will show up here."
+          title={content.emptyBagTitle}
+          body={content.emptyBagBody || undefined}
           actionHref="/shop"
           actionLabel="Start shopping"
         />

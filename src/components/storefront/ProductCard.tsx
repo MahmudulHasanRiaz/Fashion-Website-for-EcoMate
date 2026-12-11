@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Heart, ImageOff, Star } from "lucide-react";
+import { Check, Heart, ImageOff, Plus, Star } from "lucide-react";
 import type { ProductSummary } from "@/features/catalog/types";
 import { sizeRangeLabel } from "@/features/catalog/size-order";
 import { discountPercent, formatMoney } from "@/lib/money";
@@ -11,12 +11,14 @@ import { canQuickAdd } from "@/features/catalog/variant-selection";
 import { useToast } from "@/components/ui/toast";
 import { CARD_SIZES, srcSetFor } from "@/lib/image";
 /**
- * Clean product card (audit chunk 3): 2-line name with reserved height so
- * rows align at any name length, brand/rating/size-range/price-range when
- * the data exists, ONE image overlay (wishlist), discount as price text,
- * and a labelled Add to bag / Choose options button below the price —
- * never an ambiguous "+" whose behaviour changes per product.
- * Radius discipline: subtle rounded-md everywhere, compact h-10 actions.
+ * Fashion-first product card: the image is king (mobile grids run
+ * full-bleed, see PRODUCT_GRID), info below is compact — title (1–2
+ * lines, dynamic), price + discount, rating only when it exists;
+ * brand/size-range noise is desktop-only. No labelled "Choose options"
+ * / "Add to bag" bar: one small circular "+" overlay bottom-right of
+ * the image — single-variant adds instantly (icon flips to a check),
+ * multi-variant opens the compact size/colour sheet. Image/title tap
+ * goes to the PDP. Wishlist heart is a small subtle circle top-right.
  */
 const QuickAddSheet = dynamic(
   () => import("./QuickAddSheet").then((m) => m.QuickAddSheet),
@@ -36,6 +38,9 @@ function Placeholder() {
 export function ProductCard({ product, layout = "grid" }: { product: ProductSummary; layout?: "grid" | "list" }) {
   const { add, wishlist, toggleWishlist, currencySymbol } = useCart();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [added, setAdded] = useState(false);
+  const addedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (addedTimer.current) clearTimeout(addedTimer.current); }, []);
   const sheet = sheetOpen ? (
     <QuickAddSheet product={product} onClose={() => setSheetOpen(false)} />
   ) : null;
@@ -53,7 +58,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
   const meta = [product.brand, sizes ? `Sizes ${sizes}` : null].filter(Boolean).join(" · ");
 
   const priceBlock = (
-    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm tabular-nums">
+    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[13px] tabular-nums sm:text-sm">
       {hasRange ? (
         <span className="min-w-0 break-words font-bold">
           {formatMoney(product.priceMin!, currencySymbol)} – {formatMoney(product.priceMax!, currencySymbol)}
@@ -62,72 +67,91 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
         <>
           <span className="font-bold">{formatMoney(displayPrice, currencySymbol)}</span>
           {product.compareAtPrice ? (
-            <span className="text-muted-foreground line-through">{formatMoney(product.compareAtPrice, currencySymbol)}</span>
+            <span className="text-xs text-muted-foreground line-through sm:text-[13px]">{formatMoney(product.compareAtPrice, currencySymbol)}</span>
           ) : null}
-          {off ? <span className="font-semibold text-accent">-{off}%</span> : null}
+          {off ? <span className="text-xs font-semibold text-accent sm:text-[13px]">-{off}%</span> : null}
         </>
       )}
     </p>
   );
   const ratingBlock = product.rating != null && (product.ratingCount ?? 0) > 0 ? (
     <span className="inline-flex items-center gap-1 tabular-nums">
-      <Star size={12} aria-hidden className="fill-accent text-accent" />
+      <Star size={11} aria-hidden className="fill-accent text-accent" />
       <span className="font-medium text-foreground">{product.rating.toFixed(1)}</span>
       <span>({product.ratingCount})</span>
       <span className="sr-only">average rating from {product.ratingCount} reviews</span>
     </span>
   ) : null;
+  // Brand/sizes are desktop-only; on mobile the line exists only for rating.
+  const metaBlock = (meta || ratingBlock) ? (
+    <p className={`mt-0.5 flex-wrap items-center gap-x-2 text-xs text-muted-foreground ${ratingBlock ? "flex" : "hidden sm:flex"}`}>
+      {meta ? <span className="hidden min-w-0 truncate sm:inline">{meta}</span> : null}
+      {ratingBlock}
+    </p>
+  ) : null;
 
-  const action = !product.inStock ? (
-    <span className="inline-flex h-10 items-center text-sm font-medium text-danger">Out of stock</span>
-  ) : single && product.defaultVariantId ? (
-    <button aria-label={`Add ${product.name} to bag`} onClick={(e) => add({
-      variantId: product.defaultVariantId!, productId: product.id, slug: product.slug,
-      name: product.name, sku: product.defaultVariantSku ?? product.sku,
-      size: product.defaultVariantSize ?? null, colour: product.defaultVariantColour ?? null,
-      price: product.defaultVariantPrice ?? product.price, image: product.image, qty: 1,
-    }, e.currentTarget)}
-      className="inline-flex h-10 w-full items-center justify-center rounded-md bg-brand px-3 text-sm font-semibold text-brand-foreground transition-colors duration-(--motion-fast) hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      Add to bag
-    </button>
-  ) : (
-    <button onClick={() => setSheetOpen(true)} aria-label={`Choose options for ${product.name}`}
-      className="inline-flex h-10 w-full items-center justify-center rounded-md border border-border-strong px-3 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-      Choose options
-    </button>
-  );
+  const quickAdd = (overlay: boolean) => {
+    if (!product.inStock) return overlay ? (
+      <span className="absolute left-1.5 top-1.5 rounded-sm bg-background/90 px-1.5 py-0.5 text-[11px] font-semibold text-danger backdrop-blur sm:left-2 sm:top-2">
+        Out of stock
+      </span>
+    ) : (
+      <span className="inline-flex h-9 items-center text-[13px] font-medium text-danger">Out of stock</span>
+    );
+    const instant = single && product.defaultVariantId;
+    return (
+      <button
+        aria-label={instant ? `Add ${product.name} to bag` : `Quick add ${product.name}`}
+        title="Quick add"
+        onClick={(e) => {
+          if (!instant) { setSheetOpen(true); return; }
+          add({
+            variantId: product.defaultVariantId!, productId: product.id, slug: product.slug,
+            name: product.name, sku: product.defaultVariantSku ?? product.sku,
+            size: product.defaultVariantSize ?? null, colour: product.defaultVariantColour ?? null,
+            price: product.defaultVariantPrice ?? product.price, image: product.image, qty: 1,
+          }, e.currentTarget);
+          setAdded(true);
+          if (addedTimer.current) clearTimeout(addedTimer.current);
+          addedTimer.current = setTimeout(() => setAdded(false), 1600);
+        }}
+        className={`${overlay ? "absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2" : "shrink-0"} grid h-8 w-8 place-items-center rounded-full shadow-[0_1px_6px_rgb(0_0_0/0.18)] backdrop-blur-sm transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-9 sm:w-9 ${
+          added
+            ? "bg-brand text-brand-foreground"
+            : "bg-background/75 text-foreground hover:bg-brand hover:text-brand-foreground"
+        }`}>
+        {added ? <Check size={15} aria-hidden /> : <Plus size={16} aria-hidden />}
+        <span role="status" className="sr-only">{added ? "Added to bag" : ""}</span>
+      </button>
+    );
+  };
   const wishButton = (overlay: boolean) => (
     <button aria-label={wished ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
       aria-pressed={wished}
       onClick={() => { toggleWishlist(product.id); toast(wished ? "Removed from wishlist" : "Saved to wishlist", "info"); }}
       className={overlay
-        ? "absolute right-2 top-2 grid h-10 w-10 place-items-center rounded-md bg-background/90 transition-colors duration-(--motion-fast) hover:bg-background focus-visible:outline-2 focus-visible:outline-ring"
-        : "grid h-10 w-10 shrink-0 place-items-center rounded-md border border-border hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring"}>
-      <Heart size={16} className={wished ? "fill-accent text-accent" : ""} />
+        ? "absolute right-0.5 top-0.5 grid h-8 w-8 place-items-center rounded-full text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.55)] transition-transform duration-(--motion-fast) hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring sm:right-1 sm:top-1"
+        : "grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring sm:h-9 sm:w-9"}>
+      <Heart size={17} strokeWidth={1.8} className={wished ? "fill-accent text-accent" : ""} />
     </button>
   );
 
   if (layout === "list") {
     return (<>
-      <article className="flex min-w-0 gap-3 border-b border-border py-4 sm:gap-4">
-        <Link href={`/product/${product.slug}`} aria-label={product.name} className="product-image relative w-24 shrink-0 overflow-hidden rounded-md bg-surface sm:w-32">
+      <article className="flex min-w-0 gap-3 border-b border-border py-3 sm:gap-4 sm:py-4">
+        <Link href={`/product/${product.slug}`} aria-label={product.name} className="product-image relative w-28 shrink-0 overflow-hidden rounded-sm bg-surface sm:w-32 sm:rounded-md">
           {product.image
-            ? <img src={product.image} srcSet={srcSetFor(product.image, [320, 480, 640])} sizes="(max-width: 640px) 96px, 128px" alt={product.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+            ? <img src={product.image} srcSet={srcSetFor(product.image, [320, 480, 640])} sizes="(max-width: 640px) 112px, 128px" alt={product.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
             : <Placeholder />}
         </Link>
         <div className="min-w-0 flex-1">
-          <Link href={`/product/${product.slug}`} className="block font-medium leading-snug hover:text-brand hover:underline">
+          <Link href={`/product/${product.slug}`} className="block text-sm font-medium leading-snug hover:text-brand hover:underline">
             <span className="line-clamp-2 break-words">{product.name}</span>
           </Link>
-          {(meta || ratingBlock) && (
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-              {meta ? <span className="truncate">{meta}</span> : null}
-              {ratingBlock}
-            </p>
-          )}
-          <div className="mt-1.5">{priceBlock}</div>
-          <div className="mt-2.5 flex items-center gap-2">
-            <div className="w-full max-w-44">{action}</div>
+          {metaBlock}
+          <div className="mt-1">{priceBlock}</div>
+          <div className="mt-2 flex items-center gap-2">
+            {quickAdd(false)}
             {wishButton(false)}
           </div>
         </div>
@@ -136,27 +160,22 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
   }
   return (<>
     <article className="group flex h-full min-w-0 flex-col">
-      <div className="product-image relative overflow-hidden rounded-md bg-surface">
+      <div className="product-image relative overflow-hidden rounded-[2px] bg-surface sm:rounded-md">
         <Link href={`/product/${product.slug}`} aria-label={product.name} className="absolute inset-0">
           {product.image
-            ? <img src={product.image} srcSet={srcSetFor(product.image)} sizes={CARD_SIZES} alt={product.name} loading="lazy" decoding="async" className="h-full w-full object-cover transition-transform duration-(--motion-slow) ease-out group-hover:scale-105 motion-reduce:transform-none" />
+            ? <img src={product.image} srcSet={srcSetFor(product.image)} sizes={CARD_SIZES} alt={product.name} loading="lazy" decoding="async" className={`h-full w-full object-cover transition-transform duration-(--motion-slow) ease-out group-hover:scale-105 motion-reduce:transform-none ${product.inStock ? "" : "opacity-75 saturate-50"}`} />
             : <Placeholder />}
         </Link>
         {wishButton(true)}
+        {quickAdd(true)}
       </div>
-      <div className="flex flex-1 flex-col pt-2">
-        <Link href={`/product/${product.slug}`} className="block text-sm font-medium leading-snug hover:text-brand hover:underline">
-          {/* Reserved 2-line height: short and long names align in a row. */}
-          <span className="line-clamp-2 min-h-10 break-words">{product.name}</span>
+      {/* Small mobile inset: grid images run full-bleed, text must not. */}
+      <div className="flex flex-1 flex-col px-1.5 pt-1.5 sm:px-0 sm:pt-2">
+        <Link href={`/product/${product.slug}`} className="block text-[13px] font-medium leading-[1.3] hover:text-brand hover:underline sm:text-sm sm:leading-snug">
+          <span className="line-clamp-2 break-words">{product.name}</span>
         </Link>
-        {(meta || ratingBlock) && (
-          <p className="mt-0.5 flex min-h-4 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            {meta ? <span className="min-w-0 truncate">{meta}</span> : null}
-            {ratingBlock}
-          </p>
-        )}
-        <div className="mt-1">{priceBlock}</div>
-        <div className="mt-auto pt-2.5">{action}</div>
+        {metaBlock}
+        <div className="mt-auto pt-1">{priceBlock}</div>
       </div>
     </article>{sheet}</>
   );

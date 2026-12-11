@@ -6,9 +6,10 @@ import { saveProduct } from "@/server/admin/actions";
 import { AdminAlert, Card, Field, SearchableSelect, checkboxCls, fileInputCls, inputCls, selectCls, textareaCls } from "./ui";
 import { GuardedForm } from "./guarded-form";
 import { MediaPicker } from "./MediaPicker";
+import { imageAssignmentValue } from "@/features/catalog/variant-images";
 
 interface Opt { value: string; label: string }
-export interface ProductImage { id: string; url: string }
+export interface ProductImage { id: string; url: string; colour?: string | null; variantId?: string | null }
 export interface ProductFormData {
   id?: string; name: string; slug: string; sku: string; description: string;
   categoryId: string; brandId: string; status: string; price: number; compareAtPrice: number | null;
@@ -33,6 +34,24 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
     return (s.length ? s : ["—"]).flatMap((size) => (c.length ? c : ["—"]).map((colour) => ({ size, colour })));
   }, [sizes, colours]);
   const priceMissing = status === "published" && !(Number(price) > 0);
+  // Smart variant images: assign each photo to a colour (usual), one exact
+  // variant, or leave shared. Options follow the colours typed above.
+  const assignOptions = (
+    <>
+      <option value="">All colours (shared)</option>
+      {splitList(colours).map((c) => (
+        <option key={`colour:${c}`} value={`colour:${c}`}>{c}</option>
+      ))}
+      {(data.variants ?? [])
+        .filter((v) => v.size && v.colour)
+        .map((v) => (
+          <option key={`variant:${v.id}`} value={`variant:${v.id}`}>
+            {v.colour} / {v.size} only
+          </option>
+        ))}
+    </>
+  );
+  const assignSelectCls = "min-h-11 w-full min-w-0 rounded-md border border-border-strong bg-background px-1.5 text-xs";
   return (
     <div>
       <Link href="/admin/products"
@@ -151,8 +170,23 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                 {images.length > 0 && (
                   <ul className="grid grid-cols-3 gap-2">
                     {images.map((img) => (
-                      <li key={img.id} className="grid gap-1">
+                      <li key={img.id} className="grid content-start gap-1">
                         <img src={img.url} alt="" className="product-image w-full rounded-lg border border-border object-cover" />
+                        <label className="grid gap-1 text-xs font-medium">
+                          Shows for
+                          <select name={`imageAssign_${img.id}`}
+                            defaultValue={imageAssignmentValue({ colour: img.colour ?? null, variantId: img.variantId ?? null })}
+                            className={assignSelectCls}>
+                            {assignOptions}
+                            {/* keep a stored link selectable even if its colour/variant was renamed away */}
+                            {img.variantId && !(data.variants ?? []).some((v) => v.id === img.variantId) && (
+                              <option value={`variant:${img.variantId}`}>Linked variant</option>
+                            )}
+                            {!img.variantId && img.colour && !splitList(colours).some((c) => c.toLowerCase() === img.colour!.toLowerCase()) && (
+                              <option value={`colour:${img.colour}`}>{img.colour}</option>
+                            )}
+                          </select>
+                        </label>
                         <label className="flex min-h-11 items-center gap-1.5 text-xs font-medium">
                           <input type="checkbox" name="removeMediaIds" value={img.id} className="h-4 w-4" /> Remove
                         </label>
@@ -172,6 +206,9 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                     </ul>
                   </div>
                 )}
+                <Field label="New images show for" hint="Applies to uploads, library picks and the URL below. Colour photos jump to the front when that colour is selected on the product page.">
+                  <select name="newImageAssign" defaultValue="" className={selectCls}>{assignOptions}</select>
+                </Field>
                 <Field label="Upload images" hint="Select one or more. The first image is the main product photo.">
                   <input name="image" type="file" accept="image/*" multiple className={fileInputCls}
                     onChange={(e) => {

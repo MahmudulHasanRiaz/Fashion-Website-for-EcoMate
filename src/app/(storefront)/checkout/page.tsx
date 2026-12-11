@@ -64,32 +64,21 @@ export default async function CheckoutPage() {
     }));
   }
   const { prefill, signedIn } = await loadPrefill();
-  // Required visible fields, mirroring CheckoutForm's prefill-note logic.
-  const requiredPrefill: readonly ("name" | "phone" | "district" | "thana" | "address")[] = [
-    "name",
-    "phone",
-    ...(config.shipping.districtEnabled && config.shipping.districtRequired
-      ? (["district"] as const)
-      : []),
-    ...(config.shipping.thanaEnabled && config.shipping.thanaRequired ? (["thana"] as const) : []),
-    "address",
-  ];
-  const prefilledCount = requiredPrefill.filter((f) => prefill[f]?.trim()).length;
-  const subtitle = !signedIn
-    ? "Guest checkout — no account needed. We will call to confirm your order."
-    : prefilledCount === requiredPrefill.length
-      ? "Your saved details are prefilled — just confirm and place the order."
-      : prefilledCount > 0
-        ? "Some details from your account are prefilled — please check and complete the rest."
-        : "Signed in — check your delivery details and place the order.";
+  // One short line max: guests get the no-account reassurance; signed-in
+  // shoppers get the form's own prefill note instead of a second message.
+  const subtitle = signedIn ? null : config.content.checkoutGuestNote || null;
   return (
-    <div className={`${containerWide} py-4 sm:py-6`}>
+    <div className={`${containerWide} py-3 sm:py-6`}>
       {/* Slim checkout chrome within page ownership: hide footer + bottom
           nav (header/logo stays for trust and exit), and drop the bottom
           -nav offset so the sticky total sits flush. */}
       <style>{`:root{--bottom-nav-h:0px}body>footer,footer,nav[aria-label="Main"]{display:none!important}`}</style>
-      <h1 className="text-[1.375rem] font-bold leading-tight">Checkout</h1>
-      <p className="mb-4 mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p>
+      <h1 className="text-xl font-bold leading-tight sm:text-[1.375rem]">Checkout</h1>
+      {subtitle ? (
+        <p className="mb-3 mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p>
+      ) : (
+        <div className="mb-3" />
+      )}
       <CheckoutForm
         shipping={config.shipping}
         codEnabled={config.codEnabled}

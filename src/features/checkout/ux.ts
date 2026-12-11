@@ -1,19 +1,23 @@
 import type { ShippingConfig } from "@/commerce/shipping";
 import { normalizePhone } from "@/lib/phone";
+import { DEFAULT_SITE_CONTENT } from "@/features/content/site-content";
 
 /** Pure PDP/bag/checkout UX helpers (unit-tested). Delivery figures always
  *  derive from store shipping settings — never hardcode a charge in UI.
- *  ETA copy is the one exception: no ETA setting exists, so the wording
- *  stays an honest "usually" range in this single place. */
-export const DELIVERY_ETA =
-  "Usually 1–2 working days inside Dhaka, 2–4 outside, after confirmation";
+ *  ETA/COD wording is merchant copy (Admin → Content → Site copy); callers
+ *  pass config.content lines, defaults keep the seeded wording. */
+export const DELIVERY_ETA = DEFAULT_SITE_CONTENT.deliveryEta;
 
 type Money = (poisha: number) => string;
 
 /** Early delivery-charge lines for PDP / bag / cart / checkout decision zones. */
 export function deliverySummaryLines(
   shipping: ShippingConfig | undefined,
-  opts: { codEnabled?: boolean; format: Money },
+  opts: {
+    codEnabled?: boolean; format: Money;
+    /** Merchant copy overrides; empty string hides that line. */
+    content?: { deliveryEta?: string; codLine?: string };
+  },
 ): string[] {
   const lines: string[] = [];
   if (shipping) {
@@ -51,8 +55,10 @@ export function deliverySummaryLines(
     if (shipping.freeDeliveryMin > 0)
       lines.push(`Free delivery on orders over ${opts.format(shipping.freeDeliveryMin)}`);
   }
-  lines.push(DELIVERY_ETA);
-  if (opts.codEnabled) lines.push("Cash on delivery — pay when your parcel arrives");
+  const eta = opts.content?.deliveryEta ?? DELIVERY_ETA;
+  if (eta.trim()) lines.push(eta);
+  const cod = opts.content?.codLine ?? DEFAULT_SITE_CONTENT.codLine;
+  if (opts.codEnabled && cod.trim()) lines.push(cod);
   return lines;
 }
 

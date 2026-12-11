@@ -10,6 +10,7 @@ import * as t from "@/server/db/schema";
 import { requireStaff } from "@/server/auth/session";
 import { saveSetting, loadRawSetting } from "@/server/settings/load";
 import { normalizeFont } from "@/theme/fonts";
+import { normalizeLogoMode, stripDemoBrand } from "@/theme/logo";
 import { encryptSecret } from "@/lib/crypto";
 import { storeUpload, testStorage, type StorageConfig } from "@/server/storage";
 import { registerUploadedAsset } from "@/server/media/service";
@@ -23,6 +24,8 @@ import { auditLog } from "./audit";
 import { verifyStepUp } from "./step-up";
 import { sanitizeImageUrl, validPixelId } from "@/lib/validate";
 import { normalizeContentLink } from "@/lib/admin-list";
+import { parseImageAssignment } from "@/features/catalog/variant-images";
+import { SITE_CONTENT_FIELDS, type SiteContent } from "@/features/content/site-content";
 
 /**
  * Role matrix (audit M7, decided Phase 3):
@@ -163,15 +166,40 @@ export async function saveProduct(f: FormData) {
       await tx.insert(t.productTags).values({ productId: id, tagId });
     for (const mediaId of f.getAll("removeMediaIds").map(String).filter(Boolean))
       await tx.delete(t.media).where(and(eq(t.media.id, mediaId), eq(t.media.productId, id)));
+    // Smart variant images: resolve an assignment select to stored links.
+    // Colour must be one of this product's colours (canonical spelling);
+    // variant must survive this save; anything else falls back to shared.
+    // Variant links also denormalise the variant's colour.
+    const surviving = await tx.select().from(t.variants).where(eq(t.variants.productId, id));
+    const resolveAssign = (raw: FormDataEntryValue | null) => {
+      const a = parseImageAssignment(raw === null ? null : String(raw));
+      if (a.kind === "colour") {
+        const canonical = colours.find((c) => c.toLowerCase() === a.colour.toLowerCase());
+        return { colour: canonical ?? null, variantId: null };
+      }
+      if (a.kind === "variant") {
+        const v = surviving.find((x) => x.id === a.variantId);
+        return v ? { colour: v.colour, variantId: v.id } : { colour: null, variantId: null };
+      }
+      return { colour: null, variantId: null };
+    };
     const existingMedia = await tx.select().from(t.media).where(eq(t.media.productId, id));
+    for (const m of existingMedia) {
+      const field = f.get(`imageAssign_${m.id}`);
+      if (field === null) continue; // not in the form: keep stored link
+      const link = resolveAssign(field);
+      if (link.colour !== m.colour || link.variantId !== m.variantId)
+        await tx.update(t.media).set({ ...link, updatedAt: now() }).where(eq(t.media.id, m.id));
+    }
+    const newLink = resolveAssign(f.get("newImageAssign"));
     let nextSort = existingMedia.reduce((max, m) => Math.max(max, m.sortOrder + 1), 0);
     for (const url of uploaded)
-      await tx.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
+      await tx.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, ...newLink, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
     // Media-picker picks + manual URL(s): dedupe, skip already-attached.
     const pickedUrls = [...new Set(f.getAll("imageUrl").map((v) => sanitizeImageUrl(String(v))).filter(Boolean))]
       .filter((url) => !existingMedia.some((m) => m.url === url)).slice(0, 20);
     for (const url of pickedUrls)
-      await tx.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
+      await tx.insert(t.media).values({ id: randomUUID(), productId: id, url, alt: name, ...newLink, sortOrder: nextSort++, createdAt: now(), updatedAt: now() });
     await refreshProductDenorm(id, tx);
   });
   const { enqueueProductUpdated } = await import("@/bridge/outbound");
@@ -219,6 +247,8 @@ export async function removeDemoData() {
   await db.delete(t.cmsPages).where(eq(t.cmsPages.isDemo, true));
   await db.delete(t.manualGateways).where(eq(t.manualGateways.isDemo, true));
   await db.delete(t.deliveryZones).where(eq(t.deliveryZones.isDemo, true));
+  const stripped = stripDemoBrand(await loadRawSetting<Record<string, unknown>>("theme"));
+  if (stripped) await saveSetting("theme", stripped);
   done("/admin/products");
 }
 
@@ -350,6 +380,24 @@ export async function saveContentBlock(f: FormData) {
 export async function deleteContentBlock(f: FormData) {
   await guard(); await getDb().delete(t.contentBlocks).where(eq(t.contentBlocks.id, str(f, "id"))); done("/admin/content");
 }
+/** Site copy (Admin → Content → Site copy): one JSON settings value.
+ *  Only registry fields are written, each length-capped; an emptied field
+ *  is stored as "" so the element stays hidden (defaults never refill it). */
+export async function saveSiteContent(f: FormData) {
+  const actor = await guard();
+  const content = {} as SiteContent;
+  for (const field of SITE_CONTENT_FIELDS) {
+    content[field.key] = str(f, field.key).slice(0, field.maxLength);
+  }
+  if (content.announcementLink) {
+    const link = normalizeContentLink(content.announcementLink);
+    if (link.error) fail("/admin/content", `Announcement link: ${link.error}`);
+    content.announcementLink = link.value ?? "";
+  }
+  await saveSetting("site_content", content);
+  await auditLog(actorOf(actor), "content.site_copy", undefined, "site copy saved");
+  done("/admin/content");
+}
 
 /* ---------- Marketing ---------- */
 export async function saveCoupon(f: FormData) {
@@ -474,15 +522,26 @@ export async function saveStoreSettings(f: FormData) {
 }
 export async function saveThemeSettings(f: FormData) {
   const actor = await guard("owner");
-  let logo = sanitizeImageUrl(str(f, "logo")); let favicon = sanitizeImageUrl(str(f, "favicon"));
-  const lf = f.get("logoFile");
-  if (lf instanceof File && lf.size > 0) { logo = await storeUpload(lf); await registerUploadedAsset(logo, lf, actor.id); }
-  const ff = f.get("faviconFile");
-  if (ff instanceof File && ff.size > 0) { favicon = await storeUpload(ff); await registerUploadedAsset(favicon, ff, actor.id); }
+  // Wide logo + square icon/favicon, each with an optional dark variant
+  // (empty dark = light asset in both modes). Upload wins over library pick.
+  const asset = async (field: string) => {
+    let url = sanitizeImageUrl(str(f, field));
+    const file = f.get(`${field}File`);
+    if (file instanceof File && file.size > 0) {
+      url = await storeUpload(file);
+      await registerUploadedAsset(url, file, actor.id);
+    }
+    return url;
+  };
+  const logo = await asset("logo");
+  const logoDark = await asset("logoDark");
+  const favicon = await asset("favicon");
+  const faviconDark = await asset("faviconDark");
   await saveSetting("theme", {
     brandColor: str(f, "brandColor") || "#111111", accentColor: str(f, "accentColor") || "#b91c1c",
     mode: str(f, "mode") || "system", productImageRatio: str(f, "productImageRatio") || "3 / 4",
-    font: normalizeFont(str(f, "font")), logo, favicon,
+    font: normalizeFont(str(f, "font")), logo, logoDark, favicon, faviconDark,
+    logoMode: normalizeLogoMode(str(f, "logoMode"), { logo, favicon }),
   });
   done("/admin/settings?tab=theme");
 }

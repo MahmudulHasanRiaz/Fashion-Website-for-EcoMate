@@ -50,7 +50,7 @@ describe("PWA manifest + icons", () => {
   });
   it("SW is versioned with offline fallback", () => {
     const sw = read("public/sw.js");
-    expect(sw).toContain('VERSION = "v2"');
+    expect(sw).toContain('VERSION = "v3"'); // v3 evicts old demo placeholder SVGs
     expect(sw).toContain("/offline.html");
     expect(existsSync(path.join(process.cwd(), "public/offline.html"))).toBe(true);
   });

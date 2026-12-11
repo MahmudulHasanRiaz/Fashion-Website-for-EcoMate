@@ -4,6 +4,8 @@ import { Plus, Trash2 } from "lucide-react";
 import { DISTRICTS } from "@/features/checkout/districts";
 import { Field, SearchableSelect, alertCls, btnCompactCls, inputCls, selectCls } from "./ui";
 import { adminButtonClasses } from "@/components/ui/classes";
+import { BrandLogo } from "@/components/brand/BrandLogo";
+import { LOGO_MODE_OPTIONS, type BrandLogoSettings, type LogoMode } from "@/theme/logo";
 
 /**
  * Structured district-charge editor (searchable district + charge rows)
@@ -140,5 +142,45 @@ export function ThemeFields({ storeName, brandColor, accentColor, mode, ratio, c
       </div>
       {children}
     </>
+  );
+}
+
+/** Header logo display mode: radio cards with a live light/dark preview
+ *  of the currently saved assets. Submits `logoMode`. */
+export function LogoModeFields({ storeName, brand }: {
+  storeName: string; brand: BrandLogoSettings;
+}) {
+  const [mode, setMode] = useState<LogoMode>(brand.logoMode);
+  const preview = { ...brand, logoMode: mode };
+  return (
+    <fieldset className="grid gap-2">
+      <legend className="text-sm font-medium">Header logo display</legend>
+      <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Header logo display">
+        {LOGO_MODE_OPTIONS.map((o) => (
+          <label key={o.value}
+            className={`grid min-h-11 cursor-pointer gap-0.5 rounded-md border p-3 transition-colors duration-(--motion-fast) focus-within:outline-2 focus-within:outline-ring ${
+              mode === o.value ? "border-brand bg-surface" : "border-border hover:bg-surface"}`}>
+            <span className="flex items-center gap-2 text-sm font-semibold">
+              <input type="radio" name="logoMode" value={o.value} checked={mode === o.value}
+                onChange={() => setMode(o.value)} className="accent-(--brand)" />
+              {o.label}
+            </span>
+            <span className="text-xs text-muted-foreground">{o.hint}</span>
+          </label>
+        ))}
+      </div>
+      <div className="grid overflow-hidden rounded-md border border-border sm:grid-cols-2">
+        <div className="flex min-h-14 min-w-0 items-center bg-white px-3 py-2 text-neutral-900">
+          <BrandLogo storeName={storeName} brand={preview} size="header" variant="light" />
+        </div>
+        <div className="flex min-h-14 min-w-0 items-center bg-neutral-950 px-3 py-2 text-white">
+          <BrandLogo storeName={storeName} brand={preview} size="header" variant="dark" />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Preview uses the saved assets below. Dark variants are optional — without one, the
+        light asset is used in dark mode too. Footer, admin and sign-in follow the same mode.
+      </p>
+    </fieldset>
   );
 }

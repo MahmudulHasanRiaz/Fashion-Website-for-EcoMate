@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -9,7 +10,6 @@ import { approvedReviews, sizeChartFor } from "@/server/content/queries";
 import { submitReview } from "@/server/content/review-action";
 import { loadStoreConfig } from "@/server/settings/load";
 import { inputCls } from "@/components/ui/classes";
-import { Field } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/button";
 import { FeedbackBanner } from "@/components/ui/toast";
 import {
@@ -276,53 +276,55 @@ export default async function ProductPage({
               <p className="text-sm text-muted-foreground">No reviews yet. Be the first.</p>
             )}
           </div>
-          <details className={`${cardCls} content-start`} open={reviews.length === 0}>
-            <summary className="flex min-h-11 cursor-pointer list-none items-center font-semibold [&::-webkit-details-marker]:hidden">
-              Write a review ▾
+          <details className={`${cardCls} group content-start !p-3 sm:!p-3.5`}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold [&::-webkit-details-marker]:hidden">
+              Write a review
+              <span aria-hidden className="text-muted-foreground transition-transform duration-(--motion-fast) group-open:rotate-180">▾</span>
             </summary>
-            <form action={submitReview} className="mt-3 grid content-start gap-3">
+            <form action={submitReview} className="mt-2 grid content-start gap-2.5">
               <input type="hidden" name="productId" value={product.id} />
               <input type="hidden" name="returnTo" value={`/product/${product.slug}`} />
-              <p className="font-semibold">Write a review</p>
-              <Field label="Your name" htmlFor="review-name">
-                <input
-                  id="review-name"
-                  name="authorName"
-                  required
-                  autoComplete="name"
-                  placeholder="Your name"
-                  className={inputCls}
-                />
-              </Field>
-              <Field label="Rating" htmlFor="review-rating">
-                <select id="review-rating" name="rating" defaultValue="5" className={inputCls}>
-                  {[5, 4, 3, 2, 1].map((n) => (
-                    <option key={n} value={n}>
-                      {n} stars
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Title (optional)" htmlFor="review-title">
-                <input
-                  id="review-title"
-                  name="title"
-                  placeholder="Summarise your review"
-                  className={inputCls}
-                />
-              </Field>
-              <Field label="Review" htmlFor="review-body">
-                <textarea
-                  id="review-body"
-                  name="body"
-                  required
-                  rows={3}
-                  placeholder="How was the fit and quality?"
-                  className={textareaCls}
-                />
-              </Field>
-              <SubmitButton pendingLabel="Submitting...">Submit review</SubmitButton>
-              <p className="text-xs text-muted-foreground">Reviews appear after moderation.</p>
+              <div className="grid gap-2.5 sm:grid-cols-[1fr_auto] sm:items-end">
+                <div>
+                  <label htmlFor="review-name" className="mb-1 block text-[13px] font-medium">Your name</label>
+                  <input id="review-name" name="authorName" required autoComplete="name"
+                    placeholder="Your name" className={`${inputCls} md:!min-h-10`} />
+                </div>
+                <fieldset>
+                  <legend className="mb-1 text-[13px] font-medium">Rating</legend>
+                  {/* Star tap, no JS: radios 5→1 in DOM, row-reverse shows
+                      1→5; a checked radio fills its own + lower stars. */}
+                  <div className="flex h-10 flex-row-reverse items-center justify-end">
+                    {[5, 4, 3, 2, 1].map((n) => (
+                      <Fragment key={n}>
+                        <input type="radio" id={`review-rating-${n}`} name="rating" value={n}
+                          defaultChecked={n === 5} className="peer sr-only" />
+                        <label htmlFor={`review-rating-${n}`}
+                          aria-label={`${n} star${n === 1 ? "" : "s"}`}
+                          className="cursor-pointer px-0.5 text-[26px] leading-none text-border-strong transition-colors duration-(--motion-fast) hover:text-accent peer-checked:text-accent peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
+                          ★
+                        </label>
+                      </Fragment>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+              <div>
+                <label htmlFor="review-title" className="mb-1 block text-[13px] font-medium">Title (optional)</label>
+                <input id="review-title" name="title" placeholder="Summarise your review"
+                  className={`${inputCls} md:!min-h-10`} />
+              </div>
+              <div>
+                <label htmlFor="review-body" className="mb-1 block text-[13px] font-medium">Review</label>
+                <textarea id="review-body" name="body" required rows={3}
+                  placeholder="How was the fit and quality?" className={textareaCls} />
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <SubmitButton pendingLabel="Submitting..." className="!min-h-10 px-5">
+                  Submit review
+                </SubmitButton>
+                <p className="text-xs text-muted-foreground">Reviews appear after moderation.</p>
+              </div>
             </form>
           </details>
         </div>

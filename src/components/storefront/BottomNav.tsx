@@ -7,7 +7,7 @@ import { useCart } from "@/features/cart/CartProvider";
 
 /** Slim premium bottom bar: Home / Categories / Shop / Bag / Account.
  *  Wishlist lives in the header + drawer. Each cell is a full-height
- *  ≥44px tap target; the bar is 52px + safe-area (see globals token). */
+ *  44px tap target; the bar is 44px + safe-area (see globals token). */
 export function BottomNav() {
   const pathname = usePathname();
   const { count, setDrawerOpen, drawerOpen } = useCart();
@@ -43,10 +43,10 @@ export function BottomNav() {
     { href: "/shop", label: "Shop", Icon: Store },
   ];
   const cls = (active: boolean) =>
-    `relative flex h-(--bottom-nav-cell) flex-col items-center justify-center gap-0.5 rounded-md text-[11px] leading-none transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-ring ${
+    `relative flex h-(--bottom-nav-cell) flex-col items-center justify-center gap-px rounded-md text-[10px] leading-none transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-ring ${
       active ? "font-bold text-brand" : "font-medium text-muted-foreground"}`;
   const indicator = (active: boolean) =>
-    active ? <span aria-hidden className="absolute inset-x-6 top-0 h-0.5 rounded-full bg-accent" /> : null;
+    active ? <span aria-hidden className="absolute inset-x-7 top-0 h-0.5 rounded-full bg-accent" /> : null;
   const bagActive = drawerOpen || pathname === "/cart" || pathname === "/checkout";
   return (
     <nav aria-hidden={hidden && !drawerOpen}
@@ -55,15 +55,15 @@ export function BottomNav() {
       <div className="grid grid-cols-5 px-1">
         {items.map(({ href, label, Icon }) => (
           <Link key={label} href={href} aria-current={isActive(href) ? "page" : undefined} className={cls(isActive(href))}>
-            <Icon size={20} aria-hidden />{label}{indicator(isActive(href))}
+            <Icon size={18} aria-hidden />{label}{indicator(isActive(href))}
           </Link>
         ))}
         <button type="button" aria-label={`Bag, ${count} items`} aria-current={bagActive ? "page" : undefined}
           onClick={() => setDrawerOpen(true)} className={cls(bagActive)}>
           <span className="relative">
-            <ShoppingBag size={20} aria-hidden />
+            <ShoppingBag size={18} aria-hidden />
             {count > 0 ? (
-              <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-0.5 text-[10px] font-bold tabular-nums text-accent-foreground">
+              <span className="absolute -right-2 -top-1 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-accent px-0.5 text-[9px] font-bold tabular-nums text-accent-foreground">
                 {count > 99 ? "99+" : count}
               </span>
             ) : null}
@@ -71,7 +71,7 @@ export function BottomNav() {
           Bag{indicator(bagActive)}
         </button>
         <Link href="/account" aria-current={isActive("/account") ? "page" : undefined} className={cls(isActive("/account"))}>
-          <User size={20} aria-hidden />Account{indicator(isActive("/account"))}
+          <User size={18} aria-hidden />Account{indicator(isActive("/account"))}
         </Link>
       </div>
     </nav>

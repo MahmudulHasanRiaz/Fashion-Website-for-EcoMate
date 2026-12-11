@@ -47,11 +47,10 @@ export function SavedBanner({ saved, message = "Saved." }: { saved?: string; mes
 export const fieldLabelCls = "mb-1.5 block text-sm font-medium text-foreground";
 
 /**
- * Textarea variant of inputCls: inputCls pins h-11, which silently
- * overrides rows= — textareas need min-height + normal leading instead.
+ * Textarea variant of inputCls: normal leading + vertical padding so
+ * rows= controls height instead of the single-line input recipe.
  */
 export const textareaCls = inputCls
-  .replace("h-11", "min-h-11")
   .replace("py-0", "py-2.5")
   .replace("leading-none", "leading-normal");
 

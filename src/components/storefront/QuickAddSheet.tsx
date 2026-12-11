@@ -9,6 +9,7 @@ import { useCart } from "@/features/cart/CartProvider";
 import { buttonClasses } from "@/components/ui/classes";
 import { sortSizes, sortVariantsBySize } from "./size-order";
 import { initialVariantChoice, priceRange } from "@/features/checkout/ux";
+import { ColourChip } from "./ColourChip";
 
 export interface SheetVariant {
   id: string;
@@ -17,6 +18,7 @@ export interface SheetVariant {
   colour: string | null;
   price: number;
   inStock: boolean;
+  image?: string | null;
 }
 
 /** Quick-add variant sheet: separate Size and Colour groups mirroring the
@@ -94,6 +96,9 @@ export function QuickAddSheet({
       ? `${formatMoney(range.min as typeof product.price, currencySymbol)} – ${formatMoney(range.max as typeof product.price, currencySymbol)}`
       : formatMoney(product.price, currencySymbol);
 
+  const colourImage = (c: string) =>
+    (variants ?? []).find((v) => v.colour === c && v.image)?.image ?? null;
+  const headerImage = (colour ? colourImage(colour) : null) ?? product.image;
   const optionAvailable = (dim: "size" | "colour", value: string) =>
     (variants ?? []).some((v) => v[dim] === value && v.inStock);
 
@@ -113,7 +118,7 @@ export function QuickAddSheet({
         size: variant.size,
         colour: variant.colour,
         price: variant.price as typeof product.price,
-        image: product.image,
+        image: variant.image ?? (variant.colour ? colourImage(variant.colour) : null) ?? product.image,
         qty: 1,
       },
       el,
@@ -123,7 +128,7 @@ export function QuickAddSheet({
   }
 
   const optionCls = (selected: boolean, available: boolean) =>
-    `min-h-11 min-w-0 rounded-md border px-2 py-2 text-sm font-medium [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+    `min-h-10 min-w-0 rounded-md border px-2 py-1.5 text-sm font-medium [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
       selected
         ? "border-brand bg-brand text-brand-foreground"
         : "border-border hover:border-border-strong"
@@ -134,18 +139,18 @@ export function QuickAddSheet({
       className="fixed inset-0 z-(--z-dialog)"
       role="dialog"
       aria-modal="true"
-      aria-label={`Choose options for ${product.name}`}
+      aria-label={`Quick add ${product.name}`}
     >
       <button
         aria-label="Close"
         className="animate-fade absolute inset-0 bg-black/55"
         onClick={onClose}
       />
-      <div className="absolute inset-x-0 bottom-0 box-border max-h-[85dvh] w-full overflow-y-auto overflow-x-hidden rounded-t-lg bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:bottom-auto sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
+      <div className="absolute inset-x-0 bottom-0 box-border max-h-[85dvh] w-full overflow-y-auto overflow-x-hidden rounded-t-lg bg-background p-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:p-4 sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:bottom-auto sm:w-full sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg">
         <div className="flex items-start gap-3">
-          {product.image ? (
+          {headerImage ? (
             <img
-              src={product.image}
+              src={headerImage}
               alt=""
               className="product-image w-14 shrink-0 rounded-md object-cover"
             />
@@ -172,19 +177,19 @@ export function QuickAddSheet({
           <button
             aria-label="Close"
             onClick={onClose}
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring"
           >
             <X size={18} />
           </button>
         </div>
 
         {variants !== null && variants.length === 0 ? (
-          <p className="py-4 text-sm text-muted-foreground">No options available.</p>
+          <p className="py-3 text-sm text-muted-foreground">No options available.</p>
         ) : (
           <>
             {sizes.length > 0 && (
               <div
-                className={`mt-4 ${sizePrompt && pendingSize ? "-mx-2 rounded-md p-2 ring-2 ring-warning" : ""}`}
+                className={`mt-3 ${sizePrompt && pendingSize ? "-mx-2 rounded-md p-2 ring-2 ring-warning" : ""}`}
               >
                 <p className="text-sm font-semibold" id="sheet-size-label">
                   Size{size ? `: ${size}` : sizes.length > 1 ? " — please select" : ""}
@@ -221,34 +226,29 @@ export function QuickAddSheet({
               </div>
             )}
             {colours.length > 0 && (
-              <div className="mt-4">
+              <div className="mt-3">
                 <p className="text-sm font-semibold" id="sheet-colour-label">
                   Colour{colour ? `: ${colour}` : ""}
                 </p>
                 <div
-                  className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2"
+                  className="mt-2 flex flex-wrap gap-2"
                   role="group"
                   aria-labelledby="sheet-colour-label"
                 >
-                  {colours.map((c) => {
-                    const available = optionAvailable("colour", c);
-                    return (
-                      <button
-                        key={c}
-                        disabled={!available}
-                        aria-pressed={colour === c}
-                        aria-label={available ? `Colour ${c}` : `Colour ${c}, out of stock`}
-                        onClick={() => setColour(c)}
-                        className={optionCls(colour === c, available)}
-                      >
-                        {c}
-                      </button>
-                    );
-                  })}
+                  {colours.map((c) => (
+                    <ColourChip
+                      key={c}
+                      colour={c}
+                      image={colourImage(c)}
+                      selected={colour === c}
+                      disabled={!optionAvailable("colour", c)}
+                      onClick={() => setColour(c)}
+                    />
+                  ))}
                 </div>
               </div>
             )}
-            <div className="mt-5 flex gap-2.5">
+            <div className="mt-4 flex gap-2.5">
               <button
                 disabled={
                   variants === null || !anyInStock || (Boolean(variant) && !variant!.inStock)
@@ -273,7 +273,7 @@ export function QuickAddSheet({
         <Link
           href={`/product/${product.slug}`}
           onClick={onClose}
-          className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-2"
+          className="mt-1 inline-flex min-h-10 items-center text-sm font-semibold underline underline-offset-2"
         >
           View full details
         </Link>

@@ -24,7 +24,7 @@ const EFFECTIVE_BRAND = "#111111";
 export async function generateMetadata(): Promise<Metadata> {
   const config = await loadStoreConfig();
   const title = config.seo.title || config.storeName;
-  const description = config.seo.description || "Fashion for everyone. Cash on delivery all over Bangladesh.";
+  const description = config.seo.description || config.content.seoFallbackDescription;
   return {
     metadataBase: new URL(siteUrl()),
     title: { default: title, template: `%s · ${config.storeName}` }, description,
@@ -41,7 +41,10 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     robots: { index: true, follow: true },
     icons: config.theme.favicon
-      ? { icon: config.theme.favicon, apple: config.theme.favicon }
+      ? {
+          icon: [{ url: config.theme.favicon, ...(config.theme.favicon.endsWith(".svg") ? { type: "image/svg+xml" } : {}) }],
+          apple: config.theme.favicon,
+        }
       : { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
   };
 }

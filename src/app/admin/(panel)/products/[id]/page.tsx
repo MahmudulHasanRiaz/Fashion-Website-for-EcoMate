@@ -24,5 +24,5 @@ export default async function EditProductPage({ params, searchParams }: {
   const colours = [...new Set(vars.map((v) => v.colour).filter(Boolean))].join(", ");
   return <div><PageHeader title={`Edit: ${p.name}`} />
     <ProductForm data={{ id: p.id, name: p.name, slug: p.slug, sku: p.sku, description: p.description ?? "", categoryId: p.categoryId ?? "", brandId: p.brandId ?? "", status: p.status, price: p.price, compareAtPrice: p.compareAtPrice, sizes, colours, stockQty: vars[0]?.stockQty ?? 0, isFeatured: p.isFeatured, tagIds: pts.map((x) => x.tagId), seoTitle: p.seoTitle ?? "", seoDescription: p.seoDescription ?? "", source: p.source, variants: vars.map((v) => ({ id: v.id, size: v.size, colour: v.colour, price: v.price, stockQty: v.stockQty })) }}
-      categories={cats.map((c) => ({ value: c.id, label: c.name }))} brands={brs.map((b) => ({ value: b.id, label: b.name }))} tags={tgs.map((t) => ({ value: t.id, label: t.name }))} images={imgs.map((m) => ({ id: m.id, url: m.url }))} error={error} /></div>;
+      categories={cats.map((c) => ({ value: c.id, label: c.name }))} brands={brs.map((b) => ({ value: b.id, label: b.name }))} tags={tgs.map((t) => ({ value: t.id, label: t.name }))} images={imgs.map((m) => ({ id: m.id, url: m.url, colour: m.colour, variantId: m.variantId }))} error={error} /></div>;
 }
