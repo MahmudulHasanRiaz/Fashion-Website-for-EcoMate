@@ -12,3 +12,4 @@ public/uploads/*
 *.local.mjs
 test-results/
 playwright-report/
+*.tsbuildinfo
