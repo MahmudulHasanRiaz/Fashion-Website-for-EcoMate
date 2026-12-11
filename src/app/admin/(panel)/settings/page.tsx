@@ -133,9 +133,10 @@ export default async function SettingsPage({ searchParams }: {
                 <div className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
                   <label className={checkboxRowCls}><input type="checkbox" name="districtEnabled" defaultChecked={config.shipping.districtEnabled} className={checkboxCls} /> District enabled</label>
                   <label className={checkboxRowCls}><input type="checkbox" name="districtRequired" defaultChecked={config.shipping.districtRequired} className={checkboxCls} /> District required</label>
-                  <label className={checkboxRowCls}><input type="checkbox" name="thanaEnabled" defaultChecked={config.shipping.thanaEnabled} className={checkboxCls} /> Thana enabled</label>
-                  <label className={checkboxRowCls}><input type="checkbox" name="thanaRequired" defaultChecked={config.shipping.thanaRequired} className={checkboxCls} /> Thana required</label>
+                  <label className={checkboxRowCls}><input type="checkbox" name="thanaEnabled" defaultChecked={config.shipping.thanaEnabled} className={checkboxCls} /> Thana / Upazila enabled</label>
+                  <label className={checkboxRowCls}><input type="checkbox" name="thanaRequired" defaultChecked={config.shipping.thanaRequired} className={checkboxCls} /> Thana / Upazila required</label>
                 </div>
+                <p className="text-xs text-muted-foreground">Checkout and address forms offer a searchable thana / upazila list for all 64 districts.</p>
               </GuardedForm>
             </Card>
             <Card title={`Delivery zones (${zones.length})`}>

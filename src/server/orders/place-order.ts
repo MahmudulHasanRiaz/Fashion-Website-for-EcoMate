@@ -7,7 +7,7 @@ import { couponDiscount, type CouponRule } from "@/commerce/coupon";
 import { isValidIdempotencyKey, normalizeTransactionId, qtyError, MAX_POISHA } from "@/commerce/checkout";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 import { pickAttribution } from "@/bridge/tracking";
-import { DISTRICTS, THANAS } from "@/features/checkout/districts";
+import { DISTRICTS, canonicalThana } from "@/features/checkout/districts";
 import { refreshProductDenorm } from "@/server/catalog/denorm";
 
 export { normalizePhone };
@@ -158,8 +158,8 @@ export async function placeOrder(
   });
   if (!shipCheck.ok) return { ok: false, error: shipCheck.error, status: 400 };
   const district = shipCheck.district ?? (input.district?.trim() || null);
-  if (district && input.thana?.trim() && THANAS[district]?.length &&
-      !THANAS[district]!.some((t) => t.toLowerCase() === input.thana!.trim().toLowerCase()))
+  const thana = district && input.thana?.trim() ? canonicalThana(district, input.thana) : null;
+  if (district && input.thana?.trim() && !thana)
     return { ok: false, error: "Please select a valid thana/upazila for your district", status: 400 };
 
   const now = new Date();
@@ -200,7 +200,7 @@ export async function placeOrder(
             payment_method,payment_status,manual_gateway_id,manual_gateway_name,transaction_id,sender_number,
             subtotal,discount,delivery_charge,total,coupon_code,shipping_mode,shipping_option,ip_address,
             attribution,sync_state,idempotency_key,user_agent,purchase_owner,created_at,updated_at)
-          VALUES (${number},${userId},${input.name.trim()},${phone},${input.email ?? null},${district},${input.thana?.trim() || null},
+          VALUES (${number},${userId},${input.name.trim()},${phone},${input.email ?? null},${district},${thana},
             ${input.addressLine.trim()},'pending',${input.paymentMethod},
             ${input.paymentMethod === "manual" ? "pending_verification" : "unpaid"},
             ${input.manualGatewayId ?? null},${gatewayName},${transactionId},${senderNumber},

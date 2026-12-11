@@ -4,7 +4,7 @@ import { getDb, isDbConfigured } from "@/server/db";
 import { addresses } from "@/server/db/schema";
 import { getSession } from "@/server/auth/session";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
-import { DISTRICTS } from "@/features/checkout/districts";
+import { DISTRICTS, canonicalThana } from "@/features/checkout/districts";
 import { BodyTooLargeError, bodyTooLarge, forbiddenOrigin, originAllowed, readJsonCapped } from "@/server/http";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +41,9 @@ function parseFields(body: Body): AddressFields | { error: string } {
   if (!name || !addressLine) return { error: "Name and address are required" };
   if (!isValidBdPhone(phone)) return { error: "Enter a valid Bangladeshi mobile number (01XXXXXXXXX)" };
   if (!(DISTRICTS as readonly string[]).includes(district)) return { error: "Please choose your district" };
-  return { label, name, phone: normalizePhone(phone), district, thana: thana || null, addressLine };
+  const canonical = thana ? canonicalThana(district, thana) : null;
+  if (thana && !canonical) return { error: "Please choose a thana / upazila from your district" };
+  return { label, name, phone: normalizePhone(phone), district, thana: canonical, addressLine };
 }
 
 async function requireUser(req?: Request) {

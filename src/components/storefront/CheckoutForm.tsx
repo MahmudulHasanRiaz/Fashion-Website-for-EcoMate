@@ -6,7 +6,7 @@ import { Check, Copy, MessageCircle, Truck, X } from "lucide-react";
 import { useCart } from "@/features/cart/CartProvider";
 import { formatMoney } from "@/lib/money";
 import { shippingCharge, type ShippingConfig } from "@/commerce/shipping";
-import { DISTRICTS, THANAS } from "@/features/checkout/districts";
+import { DISTRICTS, thanasForDistrict } from "@/features/checkout/districts";
 import {
   validateCheckout,
   firstErrorField,
@@ -505,7 +505,7 @@ export function CheckoutForm({
     );
   if (items.length === 0)
     return <EmptyState title="Your bag is empty" actionHref="/shop" actionLabel="Start shopping" />;
-  const thanaOptions = district ? THANAS[district] : undefined;
+  const thanaOptions = thanasForDistrict(district);
   const units = items.reduce((n, i) => n + i.qty, 0);
   // Prefill note: claim only fields a source actually filled. A saved
   // address is claimed only when address fields came from the account;
@@ -734,62 +734,22 @@ export function CheckoutForm({
                 }}
               />
             )}
-            {shipping.thanaEnabled &&
-              (thanaOptions && thanaOptions.length > 5 ? (
-                <SearchableField
-                  id="checkout-thana"
-                  label={`Thana${shipping.thanaRequired ? " *" : ""}`}
-                  value={thana}
-                  options={thanaOptions}
-                  placeholder="Thana"
-                  error={errors.thana}
-                  autoComplete="address-level2"
-                  onChange={(v) => {
-                    setThana(v);
-                    clearError("thana");
-                  }}
-                />
-              ) : (
-                <div>
-                  <label htmlFor="checkout-thana" className={labelCls}>
-                    Thana{shipping.thanaRequired ? " *" : ""}
-                  </label>
-                  {thanaOptions ? (
-                    <select
-                      id="checkout-thana"
-                      value={thana}
-                      autoComplete="address-level2"
-                      aria-invalid={Boolean(errors.thana)}
-                      onChange={(e) => {
-                        setThana(e.target.value);
-                        clearError("thana");
-                      }}
-                      className={inputCls("thana")}
-                    >
-                      <option value="">Thana</option>
-                      {thanaOptions.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      id="checkout-thana"
-                      value={thana}
-                      autoComplete="address-level2"
-                      aria-invalid={Boolean(errors.thana)}
-                      onChange={(e) => {
-                        setThana(e.target.value);
-                        clearError("thana");
-                      }}
-                      className={inputCls("thana")}
-                      placeholder="Thana"
-                    />
-                  )}
-                  {fieldError("thana")}
-                </div>
-              ))}
+            {shipping.thanaEnabled && (
+              <SearchableField
+                id="checkout-thana"
+                label={`Thana / Upazila${shipping.thanaRequired ? " *" : ""}`}
+                value={thana}
+                options={thanaOptions}
+                placeholder={district ? "Thana / Upazila" : "Select district first"}
+                disabled={!district}
+                error={errors.thana}
+                autoComplete="address-level2"
+                onChange={(v) => {
+                  setThana(v);
+                  clearError("thana");
+                }}
+              />
+            )}
           </div>
           <div className="mt-2.5">
             <label htmlFor="checkout-address" className={labelCls}>

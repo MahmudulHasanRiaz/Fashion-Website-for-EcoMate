@@ -1,4 +1,5 @@
 import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
+import { canonicalThana } from "./districts";
 
 export type CheckoutField =
   | "name"
@@ -45,6 +46,8 @@ export function validateCheckout(input: CheckoutFieldInput): CheckoutErrors {
   if (input.districtRequired && !input.district) errors.district = "Please select your district";
   if (input.thanaRequired && !input.thana.trim())
     errors.thana = "Please select your thana / upazila";
+  else if (input.district && input.thana.trim() && !canonicalThana(input.district, input.thana))
+    errors.thana = "Please select a thana / upazila from your district";
   if (!input.address.trim()) errors.address = "Please enter your full address";
   if (input.payment === "manual") {
     if (!input.hasGateway) errors.payment = "Mobile banking is not available right now";

@@ -16,7 +16,7 @@ import { alertCls, cardCls, textareaCls } from "./recipes";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
 import { SearchableField } from "./SearchableField";
-import { DISTRICTS } from "@/features/checkout/districts";
+import { DISTRICTS, thanasForDistrict } from "@/features/checkout/districts";
 import { useCart } from "@/features/cart/CartProvider";
 import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
 import { useToast } from "@/components/ui/toast";
@@ -688,12 +688,13 @@ export function AccountPanel() {
                       onChange={(e) => setAddr({ ...addr, phone: e.target.value })} className={inputCls} placeholder="01XXXXXXXXX" />
                   </div>
                   <SearchableField id="addr-district" label="District" value={addr.district} options={[...DISTRICTS]}
-                    placeholder="Choose district" onChange={(district) => setAddr((prev) => ({ ...prev, district }))} />
+                    placeholder="Choose district" onChange={(district) => setAddr((prev) => ({ ...prev, district, thana: district === prev.district ? prev.thana : "" }))} />
                 </div>
-                <div>
-                  <label htmlFor="addr-thana" className={labelCls}>Thana / area (optional)</label>
-                  <input id="addr-thana" value={addr.thana} onChange={(e) => setAddr({ ...addr, thana: e.target.value })} className={inputCls} />
-                </div>
+                <SearchableField id="addr-thana" label="Thana / Upazila (optional)" value={addr.thana}
+                  options={thanasForDistrict(addr.district)}
+                  placeholder={addr.district ? "Choose thana / upazila" : "Select district first"}
+                  disabled={!addr.district}
+                  onChange={(thana) => setAddr((prev) => ({ ...prev, thana }))} />
                 <div>
                   <label htmlFor="addr-line" className={labelCls}>Address</label>
                   <textarea id="addr-line" required rows={2} autoComplete="street-address" value={addr.addressLine}

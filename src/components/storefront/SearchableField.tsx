@@ -6,7 +6,7 @@ import { inputCls, labelCls } from "@/components/ui/classes";
 /** Searchable select for lists with more than 5 options (Boss rule).
  *  Controlled, keyboard usable (arrows / Enter / Escape), 16px input. */
 export function SearchableField({
-  id, label, value, options, placeholder, error, autoComplete, onChange, onBlur,
+  id, label, value, options, placeholder, error, autoComplete, disabled, onChange, onBlur,
 }: {
   id: string;
   label: string;
@@ -15,6 +15,7 @@ export function SearchableField({
   placeholder: string;
   error?: string;
   autoComplete?: string;
+  disabled?: boolean;
   onChange: (value: string) => void;
   onBlur?: () => void;
 }) {
@@ -66,13 +67,14 @@ export function SearchableField({
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : undefined}
           autoComplete={autoComplete ?? "off"}
+          disabled={disabled}
           value={shown}
           placeholder={placeholder}
           onFocus={() => { setOpen(true); setQuery(""); setHighlight(0); }}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); setHighlight(0); if (!e.target.value) onChange(""); }}
           onKeyDown={onKeyDown}
           onBlur={() => { setTimeout(() => { setOpen(false); setQuery(""); }, 150); onBlur?.(); }}
-          className={`${inputCls} pr-10 ${error ? "border-danger ring-2 ring-danger/30" : ""}`}
+          className={`${inputCls} pr-10 disabled:cursor-not-allowed disabled:opacity-60 ${error ? "border-danger ring-2 ring-danger/30" : ""}`}
         />
         <ChevronDown size={18} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
       </div>
