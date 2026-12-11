@@ -240,6 +240,54 @@ export function validateShippingConfig(raw: unknown): ShippingConfig | null {
   return r.ok ? r.config : null;
 }
 /**
+ * Merge delivery-zone options into the stored config (zone save/delete,
+ * demo-data removal). NEVER produces options: [] — demo-zone filtering
+ * used to store an empty list, which then failed validation at load and
+ * silently replaced the merchant's whole shipping config with
+ * DEFAULT_SHIPPING (silent repricing). When no zones remain the previous
+ * merchant options are kept: in options mode that is a clear error the
+ * merchant must resolve; in auto-district mode the kept options are
+ * unused, so it is not an error. The merged config is fully validated
+ * before it may be stored.
+ */
+export function withDeliveryZoneOptions(
+  prev: unknown, zoneOptions: ShippingOption[],
+): ShippingValidation {
+  if (!prev || typeof prev !== "object" || Array.isArray(prev))
+    return { ok: false, error: "Stored delivery settings are malformed; save delivery settings again." };
+  const prevConfig = prev as Record<string, unknown>;
+  if (zoneOptions.length === 0) {
+    const kept = validateShippingConfigDetailed(prevConfig);
+    if (kept.ok && kept.config.options.length > 0) {
+      if (kept.config.mode === "options")
+        return { ok: false, error: "No delivery zones remain, so your previous delivery options were kept unchanged. Add a delivery zone or switch delivery mode in Settings, Delivery." };
+      return kept; // auto-district: kept options unused, prices unchanged
+    }
+    return { ok: false, error: "Add at least one delivery zone, or switch delivery mode in Settings, Delivery." };
+  }
+  return validateShippingConfigDetailed({ ...prevConfig, options: zoneOptions });
+}
+/**
+ * Resolve the stored shipping setting at load. A legacy stored
+ * options: [] (see withDeliveryZoneOptions) must not silently replace
+ * the merchant's whole config with DEFAULT_SHIPPING: their district
+ * charges/defaults are kept and only the missing options are restored.
+ * Genuinely malformed configs still fall back to defaults rather than
+ * crashing checkout.
+ */
+export function resolveStoredShippingConfig(stored: unknown): ShippingConfig {
+  if (!stored || typeof stored !== "object" || Array.isArray(stored))
+    return DEFAULT_SHIPPING;
+  const merged = { ...DEFAULT_SHIPPING, ...(stored as Record<string, unknown>) };
+  const valid = validateShippingConfig(merged);
+  if (valid) return valid;
+  if (Array.isArray(merged.options) && merged.options.length === 0) {
+    const salvaged = validateShippingConfig({ ...merged, options: DEFAULT_SHIPPING.options });
+    if (salvaged) return salvaged;
+  }
+  return DEFAULT_SHIPPING;
+}
+/**
  * Strict district-charge form parsing (admin delivery settings): blank
  * rows are dropped, but a named row with a missing/negative/non-numeric
  * charge, an unknown district, or a duplicate district is an error the

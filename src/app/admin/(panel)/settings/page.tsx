@@ -195,14 +195,15 @@ export default async function SettingsPage({ searchParams }: {
               {gateways.map((g) => (
                 <RowEditor key={g.id} title={g.name}
                   meta={`${g.accountNumber}${g.accountType ? ` · ${g.accountType}` : ""}`}
-                  badge={<Badge tone={g.enabled ? "success" : "neutral"}>{g.enabled ? "On" : "Off"}</Badge>}
-                  actions={(
-                    <form action={deleteManualGateway}>
-                      <input type="hidden" name="id" value={g.id} />
-                      <ConfirmButton title={`Delete gateway “${g.name}”?`} body="Customers will no longer see this payment option at checkout." />
-                    </form>
-                  )}>
+                  badge={<Badge tone={g.enabled ? "success" : "neutral"}>{g.enabled ? "On" : "Off"}</Badge>}>
                   <GatewayFields gateway={g} />
+                  <form action={deleteManualGateway} className="mt-4 grid gap-3 border-t border-border pt-4">
+                    <input type="hidden" name="id" value={g.id} />
+                    <StepUpField />
+                    <div>
+                      <ConfirmButton title={`Delete gateway “${g.name}”?`} body="Customers will no longer see this payment option at checkout." />
+                    </div>
+                  </form>
                 </RowEditor>
               ))}
               {gateways.length === 0 && (
@@ -347,6 +348,7 @@ function GatewayFields({ gateway }: { gateway?: typeof manualGateways.$inferSele
         <input name="instructions" defaultValue={gateway?.instructions ?? ""}
           placeholder="Send money, then enter transaction ID" className={inputCls} />
       </Field>
+      <StepUpField />
       <div><SubmitButton admin>{gateway ? "Save gateway" : "Add gateway"}</SubmitButton></div>
     </form>
   );

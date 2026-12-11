@@ -15,7 +15,8 @@ import { encryptSecret } from "@/lib/crypto";
 import { storeUpload, testStorage, type StorageConfig } from "@/server/storage";
 import { registerUploadedAsset } from "@/server/media/service";
 import { sendStoreEmail, type SmtpConfig } from "@/server/mail";
-import { parseDistrictChargesStrict, validateShippingConfigDetailed } from "@/commerce/shipping";
+import { DEFAULT_SHIPPING, parseDistrictChargesStrict, validateShippingConfigDetailed, withDeliveryZoneOptions, type ShippingOption } from "@/commerce/shipping";
+import { settlePaymentDecision } from "@/commerce/order-status";
 import { DISTRICTS } from "@/features/checkout/districts";
 import { canRemoveDemoRow, isFakeGatewayAccount } from "@/commerce/demo";
 import { normalizeCheckoutFieldOrder } from "@/features/checkout/field-order";
@@ -438,9 +439,13 @@ export async function removeDemoData() {
     await tx.delete(t.cmsPages).where(eq(t.cmsPages.isDemo, true));
     await tx.delete(t.deliveryZones).where(eq(t.deliveryZones.isDemo, true));
   });
-  await syncShippingOptions().catch(() => {});
+  // Demo zones are gone: if no real zones remain in options mode the
+  // previous merchant options are kept (never options: [] -> silent
+  // DEFAULT_SHIPPING repricing) and the merchant is told clearly.
+  const syncError = await syncShippingOptions().catch(() => null);
   const stripped = stripDemoBrand(await loadRawSetting<Record<string, unknown>>("theme"));
   if (stripped) await saveSetting("theme", stripped);
+  if (syncError) fail("/admin/settings?tab=data", `Demo data removed. ${syncError}`);
   done("/admin/settings?tab=data");
 }
 
@@ -570,13 +575,22 @@ export async function settleOrderPayment(f: FormData) {
   const rows = await getDb().select().from(t.orders).where(eq(t.orders.number, number)).limit(1);
   const o = rows[0];
   if (!o) fail(`/admin/orders/${number}`, "Order not found.");
-  const next = decision === "paid" && o!.paymentMethod === "cod" && o!.paymentStatus === "unpaid"
-    ? "paid"
-    : decision === "refunded" && o!.paymentStatus === "refund_due" ? "refunded" : null;
+  // Status-aware decision: a cancelled/returned/refunded order can never
+  // settle to paid (refund_due close-out excepted) — see order-status.ts.
+  const next = settlePaymentDecision(o!.status, o!.paymentMethod, o!.paymentStatus, decision);
   if (!next) fail(`/admin/orders/${number}`, "That payment action is not available for this order.");
-  await getDb().update(t.orders)
+  // Conditional update on the exact state just checked: a concurrent
+  // cancel/verify between read and write must not be overwritten.
+  const [res] = await getDb().update(t.orders)
     .set({ paymentStatus: next!, paymentVerifiedAt: o!.paymentVerifiedAt ?? now(), updatedAt: now() })
-    .where(eq(t.orders.number, number));
+    .where(and(
+      eq(t.orders.number, number),
+      eq(t.orders.status, o!.status),
+      eq(t.orders.paymentMethod, o!.paymentMethod),
+      eq(t.orders.paymentStatus, o!.paymentStatus),
+    ));
+  if (Number((res as unknown as { affectedRows?: number }).affectedRows ?? 0) === 0)
+    fail(`/admin/orders/${number}`, "This order changed just now. Refresh and try again.");
   await auditLog(actorOf(actor), "payment.settle", number, next!);
   done(`/admin/orders/${number}`);
 }
@@ -740,30 +754,54 @@ export async function saveDeliveryZone(f: FormData) {
   const ex = await db.select().from(t.deliveryZones).where(eq(t.deliveryZones.id, id)).limit(1);
   if (ex.length) await db.update(t.deliveryZones).set(v).where(eq(t.deliveryZones.id, id));
   else await db.insert(t.deliveryZones).values({ id, ...v, createdAt: now() });
-  await syncShippingOptions();
+  const syncError = await syncShippingOptions();
+  if (syncError) fail("/admin/settings?tab=delivery", syncError);
   done("/admin/settings?tab=delivery");
 }
 export async function deleteDeliveryZone(f: FormData) {
-  await guard(); await getDb().delete(t.deliveryZones).where(eq(t.deliveryZones.id, str(f, "id")));
-  await syncShippingOptions();
+  await guard();
+  const id = str(f, "id");
+  // Deleting the last real zone in options mode would leave no delivery
+  // options: refuse with a clear error instead of storing options: []
+  // (which silently repriced via DEFAULT_SHIPPING at load).
+  const zones = await getDb().select().from(t.deliveryZones);
+  const remaining = zones.filter((z) => !z.isDemo && z.id !== id);
+  const prev = await loadRawSetting<Record<string, unknown>>("shipping");
+  const target = zones.find((z) => z.id === id);
+  if (target && !target.isDemo && remaining.length === 0 && prev?.mode === "options")
+    fail("/admin/settings?tab=delivery",
+      "This is your last delivery zone. Add another zone or switch delivery mode to auto-by-district before deleting it, so checkout never loses its delivery options.");
+  await getDb().delete(t.deliveryZones).where(eq(t.deliveryZones.id, id));
+  const syncError = await syncShippingOptions();
+  if (syncError) fail("/admin/settings?tab=delivery", syncError);
   done("/admin/settings?tab=delivery");
 }
 /** Keep shipping.options in step with delivery_zones (label/charge/ETA/free)
- *  so storefront delivery info follows zone edits immediately. */
-async function syncShippingOptions() {
+ *  so storefront delivery info follows zone edits immediately. Returns a
+ *  merchant-facing error when the previous config was kept instead —
+ *  empty/invalid options are never stored (silent-repricing guard). */
+async function syncShippingOptions(): Promise<string | null> {
   const zones = (await getDb().select().from(t.deliveryZones)).filter((z) => !z.isDemo);
   const prev = await loadRawSetting<Record<string, unknown>>("shipping");
-  if (!prev) return;
-  await saveSetting("shipping", { ...prev, options: zones.map(zoneOption) });
+  if (!prev) return null;
+  const merged = withDeliveryZoneOptions(prev, zones.map(zoneOption));
+  if (!merged.ok) return merged.error;
+  await saveSetting("shipping", merged.config);
+  return null;
 }
-function zoneOption(z: typeof t.deliveryZones.$inferSelect) {
+function zoneOption(z: typeof t.deliveryZones.$inferSelect): ShippingOption {
   return { id: z.id, label: z.name, charge: z.charge,
     ...(z.etaMax ? { eta: { min: z.etaMin ?? z.etaMax, max: z.etaMax, unit: z.etaUnit === "hours" ? "hours" : "days" } } : {}),
     ...(z.freeMin > 0 ? { freeMin: z.freeMin } : {}) };
 }
 export async function saveManualGateway(f: FormData) {
-  // Owner-only: this is the account number customers send money to (M7).
-  const actor = await guard("owner"); const db = getDb(); const id = str(f, "id") || randomUUID();
+  // Owner-only + step-up (audit H2, like SMTP/storage): this is the
+  // account number customers send money to — a stolen session alone must
+  // not redirect payments to another account.
+  const actor = await guard("owner");
+  const stepUp = await verifyStepUp(actorOf(actor), str(f, "stepUpPassword"));
+  if (!stepUp.ok) fail("/admin/settings?tab=payment", stepUp.error);
+  const db = getDb(); const id = str(f, "id") || randomUUID();
   // bKash/Nagad account numbers are BD mobiles: store national form
   // however typed; bank account numbers pass through untouched.
   const rawAccount = str(f, "accountNumber");
@@ -782,6 +820,8 @@ export async function saveManualGateway(f: FormData) {
 }
 export async function deleteManualGateway(f: FormData) {
   const actor = await guard("owner");
+  const stepUp = await verifyStepUp(actorOf(actor), str(f, "stepUpPassword"));
+  if (!stepUp.ok) fail("/admin/settings?tab=payment", stepUp.error);
   await getDb().delete(t.manualGateways).where(eq(t.manualGateways.id, str(f, "id")));
   await auditLog(actorOf(actor), "gateway.delete", str(f, "id"));
   done("/admin/settings?tab=payment");
@@ -884,9 +924,16 @@ export async function saveShippingSettings(f: FormData) {
   if (defEtaMax < 0 || num(f, "defaultEtaMin") < 0 ||
       (defEtaMax > 0 && num(f, "defaultEtaMin") > defEtaMax))
     failDelivery("Default delivery ETA range is invalid.");
+  // Never store options: [] (silent-repricing guard): in options mode an
+  // empty zone list is a clear validation error below; in auto-district
+  // mode the merchant's previous options are kept for a later switch.
+  const prevShipping = await loadRawSetting<Record<string, unknown>>("shipping");
+  const prevOptions = Array.isArray(prevShipping?.options) && prevShipping.options.length > 0
+    ? prevShipping.options : DEFAULT_SHIPPING.options;
+  const zoneOptions = zones.map(zoneOption);
   const candidate = {
     mode,
-    options: zones.map(zoneOption),
+    options: zoneOptions.length > 0 ? zoneOptions : mode === "options" ? [] : prevOptions,
     districtCharges, districtEtas, districtFreeMins, districtLabels,
     defaultCharge: taka(f, "defaultCharge"), freeDeliveryMin: taka(f, "freeDeliveryMin"),
     defaultEta: defEtaMax > 0 ? { min: Math.min(num(f, "defaultEtaMin") || defEtaMax, defEtaMax), max: defEtaMax,

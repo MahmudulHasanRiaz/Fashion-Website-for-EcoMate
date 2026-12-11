@@ -3,7 +3,7 @@ import { cache } from "react";
 import { getDb, isDbConfigured } from "@/server/db";
 import { settings as settingsTable } from "@/server/db/schema";
 import { DEFAULT_SETTINGS } from "./defaults";
-import { DEFAULT_SHIPPING, validateCurrency, validateShippingConfig, type ShippingConfig } from "@/commerce/shipping";
+import { DEFAULT_SHIPPING, resolveStoredShippingConfig, validateCurrency, type ShippingConfig } from "@/commerce/shipping";
 import { normalizeFont, type FontId } from "@/theme/fonts";
 import { normalizeBrandLogo, type BrandLogoSettings } from "@/theme/logo";
 import { DEFAULT_SITE_CONTENT, mergeSiteContent, type SiteContent } from "@/features/content/site-content";
@@ -83,9 +83,16 @@ async function loadStoreConfigUncached(): Promise<StoreConfig> {
       storeEmail: get("store_email", ""), storePhone: get("store_phone", ""), storeAddress: get("store_address", ""),
       currency: validateCurrency(get("currency", FALLBACK.currency)) ?? FALLBACK.currency,
       theme: (() => { const raw = get<Record<string, unknown>>("theme", {}); const t = { ...FALLBACK.theme, ...raw }; return { ...t, font: normalizeFont(t.font), ...normalizeBrandLogo(raw) }; })(),
-      // Malformed stored shipping (legacy/bad push) falls back to defaults
-      // instead of crashing checkout.
-      shipping: validateShippingConfig({ ...DEFAULT_SHIPPING, ...get("shipping", {}) }) ?? DEFAULT_SHIPPING,
+      // Stored shipping is resolved without silent repricing: a legacy
+      // options: [] keeps the merchant's charges/defaults (only the
+      // missing options are restored, with a loud log); genuinely
+      // malformed configs fall back to defaults instead of crashing.
+      shipping: (() => {
+        const stored = get<Record<string, unknown>>("shipping", {});
+        if (Array.isArray(stored?.options) && stored.options.length === 0)
+          console.warn("[settings] stored shipping has empty delivery options; merchant charges kept, options restored. Save delivery settings to fix.");
+        return resolveStoredShippingConfig(stored);
+      })(),
       codEnabled: get("cod_enabled", true),
       ecomateConnected: get("ecomate_connected", false),
       seo: { ...FALLBACK.seo, ...get("seo", {}) },

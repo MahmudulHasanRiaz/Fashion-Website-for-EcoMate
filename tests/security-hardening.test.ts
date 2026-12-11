@@ -114,7 +114,9 @@ describe("DB-backed sensitive rate limits + health + lead TTL", () => {
     expect(src("src/app/api/auth/[...all]/route.ts")).toContain('rateLimitDb("auth-credential"');
     expect(src("src/app/api/auth/[...all]/route.ts")).toContain('rateLimitDb("auth-signin-account"');
     expect(src("src/app/api/setup/route.ts")).toContain('rateLimitDb("setup"');
-    expect(src("src/app/api/order-access/route.ts")).toContain('rateLimitDb("order-lookup"');
+    // Order lookup limit lives in the shared helper (POST + legacy GET).
+    expect(src("src/app/api/order-access/route.ts")).toContain("checkOrderLookupLimit");
+    expect(src("src/server/orders/order-lookup-limit.ts")).toContain('rateLimitDb("order-lookup"');
     expect(src("src/app/api/coupon/route.ts")).toContain('rateLimitDb("coupon"');
     expect(src("src/app/api/contact/route.ts")).toContain('rateLimitDb("contact"');
   });

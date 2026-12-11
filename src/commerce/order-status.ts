@@ -88,6 +88,24 @@ export function unpaidManualBlock(
   if (method !== "manual" || paymentStatus === "paid") return null;
   return `Manual payment is ${paymentStatusLabel(paymentStatus).toLowerCase()} — verify the payment before shipping/delivering, or use the explicit override.`;
 }
+/**
+ * Payment settlement decision (admin "Mark COD paid" / "Mark refunded").
+ * Returns the next payment status, or null when the action is not
+ * available. COD cash can only be settled on a live order — a cancelled,
+ * returned or refunded order must never flip to paid. A refund_due
+ * close-out stays available on cancelled/returned orders (that is how
+ * the money owed gets marked returned), matching applyPaymentVerdict.
+ */
+export function settlePaymentDecision(
+  status: string, method: string, paymentStatus: string, decision: string,
+): PaymentStatus | null {
+  if (decision === "paid")
+    return method === "cod" && paymentStatus === "unpaid" &&
+      !RESTOCK_TARGETS.includes(status as OrderStatus) ? "paid" : null;
+  if (decision === "refunded")
+    return paymentStatus === "refund_due" ? "refunded" : null;
+  return null;
+}
 /** Cancel/refund are manager+ actions; staff may do other transitions. */
 export const MANAGER_ONLY_TARGETS: readonly OrderStatus[] = ["cancelled", "refunded"];
 export function transitionRequiresManager(to: string): boolean {

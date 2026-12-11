@@ -671,6 +671,12 @@ async function dispatchBridgeRequest(method: string, path: string, query: URLSea
         const note = "note" in body ? sanitizeStatusNote(body.note) : undefined;
         const result = await transitionOrder(String(order.number), mapped, {
           source: "bridge", courier, note, lastPushedStatus: target,
+          // Connected mode: EcoMate is the payment-verification authority
+          // (local verify buttons are disabled), so its shipped/delivered
+          // push must not be rejected just because the local copy still
+          // says manual + pending_verification — verification may have
+          // happened in EcoMate and syncs back separately.
+          allowUnpaidManual: true,
         });
         if (!result.ok) return err(result.status, "invalid_transition", result.error);
         return ok({ ok: true, status: target, unchanged: result.unchanged });

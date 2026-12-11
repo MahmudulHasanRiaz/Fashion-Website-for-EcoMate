@@ -33,6 +33,10 @@ function createAuth() {
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 8,
+      // A reset must kill every existing session (audit H3): whoever held
+      // a stolen 7-day session loses it the moment the owner resets.
+      // (Option name verified in installed better-auth 1.7.30 types.)
+      revokeSessionsOnPasswordReset: true,
       // Password reset email via the store's SMTP settings. When SMTP is not
       // configured we stay silent (no account enumeration, no crash) — the
       // forgot-password page tells the customer to contact the store.

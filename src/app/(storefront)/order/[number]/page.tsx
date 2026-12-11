@@ -5,7 +5,9 @@ import {
   createOrderAccessToken, orderAccessClaimPath, orderAccessCookieName,
   verifyOrderAccessToken,
 } from "@/server/orders/order-access";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import { checkOrderLookupLimit } from "@/server/orders/order-lookup-limit";
+import { deriveClientIp } from "@/server/rate-limit";
 import { redirect } from "next/navigation";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
 import { formatMoney } from "@/lib/money";
@@ -37,7 +39,11 @@ export default async function OrderPage({
   // fresh signed token for the httpOnly cookie (claim route) so neither
   // phone nor token ever sits in a pixel-visible page URL.
   if (phone && !t) {
-    const legacy = await getOrder(number, phone).catch(() => null);
+    // Identical limit to POST /api/order-access (audit H1) — no oracle.
+    const ip = deriveClientIp(await headers());
+    if (!(await checkOrderLookupLimit(ip, phone.slice(0, 32))))
+      redirect("/orders?error=rate-limited");
+    const legacy = await getOrder(number, phone.slice(0, 32)).catch(() => null);
     if (legacy)
       redirect(orderAccessClaimPath(number, createOrderAccessToken(number, legacy.phone)));
   }
