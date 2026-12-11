@@ -40,18 +40,56 @@ const SORT_SQL: Record<SortMode, string> = {
   newest: "p.created_at DESC",
   featured: "p.is_featured DESC, p.sold_count DESC",
 };
+/**
+ * Category subtree ids resolved in JS, not a recursive CTE: MariaDB (common
+ * on shared hosting) rejects the correlated recursive CTE this used before,
+ * which 500'd the homepage/shop on a fresh Hostinger deploy while MySQL 8
+ * dev tolerated it. Category counts are small; one flat query is fine.
+ */
+export function subtreeIds(
+  cats: { id: string; parentId: string | null }[],
+  rootId: string,
+): string[] {
+  const children = new Map<string, string[]>();
+  for (const c of cats) {
+    if (!c.parentId) continue;
+    const list = children.get(c.parentId) ?? [];
+    list.push(c.id);
+    children.set(c.parentId, list);
+  }
+  const out: string[] = [];
+  const stack = [rootId];
+  const seen = new Set<string>();
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue; // cycle guard: bad parent data must not hang
+    seen.add(id);
+    out.push(id);
+    stack.push(...(children.get(id) ?? []));
+  }
+  return out;
+}
+async function allCategories(): Promise<{ id: string; parentId: string | null; slug: string; name: string }[]> {
+  const r = await rows(sql`SELECT id, parent_id, slug, name FROM categories ORDER BY sort_order, name`);
+  return r.map((x) => ({
+    id: String(x.id),
+    parentId: x.parent_id ? String(x.parent_id) : null,
+    slug: String(x.slug),
+    name: String(x.name),
+  }));
+}
 export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductSummary[]; total: number; page: number; pages: number }> {
   const page = Math.max(1, f.page ?? 1);
   const perPage = Math.min(60, Math.max(1, f.perPage ?? 24));
   if (!isDbConfigured()) return { items: [], total: 0, page, pages: 1 };
   const conds = [sql`p.status = 'published'`];
   if (f.categorySlug) {
-    // Category + all descendants (nested tree), resolved recursively in SQL.
-    conds.push(sql`p.category_id IN (
-      WITH RECURSIVE tree AS (
-        SELECT id FROM categories WHERE slug = ${f.categorySlug}
-        UNION ALL SELECT c.id FROM categories c JOIN tree t ON c.parent_id = t.id
-      ) SELECT id FROM tree)`);
+    // Category + all descendants (nested tree), resolved in JS (see above).
+    const cats = await allCategories();
+    const root = cats.find((c) => c.slug === f.categorySlug);
+    if (!root) return { items: [], total: 0, page, pages: 1 };
+    const ids = subtreeIds(cats, root.id);
+    conds.push(sql`p.category_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
   }
   if (f.brandSlugs?.length) conds.push(sql`b.slug IN (${sql.join(f.brandSlugs.map((s) => sql`${s}`), sql`, `)})`);
   if (f.tagSlugs?.length) conds.push(sql`EXISTS (SELECT 1 FROM product_tags pt JOIN tags t ON t.id = pt.tag_id
@@ -80,13 +118,17 @@ export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductS
 export interface Facet { slug: string; name: string; count: number; }
 export async function categoryTree(): Promise<(Facet & { id: string; parentId: string | null })[]> {
   if (!isDbConfigured()) return [];
-  const r = await rows(sql`
-    SELECT c.id, c.parent_id, c.slug, c.name,
-      (SELECT COUNT(*) FROM products p WHERE p.status='published' AND p.category_id IN (
-        WITH RECURSIVE tree AS (SELECT c.id AS id UNION ALL SELECT cc.id FROM categories cc JOIN tree t ON cc.parent_id = t.id)
-        SELECT id FROM tree)) AS count
-    FROM categories c ORDER BY c.sort_order, c.name`);
-  return r.map((x) => ({ id: String(x.id), parentId: x.parent_id ? String(x.parent_id) : null, slug: String(x.slug), name: String(x.name), count: Number(x.count) }));
+  const cats = await allCategories();
+  if (cats.length === 0) return [];
+  // Published-product count per category, rolled up over each subtree in JS.
+  const counts = await rows(sql`
+    SELECT category_id, COUNT(*) AS count FROM products
+    WHERE status='published' AND category_id IS NOT NULL GROUP BY category_id`);
+  const direct = new Map(counts.map((x) => [String(x.category_id), Number(x.count)]));
+  return cats.map((c) => ({
+    ...c,
+    count: subtreeIds(cats, c.id).reduce((sum, id) => sum + (direct.get(id) ?? 0), 0),
+  }));
 }
 export async function brandFacets(): Promise<Facet[]> {
   if (!isDbConfigured()) return [];
