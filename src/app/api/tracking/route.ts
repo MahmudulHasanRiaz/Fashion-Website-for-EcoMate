@@ -4,27 +4,63 @@ import { shouldSendEvent, type TrackEventName } from "@/bridge/tracking";
 export const dynamic = "force-dynamic";
 /**
  * Server-side event mirror. Browser posts the same eventId; we forward to
- * Meta CAPI / TikTok Events API when tokens are configured in env.
+ * Meta CAPI when META_CAPI_TOKEN is configured. (TikTok/GA4 are
+ * browser-only for now — no server token settings exist for them.)
  * Purchase is refused when EcoMate-connected (EcoMate sends it).
  */
 export async function POST(req: Request) {
   if (!rateLimit("tracking", clientIp(req), 120, 60_000)) return tooManyRequests();
-  let body: { name?: string; eventId?: string; value?: number; currency?: string; contentIds?: string[]; fbp?: string; fbc?: string };
+  let body: {
+    name?: string; eventId?: string; value?: number; currency?: string;
+    contentIds?: string[]; contents?: { id: string; quantity: number; item_price: number }[];
+    numItems?: number; transactionId?: string; searchTerm?: string; fbp?: string; fbc?: string;
+  };
   try { body = await req.json(); } catch { return Response.json({ ok: false }, { status: 400 }); }
   const config = await loadStoreConfig();
   const ALLOWED: TrackEventName[] = ["PageView", "ViewContent", "AddToCart", "InitiateCheckout", "Purchase", "Search"];
   const name = (body.name ?? "PageView") as TrackEventName;
   if (!ALLOWED.includes(name)) return Response.json({ ok: false }, { status: 400 });
   if (!shouldSendEvent(name, config.ecomateConnected)) return Response.json({ ok: true, suppressed: true });
+  // Clamp client-supplied values: this endpoint is unauthenticated.
+  const value = Number.isFinite(body.value) ? Math.min(Math.max(Number(body.value), 0), 10_000_000) : undefined;
+  const contentIds = Array.isArray(body.contentIds)
+    ? body.contentIds.filter((c) => typeof c === "string").slice(0, 100).map((c) => c.slice(0, 128))
+    : undefined;
+  const contents = Array.isArray(body.contents)
+    ? body.contents.slice(0, 100).map((c) => ({
+        id: String(c.id).slice(0, 128),
+        quantity: Math.min(Math.max(Math.floor(Number(c.quantity) || 1), 1), 999),
+        item_price: Number.isFinite(c.item_price) ? Math.max(Number(c.item_price), 0) : 0,
+      }))
+    : undefined;
   const sent: string[] = [];
   const metaToken = process.env.META_CAPI_TOKEN;
   if (config.tracking.metaPixelId && metaToken) {
     try {
-      const res = await fetch(`https://graph.facebook.com/v21.0/${config.tracking.metaPixelId}/events?access_token=${metaToken}`, {
+      // Token in the POST body, never the URL (URLs land in logs).
+      const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(config.tracking.metaPixelId)}/events`, {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ data: [{ event_name: name, event_time: Math.floor(Date.now() / 1000), event_id: body.eventId,
-          action_source: "website", user_data: { fbp: body.fbp, fbc: body.fbc, client_ip_address: clientIp(req) ?? undefined },
-          custom_data: { value: body.value, currency: body.currency ?? config.currency.code, content_ids: body.contentIds, content_type: "product" } }] }),
+        body: JSON.stringify({
+          access_token: metaToken,
+          data: [{
+            event_name: name, event_time: Math.floor(Date.now() / 1000),
+            event_id: typeof body.eventId === "string" ? body.eventId.slice(0, 128) : undefined,
+            action_source: "website",
+            event_source_url: req.headers.get("referer")?.split("?")[0],
+            user_data: {
+              fbp: body.fbp, fbc: body.fbc,
+              client_ip_address: clientIp(req) ?? undefined,
+              client_user_agent: req.headers.get("user-agent") ?? undefined,
+            },
+            custom_data: {
+              value, currency: body.currency ?? config.currency.code,
+              content_ids: contentIds, contents, content_type: "product",
+              num_items: body.numItems,
+              ...(body.transactionId ? { order_id: String(body.transactionId).slice(0, 128) } : {}),
+              ...(body.searchTerm ? { search_string: String(body.searchTerm).slice(0, 256) } : {}),
+            },
+          }],
+        }),
         signal: AbortSignal.timeout(5000),
       });
       if (res.ok) sent.push("meta");

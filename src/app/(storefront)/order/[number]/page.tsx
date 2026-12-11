@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { getOrder } from "@/server/orders/queries";
+import { getOrder, getOrderByNumber } from "@/server/orders/queries";
+import { createOrderAccessToken, verifyOrderAccessToken } from "@/server/orders/order-access";
+import { redirect } from "next/navigation";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
 import { formatMoney } from "@/lib/money";
 import { loadStoreConfig } from "@/server/settings/load";
@@ -11,14 +13,21 @@ import { normalizePhone } from "@/lib/phone";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ number: string }> }) {
   const { number } = await params;
-  return { title: `Order ${number}` };
+  return { title: `Order ${number}`, robots: { index: false, follow: false } };
 }
 export default async function OrderPage({ params, searchParams }: {
-  params: Promise<{ number: string }>; searchParams: Promise<{ phone?: string }>;
+  params: Promise<{ number: string }>; searchParams: Promise<{ phone?: string; t?: string }>;
 }) {
   const { number } = await params;
-  const { phone = "" } = await searchParams;
-  const order = phone ? await getOrder(number, phone) : null;
+  const { phone = "", t = "" } = await searchParams;
+  // Legacy links carried the phone in the URL: verify, then redirect to
+  // the signed-token URL so the phone leaves history/pixel URLs.
+  if (phone && !t) {
+    const legacy = await getOrder(number, phone).catch(() => null);
+    if (legacy) redirect(`/order/${encodeURIComponent(number)}?t=${createOrderAccessToken(number, legacy.phone)}`);
+  }
+  const candidate = t ? await getOrderByNumber(number).catch(() => null) : null;
+  const order = candidate && verifyOrderAccessToken(number, candidate.phone, t) ? candidate : null;
   if (!order) return (
     <div className="mx-auto max-w-xl px-4 py-16 text-center">
       <h1 className="font-bold">Order not found</h1>
@@ -35,7 +44,7 @@ export default async function OrderPage({ params, searchParams }: {
     : null;
   return (
     <div className="mx-auto max-w-xl px-4 py-8">
-      <PurchaseTrack items={order.items.map((i) => ({ sku: i.sku, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
+      <PurchaseTrack orderNumber={order.number} status={order.status} totalPoisha={order.total} deliveryPoisha={order.deliveryCharge} coupon={order.couponCode} items={order.items.map((i) => ({ sku: i.sku, name: i.name, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
       <div className="rounded-2xl bg-surface p-6 text-center">
         <p className="text-sm font-semibold uppercase tracking-widest text-accent">{label}</p>
         <h1 className="mt-2 font-bold">

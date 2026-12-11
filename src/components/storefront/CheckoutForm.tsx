@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, Copy } from "lucide-react";
@@ -10,7 +10,7 @@ import { DISTRICTS, THANAS } from "@/features/checkout/districts";
 import { validateCheckout, firstErrorField, type CheckoutErrors, type CheckoutField } from "@/features/checkout/validation";
 import { fetchJson } from "@/lib/fetch-json";
 import { SearchableField } from "./SearchableField";
-import { captureAttribution } from "./track";
+import { captureAttribution, track } from "./track";
 import { buttonClasses, inputCls as sharedInputCls, labelCls } from "@/components/ui/classes";
 
 export interface GatewayOption { id: string; name: string; accountNumber: string; accountType: string | null; instructions: string | null; }
@@ -47,6 +47,12 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   const cardCls = (selected: boolean) =>
     `flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm focus-within:outline-2 transition-colors duration-(--motion-fast) hover:border-ring focus-within:outline-2 focus-within:outline-ring ${selected ? "border-brand bg-surface font-medium ring-1 ring-brand" : "border-border-strong"}`;
 
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || items.length === 0) return;
+    checkoutTracked.current = true;
+    track("InitiateCheckout", items.map((i) => ({ sku: i.sku, name: i.name, pricePoisha: i.price, qty: i.qty })));
+  }, [items]);
   const leadSentFor = useRef("");
   /** Incomplete-checkout lead: once name+phone+cart are known, fire-and-forget. */
   function captureLead() {
@@ -99,7 +105,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
     if (first) { scrollToField(first); return; }
     setBusy(true); setError("");
     try {
-      const res = await fetchJson<{ number: string }>("/api/checkout", {
+      const res = await fetchJson<{ number: string; accessToken?: string }>("/api/checkout", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name, phone, district: district || undefined, thana: thana || undefined, addressLine: address,
@@ -112,7 +118,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
       });
       if (!res.ok) { setError(res.error); return; }
       clear();
-      router.push(`/order/${res.data.number}?phone=${encodeURIComponent(phone)}`);
+      router.push(`/order/${res.data.number}${res.data.accessToken ? `?t=${res.data.accessToken}` : ""}`);
     } finally {
       setBusy(false);
     }
@@ -296,6 +302,12 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
             <dt>Total{deliveryKnown ? "" : " (before delivery)"}</dt><dd>{formatMoney(total)}</dd></div>
         </dl>
         {error ? <p role="alert" className="mt-3 font-medium text-danger">{error}</p> : null}
+        <p className="mt-3 text-xs text-muted-foreground">
+          By placing this order you agree to our{" "}
+          <Link href="/pages/terms-and-conditions" className="font-medium underline">Terms and conditions</Link>,{" "}
+          <Link href="/pages/privacy-policy" className="font-medium underline">Privacy policy</Link> and{" "}
+          <Link href="/pages/returns-and-refunds" className="font-medium underline">Returns policy</Link>.
+        </p>
         <button disabled={busy} className={buttonClasses("primary", "mt-4 hidden w-full lg:block")}>
           {busy ? "Placing order..." : "Place order"}
         </button>

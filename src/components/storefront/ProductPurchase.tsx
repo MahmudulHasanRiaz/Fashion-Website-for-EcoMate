@@ -11,6 +11,7 @@ import {
 import { isMultiColour, swatchColour } from "@/features/catalog/colour-swatch";
 import { buttonClasses } from "@/components/ui/classes";
 import { RichText } from "./RichText";
+import { track } from "./track";
 
 export interface PurchaseInfo {
   codEnabled: boolean; freeDeliveryMin: number;
@@ -40,6 +41,13 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   const wished = wishlist.includes(product.id);
   const lowStock = inStock && variant && variant.stockQty > 0 && variant.stockQty <= 5;
 
+  const viewedRef = useRef("");
+  useEffect(() => {
+    if (viewedRef.current === product.id) return;
+    viewedRef.current = product.id;
+    const v = initial ?? product.variants[0];
+    track("ViewContent", [{ sku: v?.sku ?? product.sku, name: product.name, pricePoisha: v?.price ?? product.price, qty: 1 }]);
+  }, [product, initial]);
   useEffect(() => {
     const el = ctaRef.current;
     if (!el) return;

@@ -65,7 +65,13 @@ produces a self-contained server.
      Also set `PORT` if your host assigns one (the standalone server reads
      `PORT`, default 3000) and `HOSTNAME=0.0.0.0` if the host requires it.
 5. Create the MySQL database and user in the hosting panel, then put the
-   credentials into `DATABASE_URL`. On most shared hosts (Hostinger
+   credentials into `DATABASE_URL`. **Create the database with charset
+   `utf8mb4` and collation `utf8mb4_unicode_ci`** (in phpMyAdmin/panel
+   options, or `CREATE DATABASE db_name CHARACTER SET utf8mb4 COLLATE
+   utf8mb4_unicode_ci;`). This matters on MariaDB hosts whose default is
+   latin1 — without utf8mb4, Bangla names/addresses and emoji corrupt.
+   The app also pins every table to utf8mb4 via migration, but a utf8mb4
+   database from the start avoids any conversion of existing data. On most shared hosts (Hostinger
    included) the host part is `localhost`:
    `mysql://db_user:db_password@localhost:3306/db_name`.
    If the password contains characters like `;`, `!`, `@` or `#`, either
@@ -148,8 +154,10 @@ The wizard asks for:
 - your name, email and password (minimum 8 characters) — this creates the
   **Owner** admin account.
 
-After that, sign in at `/admin`. Setup can only run once; afterwards `/setup`
-reports that setup is already complete. Then, in order:
+After that, sign in at `/admin`. There is no setup token: setup is open
+only until the first owner account exists, then it is permanently closed
+to everyone except a session logged in as an owner. Complete setup
+immediately after first deploy — do not leave a fresh store unclaimed. Then, in order:
 
 1. **Admin → Settings** — store info, theme (brand colour, font, logo,
    favicon, image ratio), delivery charges, payment gateways, storage, SMTP,

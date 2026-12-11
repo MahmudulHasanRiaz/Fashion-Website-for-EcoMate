@@ -119,3 +119,28 @@ after the new version has run cleanly for a while.
   likely to conflict with upstream updates and to break EcoMate sync.
 - Never edit migration files that have already been applied to a live
   database; schema changes belong in new migrations.
+
+## If a migration fails half-way
+
+Migrations run automatically on first request after an update, under a
+database advisory lock so two app processes never migrate at once. MySQL
+DDL commits statement-by-statement, so a failure (power loss, disk full,
+killed process) can leave a migration half-applied; the store then shows
+a "database migration failed" screen instead of running on a broken schema.
+
+Repair, in order of preference:
+
+1. **Fix the cause and reload.** Permission/disk/connection failures are
+   the common case; once fixed, reloading retries the migration. Some
+   migrations are written to be safely re-runnable.
+2. **Restore the pre-update database backup** (step 2 above), redeploy the
+   previous app version, and retry the update in a low-traffic window.
+   This is the safe path when the half-applied state is unclear.
+3. **Finish it by hand (advanced).** In phpMyAdmin, compare the failing
+   migration file in `src/server/db/migrations/` with the live schema
+   (`SHOW CREATE TABLE ...`), apply only the statements that have not run
+   yet, then insert the migration's row into `__drizzle_migrations` only
+   if you are certain every statement applied. When in doubt, use option 2.
+
+Never delete rows from `__drizzle_migrations` to "force" a re-run of a
+migration whose statements partially applied — that is how schemas wedge.

@@ -144,14 +144,17 @@ Tracking pixel IDs (Meta, TikTok, GA4) are configured in
 **Admin → Settings**. What sends where switches automatically with the mode —
 you do not change any setting when connecting:
 
-- **Standalone:** this store sends everything, browser + server-side,
-  including **Purchase** (server-side Meta events use `META_CAPI_TOKEN`).
+- **Standalone:** this store sends everything — Meta/TikTok/GA4 in the
+  browser, plus a server-side Meta mirror (CAPI, needs `META_CAPI_TOKEN`) —
+  including **Purchase**, once per order, value = order total.
 - **EcoMate-connected:** pre-purchase events (PageView, ViewContent, AddToCart,
-  InitiateCheckout, Search) still send browser + server-side from this store,
+  InitiateCheckout, Search) still send from this store (browser, plus the
+  Meta server mirror),
   but **Purchase is not sent from here** — EcoMate sends it according to its
   own settings and timing. To make that Purchase event match the customer,
   this store sends attribution data with the order (fbp, fbc, ttclid, gclid,
-  UTM parameters captured at checkout).
+  UTM parameters captured on landing and kept for 30 days).
+  TikTok and GA4 have no server-side mirror yet — browser only.
 
 `content_id` is the product **SKU** everywhere (falling back to the external
 ID), in both modes. This prevents double-counted Purchases: exactly one system

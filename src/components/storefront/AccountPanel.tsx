@@ -11,7 +11,7 @@ import { SearchableField } from "./SearchableField";
 import { DISTRICTS } from "@/features/checkout/districts";
 import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
 import { EmptyState } from "@/components/ui/empty-state";
-interface OrderRow { number: string; status: string; total: number; createdAt: string; phone: string; }
+interface OrderRow { number: string; status: string; total: number; createdAt: string; accessToken: string; }
 interface AddressRow { id: string; label: string; name: string; phone: string; district: string; thana: string | null; addressLine: string; isDefault: boolean; }
 export function AccountPanel() {
   const { data: session, isPending } = authClient.useSession();
@@ -160,7 +160,7 @@ export function AccountPanel() {
       ) : (
         <ul className="mt-3 space-y-2">{orders.map((o) => (
           <li key={o.number}>
-            <Link href={`/order/${o.number}?phone=${encodeURIComponent(o.phone)}`}
+            <Link href={`/order/${o.number}?t=${o.accessToken}`}
               className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-border px-4 py-3 text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
               <span className="font-semibold">{o.number}</span>
               <span className="text-muted-foreground">

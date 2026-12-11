@@ -9,6 +9,8 @@ import { getSetupState } from "@/server/db/migrate";
 import { buttonClasses } from "@/components/ui/classes";
 import { categoryTree } from "@/server/catalog/queries";
 import { ensureLegalPages } from "@/server/content/legal-seed";
+import { TrackingPixels } from "@/components/storefront/TrackingPixels";
+import { TrackingInit } from "@/components/storefront/TrackingInit";
 export const dynamic = "force-dynamic";
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
   // First run on shared hosting: auto-migrate, and until the owner account
@@ -40,6 +42,8 @@ export default async function StorefrontLayout({ children }: { children: React.R
   const slugById = new Map(categories.map((c) => [c.id, c.slug]));
   return (
     <CartProvider freeDeliveryMin={config.shipping.freeDeliveryMin}>
+      <TrackingPixels metaPixelId={config.tracking.metaPixelId} tiktokPixelId={config.tracking.tiktokPixelId} ga4Id={config.tracking.ga4Id} />
+      <TrackingInit currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
       <Header storeName={config.storeName}
         categories={categories.map((c) => ({
           slug: c.slug, name: c.name, count: c.count,

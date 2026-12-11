@@ -7,6 +7,7 @@ import { buttonClasses, inputCls } from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
 import { paginationWindow } from "@/features/shop/filter-params";
 import { PRODUCT_GRID } from "@/features/catalog/types";
+import { SearchTrack } from "@/components/storefront/SearchTrack";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Search" };
 
@@ -79,6 +80,7 @@ export default async function SearchPage({ searchParams }: {
 
       {q && result && (
         <>
+          <SearchTrack query={q} items={result.items.map((p) => ({ sku: p.sku, name: p.name, pricePoisha: p.price }))} />
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <p className="text-sm text-muted-foreground" role="status">
               {result.total} {result.total === 1 ? "result" : "results"} for “{q}”

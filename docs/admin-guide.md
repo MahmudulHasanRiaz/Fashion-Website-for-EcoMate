@@ -144,8 +144,12 @@ contact-check, capabilities and limits, webhook outbox state with
   with **Save & test storage** to verify before relying on it. Secrets are
   encrypted at rest and never shown back in plain text.
 - **SMTP** — host, port, username, password, from address, with **Save SMTP**
-  and **Send test**. If SMTP is not configured, email is simply off and orders
-  still work. (Order notifications in connected mode come from EcoMate.)
+  and **Send test**. SMTP powers account emails: password-reset links and
+  email-verification messages for customers and staff. If SMTP is not
+  configured, those emails cannot be sent (the forgot-password page says
+  so and asks the customer to contact the store) — configure SMTP before
+  relying on password reset. Orders still work without it. (Order
+  notifications in connected mode come from EcoMate.)
 - **SEO** — default SEO title and description.
 - **Tracking** — Meta Pixel ID, TikTok Pixel ID, GA4 ID. What sends from where
   switches automatically between standalone and EcoMate-connected mode (see
