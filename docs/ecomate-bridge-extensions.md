@@ -1,8 +1,9 @@
-# EcoMate Bridge Extensions — Spec for EcoMate-side implementation
+# EcoMate Bridge Extensions — implemented on both sides
 
-Starter side already anticipates these shapes (Phase 3a). EcoMate implements
-the sending/validating side; until then the starter works standalone for
-these areas. All calls `Authorization: Bearer {bridgeKey}`, errors use the
+Status (2026-12-11): EcoMate-side implemented on staging (commits 4323b26,
+afdaca0, 429f19a); starter-side implemented to match (manifest targets/topics,
+reviews endpoint, checkout.lead + review.created sending, courier/status-note
+storage + customer tracking display). Live staging pilot still pending. All calls `Authorization: Bearer {bridgeKey}`, errors use the
 protocol §9 envelope. Money in payloads: decimal strings ("250.00") on the
 wire, integer poisha inside the starter.
 
@@ -57,8 +58,8 @@ POST {callback}/api/webhooks/stores/custom/:storeKey   topic: checkout.lead
   "subtotal": "250.00", "attribution": { "fbp": "..." }, "created_at": "ISO" }
 ```
 Same HMAC signing as order webhooks. EcoMate: accept topic + ingest as
-incomplete order. Starter: table + shape ready; sending gated on EcoMate
-accepting the topic (manifest webhookTopics will add `checkout.lead`).
+incomplete order. Starter: capture on checkout (name+mobile), manifest declares
+`checkout.lead`, sending via outbox when connected, deduped per lead id.
 
 ## 5. Reviews + moderation sync
 Starter collects reviews (anyone, moderated). Sync both ways:
@@ -68,7 +69,8 @@ POST /bridge/v1/reviews            EcoMate -> starter (approved review push)
   "title": "...", "body": "...", "status": "approved|pending|rejected" }
 topic: review.created               starter -> EcoMate webhook, same shape
 ```
-Starter: `reviews.external_id/source` columns ready.
+Starter: `POST /bridge/v1/reviews` upserts by `external_id`; local review
+submission enqueues `review.created` when connected (no phone in payload).
 
 ## 6. Size chart channel
 Option A (works today): EcoMate sends `custom_fields.size_chart` (starter
@@ -77,15 +79,17 @@ allowlists it) as JSON rows. Option B: dedicated
 Recommendation: A now, B if charts need independent lifecycle.
 
 ## 7. Order-tracking journey
-Status push today: cancelled/completed/on-hold only. Extension:
+Status push targets: cancelled, completed, on-hold, confirmed, processing,
+shipped, delivered, returned, refunded (manifest-declared). Payload:
 ```
 POST /bridge/v1/orders/{id}/status
 { "target": "confirmed|processing|shipped|delivered|returned|refunded",
   "courier": { "name": "Steadfast", "tracking_id": "...", "tracking_url": "..." },
   "note": "optional customer-facing note" }
 ```
-Starter order statuses already match EcoMate's set; manifest
-`orderStatusUpdateTargets` widens when EcoMate supports sending these.
+Starter stores courier + note (migration 0005) and shows them on the
+customer order-tracking page; repeat pushes are idempotent, unsupported
+targets still fail loud with 422.
 
 ## Inbound request signing (recommendation, starter already verifies)
 Bridge v1 inbound (EcoMate -> starter) is bearer-key only. The starter now

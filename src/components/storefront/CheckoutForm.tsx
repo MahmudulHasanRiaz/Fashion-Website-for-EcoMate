@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCart } from "@/features/cart/CartProvider";
@@ -30,6 +30,16 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   const inputCls = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm";
   const labelCls = "block text-sm font-medium";
 
+  const leadSentFor = useRef("");
+  /** Incomplete-checkout lead: once name+phone+cart are known, fire-and-forget. */
+  function captureLead() {
+    const key = `${phone}|${items.map((i) => `${i.variantId}x${i.qty}`).join(",")}`;
+    if (!name.trim() || phone.replace(/\D/g, "").length < 11 || items.length === 0 || leadSentFor.current === key) return;
+    leadSentFor.current = key;
+    fetch("/api/checkout/lead", { method: "POST", headers: { "content-type": "application/json" }, keepalive: true,
+      body: JSON.stringify({ name, phone, items: items.map((i) => ({ variantId: i.variantId, qty: i.qty })), attribution: captureAttribution() }) })
+      .catch(() => {});
+  }
   async function applyCoupon() {
     setCouponMsg("");
     const res = await fetch("/api/coupon", { method: "POST", headers: { "content-type": "application/json" },
@@ -69,7 +79,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           <h2 className="font-bold">Your details</h2>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <label className={labelCls}>Name<input required value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="Your full name" /></label>
-            <label className={labelCls}>Mobile number<input required value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} placeholder="01XXXXXXXXX" inputMode="tel" /></label>
+            <label className={labelCls}>Mobile number<input required value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={captureLead} className={inputCls} placeholder="01XXXXXXXXX" inputMode="tel" /></label>
           </div>
         </section>
         <section>

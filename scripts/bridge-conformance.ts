@@ -11,7 +11,7 @@ import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
 import { handleBridgeRequest } from "../src/bridge/handler";
 import { saveBridgeConfig } from "../src/bridge/config";
-import { drainOutbox, enqueueOrderWebhook, ecomateContactCheck } from "../src/bridge/outbound";
+import { drainOutbox, enqueueCheckoutLead, enqueueOrderWebhook, enqueueReviewCreated, ecomateContactCheck } from "../src/bridge/outbound";
 import { signDelivery, verifyDelivery } from "../src/bridge/crypto";
 import { getDb } from "../src/server/db";
 import { sql } from "drizzle-orm";
@@ -66,6 +66,9 @@ async function main() {
     (manifest.body as { storeId: string }).storeId === "bridge-store-conformance" &&
     (manifest.body as { capabilities: { combos: boolean } }).capabilities.combos === false);
   check("bad bridge key rejected 401", (await call("GET", "/.well-known/ecomate-bridge", {}, "wrong")).status === 401);
+  const mbody = manifest.body as { capabilities: { orderStatusUpdateTargets: string[] }; webhookTopics: string[] };
+  check("manifest widened status targets", ["confirmed", "processing", "shipped", "delivered", "returned", "refunded"].every((t) => mbody.capabilities.orderStatusUpdateTargets.includes(t)));
+  check("manifest lead/review topics", mbody.webhookTopics.includes("checkout.lead") && mbody.webhookTopics.includes("review.created"));
 
   // Optional inbound HMAC: bearer-only accepted (above), signed accepted,
   // bad signature / stale timestamp rejected despite valid bearer key.
@@ -115,7 +118,7 @@ async function main() {
   const mediaReuse = await call("POST", "/bridge/v1/media", { src: "https://example.com/a.jpg", hash: "abc123" });
   check("media hash reuse", (mediaReuse.body as { reused?: boolean }).reused === true);
 
-  const reg = await call("POST", "/bridge/v1/webhooks", { url: `${stubBase}/api/webhooks/stores/custom/store-uuid-1`, topics: ["order.created", "order.updated", "product.updated"] });
+  const reg = await call("POST", "/bridge/v1/webhooks", { url: `${stubBase}/api/webhooks/stores/custom/store-uuid-1`, topics: ["order.created", "order.updated", "product.updated", "checkout.lead", "review.created"] });
   check("webhook registration", reg.status === 200);
 
   // Order in DB (as checkout would create), then webhook via outbox with one stub failure.
@@ -146,12 +149,51 @@ async function main() {
   check("order pull reconcile window", pullFound);
   const statusPush = await call("POST", `/bridge/v1/orders/${ORDER_NUMBER}/status`, { target: "on-hold" });
   check("status push on-hold", statusPush.status === 200);
-  const badTarget = await call("POST", `/bridge/v1/orders/${ORDER_NUMBER}/status`, { target: "shipped" });
+  const shipped = await call("POST", `/bridge/v1/orders/${ORDER_NUMBER}/status`,
+    { target: "shipped", courier: { name: "Steadfast", tracking_id: "SF-99", tracking_url: "https://steadfast.com.bd/t/SF-99" }, note: "Parcel handed to courier" });
+  check("status push shipped + courier", shipped.status === 200);
+  const shippedAgain = await call("POST", `/bridge/v1/orders/${ORDER_NUMBER}/status`,
+    { target: "shipped", courier: { name: "Steadfast", tracking_id: "SF-99", tracking_url: "https://steadfast.com.bd/t/SF-99" }, note: "Parcel handed to courier" });
+  check("status push idempotent repeat", shippedAgain.status === 200);
+  const badTarget = await call("POST", `/bridge/v1/orders/${ORDER_NUMBER}/status`, { target: "teleported" });
   check("unsupported status target fails loud", badTarget.status === 422);
   const readBack = await call("GET", `/bridge/v1/orders/${ORDER_NUMBER}`);
-  check("order read-back shows on-hold", (readBack.body as { status: string }).status === "on-hold");
+  const rb = readBack.body as { status: string; courier: { tracking_id: string } | null; status_note: string | null };
+  check("order read-back shows shipped + courier + note", rb.status === "shipped" && rb.courier?.tracking_id === "SF-99" && rb.status_note === "Parcel handed to courier");
   const paySync = await call("POST", `/bridge/v1/orders/${ORDER_NUMBER}/payment`, { status: "paid" });
   check("payment verify sync-back", paySync.status === 200);
+
+  // Reviews push (EcoMate -> starter) + upsert by external_id
+  const rev = await call("POST", "/bridge/v1/reviews",
+    { id: "ext-rev-1", product_sku: "CONF-001", author_name: "Ayesha", rating: 5, title: "Great", body: "Loved it", status: "approved" });
+  check("review push create 201", rev.status === 201, JSON.stringify(rev.body).slice(0, 120));
+  const revAgain = await call("POST", "/bridge/v1/reviews",
+    { id: "ext-rev-1", product_sku: "CONF-001", author_name: "Ayesha", rating: 4, body: "Updated", status: "pending" });
+  check("review push upsert 200", revAgain.status === 200);
+  const [revRows] = await getDb().execute(sql`SELECT rating, status, source FROM reviews WHERE external_id='ext-rev-1'`);
+  const revRow = (revRows as unknown as Record<string, unknown>[])[0]!;
+  check("review stored once, moderation respected", (revRows as unknown as unknown[]).length === 1 && Number(revRow.rating) === 4 && revRow.status === "pending" && revRow.source === "ecomate");
+  check("review bad rating 422", (await call("POST", "/bridge/v1/reviews",
+    { id: "ext-rev-2", product_sku: "CONF-001", author_name: "X", rating: 9, body: "b", status: "approved" })).status === 422);
+  check("review unknown sku 404", (await call("POST", "/bridge/v1/reviews",
+    { id: "ext-rev-3", product_sku: "NOPE-1", author_name: "X", rating: 5, body: "b", status: "approved" })).status === 404);
+
+  // Outbound checkout.lead + review.created via outbox to stub
+  const leadId = `lead-${Date.now().toString(36)}`;
+  await getDb().execute(sql`INSERT INTO checkout_leads (id,name,phone,email,items,subtotal,status,attribution,created_at,updated_at)
+    VALUES (${leadId},'Conf Lead','+8801712345678',NULL,${JSON.stringify([{ sku: "CONF-001-L", quantity: 1, pricePoisha: 210000 }])},210000,'open',${JSON.stringify({ fbp: "fb.9" })},${new Date()},${new Date()})`);
+  check("lead enqueue when connected", (await enqueueCheckoutLead(leadId)) === true);
+  check("lead enqueue deduped", (await enqueueCheckoutLead(leadId)) === false);
+  const localReviewId = `rev-${Date.now().toString(36)}`;
+  const [prodRows] = await getDb().execute(sql`SELECT id FROM products WHERE sku='CONF-001' LIMIT 1`);
+  await getDb().execute(sql`INSERT INTO reviews (id,product_id,author_name,phone,rating,title,body,status,source,is_demo,created_at,updated_at)
+    VALUES (${localReviewId},${String((prodRows as unknown as Record<string, unknown>[])[0]!.id)},'Local Reviewer','+8801799999999',5,NULL,'Nice fit','pending','local',0,${new Date()},${new Date()})`);
+  check("review enqueue when connected", (await enqueueReviewCreated(localReviewId)) === true);
+  await drainOutbox();
+  const leadDelivered = received.filter((r) => r.topic === "checkout.lead").at(-1);
+  check("checkout.lead delivered signed + shape", leadDelivered?.verdict === "ok" && leadDelivered.body.id === leadId && leadDelivered.body.subtotal === "2100.00");
+  const reviewDelivered = received.filter((r) => r.topic === "review.created").at(-1);
+  check("review.created delivered, no phone PII", reviewDelivered?.verdict === "ok" && reviewDelivered.body.product_sku === "CONF-001" && !JSON.stringify(reviewDelivered.body).includes("+8801799999999"));
 
   const cc = await ecomateContactCheck("+8801799999999", "1.2.3.4");
   check("contact-check signed + blocked verdict", cc.blocked === true);

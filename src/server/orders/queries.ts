@@ -5,6 +5,7 @@ export interface OrderView {
   number: string; status: string; paymentMethod: string; paymentStatus: string;
   customerName: string; phone: string; district: string | null; thana: string | null; addressLine: string;
   subtotal: number; discount: number; deliveryCharge: number; total: number; createdAt: string;
+  courierName: string | null; courierTrackingId: string | null; courierTrackingUrl: string | null; statusNote: string | null;
   items: { name: string; sku: string; size: string | null; colour: string | null; price: number; qty: number }[];
 }
 export async function getOrder(number: string, phone: string): Promise<OrderView | null> {
@@ -20,6 +21,10 @@ export async function getOrder(number: string, phone: string): Promise<OrderView
     addressLine: String(o.address_line), subtotal: Number(o.subtotal), discount: Number(o.discount),
     deliveryCharge: Number(o.delivery_charge), total: Number(o.total),
     createdAt: new Date(String(o.created_at)).toISOString(),
+    courierName: o.courier_name ? String(o.courier_name) : null,
+    courierTrackingId: o.courier_tracking_id ? String(o.courier_tracking_id) : null,
+    courierTrackingUrl: o.courier_tracking_url ? String(o.courier_tracking_url) : null,
+    statusNote: o.status_note ? String(o.status_note) : null,
     items: (itemRows as unknown as Record<string, unknown>[]).map((i) => ({
       name: String(i.name), sku: String(i.sku), size: i.size ? String(i.size) : null,
       colour: i.colour ? String(i.colour) : null, price: Number(i.price), qty: Number(i.qty),

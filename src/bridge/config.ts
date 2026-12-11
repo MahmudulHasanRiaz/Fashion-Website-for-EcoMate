@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { loadRawSetting, saveSetting } from "@/server/settings/load";
 import { decryptSecret, encryptSecret } from "@/lib/crypto";
+import { ORDER_STATUS_UPDATE_TARGETS, WEBHOOK_TOPICS } from "./extensions";
 
 /**
  * Bridge connection config. Secrets encrypted at rest (APP_SECRET).
@@ -46,11 +47,12 @@ export function manifest(storeId: string, displayName: string) {
       media: true, mediaReuse: true, delete: true, seo: true, costPrice: false,
       weight: true, dimensions: true, slug: true, orders: true, webhooks: true,
       orderStatusUpdate: true,
-      orderStatusUpdateTargets: ["cancelled", "completed", "on-hold"],
+      orderStatusUpdateTargets: [...ORDER_STATUS_UPDATE_TARGETS],
       stockStatusFidelity: "faithful", contactCheckExposure: true, combos: false,
+      reviews: true, checkoutLeads: true,
     },
     categoryModel: "custom", seoModel: "native", mediaModel: "url-fetch",
-    webhookTopics: ["order.created", "order.updated", "product.updated"],
+    webhookTopics: [...WEBHOOK_TOPICS],
   };
 }
 export const err = (status: number, code: string, message: string) => ({ status, body: { error: { code, message } } });

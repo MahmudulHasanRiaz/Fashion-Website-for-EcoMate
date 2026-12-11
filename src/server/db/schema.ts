@@ -292,6 +292,10 @@ export const orders = mysqlTable("orders", {
   attribution: json("attribution"), // fbp/fbc/ttclid/gclid for EcoMate Purchase event
   syncState: varchar("sync_state", { length: 32 }).notNull().default("local"), // local | pending | synced | failed
   lastPushedStatus: varchar("last_pushed_status", { length: 32 }),
+  courierName: varchar("courier_name", { length: 128 }),
+  courierTrackingId: varchar("courier_tracking_id", { length: 128 }),
+  courierTrackingUrl: varchar("courier_tracking_url", { length: 512 }),
+  statusNote: varchar("status_note", { length: 500 }), // customer-facing note from EcoMate status push
   paymentVerifiedAt: datetime("payment_verified_at"),
   note: text("note"),
   ...ts,
@@ -346,7 +350,7 @@ export const reviews = mysqlTable("reviews", {
   status: varchar("status",{length:16}).notNull().default("pending"), // pending | approved | rejected
   externalId: varchar("external_id",{length:128}), source: varchar("source",{length:16}).notNull().default("local"),
   isDemo: boolean("is_demo").notNull().default(false), ...ts,
-},(t)=>[index("reviews_product_idx").on(t.productId,t.status),index("reviews_status_idx").on(t.status,t.createdAt)]);
+},(t)=>[index("reviews_product_idx").on(t.productId,t.status),index("reviews_status_idx").on(t.status,t.createdAt),index("reviews_external_idx").on(t.externalId)]);
 export const sizeCharts = mysqlTable("size_charts", {
   id: id(), title: varchar("title",{length:255}).notNull(),
   categoryId: varchar("category_id",{length:36}).references(()=>categories.id,{onDelete:"cascade"}),

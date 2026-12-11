@@ -78,7 +78,9 @@ Then verify end to end:
       appears in EcoMate; the order's sync state in this store's
       **Admin → Orders** shows delivered, and the **Sync and webhook log** on
       the EcoMate page shows the delivery.
-- [ ] Cancel/complete/on-hold the order in EcoMate — the status updates here.
+- [ ] Change the order status in EcoMate (confirm, ship with courier, deliver,
+      cancel, …) — the status, courier tracking and note update here and on
+      the customer's order-tracking page.
 - [ ] Place a test order paying by a manual gateway (e.g. bKash) — the
       payment details arrive in EcoMate for verification (see below).
 
@@ -94,7 +96,12 @@ button; the sync/webhook log shows recent bridge activity for diagnosis.
   (by URL), SEO fields, slug, weight and dimensions.
 - Stock **status** (in stock / out of stock) per product/variant.
 - Publication state and product deletion.
-- Order status updates: **cancelled, completed, on-hold**.
+- Order status updates: **cancelled, completed, on-hold, confirmed,
+  processing, shipped, delivered, returned, refunded** — with courier
+  name/tracking ID/tracking URL and a customer-facing note, shown on the
+  customer's order-tracking page.
+- Reviews pushed from EcoMate (`POST /bridge/v1/reviews`, upserted by
+  external ID; moderation status respected).
 - Configuration pushed by EcoMate where supported: currency, delivery
   (shipping) config, coupons, and manual-payment verdicts (paid / rejected).
   See [ecomate-bridge-extensions.md](ecomate-bridge-extensions.md) for the
@@ -109,6 +116,10 @@ button; the sync/webhook log shows recent bridge activity for diagnosis.
   manual-payment details and tracking attribution (below).
 - Order updates (`order.updated`) and product updates (`product.updated`)
   webhook topics.
+- Incomplete-checkout leads (`checkout.lead` webhook) captured when a
+  customer enters name + mobile on the checkout page, and new storefront
+  reviews (`review.created` webhook; reviewer phone never leaves this store).
+  In standalone mode both stay local only.
 
 In connected mode the synced catalogue is managed in EcoMate — edit products,
 prices and stock there, not in this store's admin. Content that is always
@@ -122,12 +133,9 @@ Shown live on the **Capabilities and limits** card (Admin → EcoMate):
 - **Stock is status only** (in/out). Quantities stay in EcoMate and are not
   displayed on the storefront.
 - **Combo products are not supported over the bridge.**
-- **Order status from EcoMate** is limited to cancelled / completed / on-hold;
-  other statuses (confirmed, shipped, delivered, …) are managed in EcoMate and
-  do not push back yet. This store uses the same status set as EcoMate
-  (pending, confirmed, processing, on hold, shipped, delivered, completed,
-  cancelled, returned, refunded), so nothing mismatches when more targets are
-  enabled.
+- **Order status from EcoMate** covers cancelled, completed, on-hold,
+  confirmed, processing, shipped, delivered, returned and refunded. This
+  store uses the same status set as EcoMate, so nothing mismatches.
 - Cost price is not synced.
 
 ## Tracking behaviour (automatic switch)

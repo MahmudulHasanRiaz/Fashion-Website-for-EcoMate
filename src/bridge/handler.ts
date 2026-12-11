@@ -5,6 +5,7 @@ import { loadStoreConfig, saveSetting } from "@/server/settings/load";
 import { bearerOk, poishaToPrice, priceToPoisha, scrubSecretText, verifyDelivery } from "./crypto";
 import { assertPublicUrl, privateOutboundAllowed } from "@/server/ssrf";
 import { err, loadBridgeConfig, manifest } from "./config";
+import { ORDER_STATUS_UPDATE_TARGETS, sanitizeCourier, sanitizeStatusNote, validateReviewInput } from "./extensions";
 
 /**
  * Bridge v1 inbound handler (EcoMate -> starter). Pure dispatch over
@@ -190,6 +191,10 @@ export async function orderShape(order: Row): Promise<Row> {
     payment: { method: order.payment_method, status: order.payment_status, gateway: order.manual_gateway_name ?? null,
       transaction_id: order.transaction_id ?? null, sender_number: order.sender_number ?? null },
     attribution,
+    courier: order.courier_name || order.courier_tracking_id || order.courier_tracking_url
+      ? { name: order.courier_name ?? null, tracking_id: order.courier_tracking_id ?? null, tracking_url: order.courier_tracking_url ?? null }
+      : null,
+    status_note: order.status_note ?? null,
     line_items: items.map((i) => ({ sku: i.sku, name: i.name, quantity: Number(i.qty), price: poishaToPrice(Number(i.price)), size: i.size ?? null, colour: i.colour ?? null })),
   };
 }
@@ -362,11 +367,23 @@ export async function handleBridgeRequest(method: string, path: string, query: U
       if (r.length === 2 && method === "GET") return ok(await orderShape(order));
       if (r[2] === "status" && method === "POST") {
         const target = String(body.target ?? "");
-        const allowed = ["cancelled", "completed", "on-hold"];
-        if (!allowed.includes(target)) return err(422, "capability_unsupported", `ORDER_STATUS_TARGET_UNSUPPORTED: ${target}`);
+        if (!(ORDER_STATUS_UPDATE_TARGETS as readonly string[]).includes(target))
+          return err(422, "capability_unsupported", `ORDER_STATUS_TARGET_UNSUPPORTED: ${target}`);
         const mapped = target.replace("-", "_");
-        if (order.last_pushed_status !== target)
-          await exec(sql`UPDATE orders SET status=${mapped}, last_pushed_status=${target}, updated_at=${new Date()} WHERE id=${Number(order.id)}`);
+        const courier = sanitizeCourier(body.courier);
+        const note = sanitizeStatusNote(body.note);
+        const unchanged = order.last_pushed_status === target
+          && (order.courier_name ?? null) === (courier.name ?? order.courier_name ?? null)
+          && (order.courier_tracking_id ?? null) === (courier.trackingId ?? order.courier_tracking_id ?? null)
+          && (order.courier_tracking_url ?? null) === (courier.trackingUrl ?? order.courier_tracking_url ?? null)
+          && (order.status_note ?? null) === (note ?? order.status_note ?? null);
+        if (!unchanged)
+          await exec(sql`UPDATE orders SET status=${mapped}, last_pushed_status=${target},
+            courier_name=${courier.name ?? order.courier_name ?? null},
+            courier_tracking_id=${courier.trackingId ?? order.courier_tracking_id ?? null},
+            courier_tracking_url=${courier.trackingUrl ?? order.courier_tracking_url ?? null},
+            status_note=${note ?? order.status_note ?? null},
+            updated_at=${new Date()} WHERE id=${Number(order.id)}`);
         return ok({ ok: true, status: target });
       }
       // Extension: payment verification sync-back (see docs/ecomate-bridge-extensions.md)
@@ -376,6 +393,27 @@ export async function handleBridgeRequest(method: string, path: string, query: U
         await exec(sql`UPDATE orders SET payment_status=${status}, payment_verified_at=${status === "paid" ? new Date() : null}, updated_at=${new Date()} WHERE id=${Number(order.id)}`);
         return ok({ ok: true, payment_status: status });
       }
+    }
+    // Extension: reviews push (EcoMate -> starter), upsert by external_id.
+    if (r[0] === "reviews" && r.length === 1 && method === "POST") {
+      const v = validateReviewInput(body);
+      if (!v.ok) return err(422, "validation_failed", v.message);
+      const product = (await rows(sql`SELECT id FROM products WHERE sku=${v.value.productSku} LIMIT 1`))[0]
+        ?? (await rows(sql`SELECT product_id AS id FROM variants WHERE sku=${v.value.productSku} LIMIT 1`))[0];
+      if (!product) return err(404, "not_found", "product not found for product_sku");
+      const existing = (await rows(sql`SELECT id FROM reviews WHERE external_id=${v.value.externalId} LIMIT 1`))[0];
+      const now = new Date();
+      if (existing) {
+        await exec(sql`UPDATE reviews SET product_id=${String(product.id)}, author_name=${v.value.authorName},
+          rating=${v.value.rating}, title=${v.value.title}, body=${v.value.body}, status=${v.value.status},
+          source='ecomate', updated_at=${now} WHERE id=${String(existing.id)}`);
+        return ok({ ok: true, id: v.value.externalId, status: v.value.status });
+      }
+      await exec(sql`INSERT INTO reviews (id,product_id,author_name,phone,rating,title,body,status,external_id,source,is_demo,created_at,updated_at)
+        VALUES (${randomUUID()},${String(product.id)},${v.value.authorName},NULL,${v.value.rating},${v.value.title},
+        ${v.value.body},${v.value.status},${v.value.externalId},'ecomate',0,${now},${now})`);
+      await bridgeLog("inbound", "reviews.push", "ok", v.value.status);
+      return ok({ ok: true, id: v.value.externalId, status: v.value.status }, 201);
     }
     // Webhook registration
     if (r[0] === "webhooks") {

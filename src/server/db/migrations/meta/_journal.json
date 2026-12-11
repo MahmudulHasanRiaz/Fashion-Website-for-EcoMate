@@ -36,6 +36,13 @@
       "when": 1796940303117,
       "tag": "0004_phase3a-bridge",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1796966987201,
+      "tag": "0005_bridge-extensions",
+      "breakpoints": true
     }
   ]
 }

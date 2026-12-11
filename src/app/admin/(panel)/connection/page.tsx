@@ -185,7 +185,8 @@ function ManageView({ bridge, config, origin, logs, outbox, lastOk }: {
             <li>Products, variants, categories, media, SEO: {caps.products ? "synced" : "off"}</li>
             <li>Stock: status only (in/out) — quantity stays in EcoMate</li>
             <li>Combo products: not supported over bridge</li>
-            <li>Order status from EcoMate: cancelled, completed, on-hold</li>
+            <li>Order status from EcoMate: {caps.orderStatusUpdateTargets.join(", ")} (with courier tracking)</li>
+            <li>Checkout leads + reviews: synced with EcoMate</li>
             <li>Purchase tracking: sent by EcoMate</li>
           </ul>
         </Card>

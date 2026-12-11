@@ -31,6 +31,18 @@ export default async function OrderPage({ params, searchParams }: {
           {order.paymentMethod === "cod" ? `Please keep ${formatMoney(order.total)} ready for cash on delivery.` : "Your payment is being verified."}
         </p>
       </div>
+      {(order.courierName || order.courierTrackingId || order.statusNote) && (
+        <div className="mt-4 rounded-2xl bg-surface p-5 text-sm">
+          <p className="font-bold">Delivery update</p>
+          {order.courierName && <p className="mt-1 text-muted-foreground">Courier: <span className="font-medium text-foreground">{order.courierName}</span></p>}
+          {order.courierTrackingId && <p className="mt-0.5 text-muted-foreground">Tracking ID: <span className="font-medium text-foreground">{order.courierTrackingId}</span></p>}
+          {order.statusNote && <p className="mt-1 text-muted-foreground">{order.statusNote}</p>}
+          {order.courierTrackingUrl && (
+            <a href={order.courierTrackingUrl} target="_blank" rel="noopener noreferrer"
+              className="mt-3 inline-block rounded-full bg-brand px-5 py-2 font-semibold text-brand-foreground">Track parcel</a>
+          )}
+        </div>
+      )}
       <ul className="mt-6 space-y-3 text-sm">
         {order.items.map((i, idx) => (
           <li key={idx} className="flex justify-between gap-3">

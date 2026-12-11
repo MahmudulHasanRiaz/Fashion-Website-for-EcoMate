@@ -163,6 +163,7 @@ export async function placeOrder(input: CheckoutInput, ip: string | null, userId
       return { ok: false, error: "This coupon has reached its usage limit", status: 409 };
     throw e;
   }
+  await db.execute(sql`UPDATE checkout_leads SET status='converted', updated_at=${new Date()} WHERE phone=${phone} AND status IN ('open','synced')`).catch(() => {});
   if (config.ecomateConnected) {
     const { drainOutbox } = await import("@/bridge/outbound");
     drainOutbox().catch(() => {}); // immediate attempt; cron retries on failure
