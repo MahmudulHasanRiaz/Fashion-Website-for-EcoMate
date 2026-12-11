@@ -16,14 +16,20 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const config = await loadStoreConfig();
   const themeAttr = config.theme.mode === "system" ? undefined : config.theme.mode;
-  const vars = {
-    "--brand": config.theme.brandColor, "--accent": config.theme.accentColor,
+  // Only inline brand/accent when the admin customised them: inlining the
+  // defaults would override the dark-mode tokens (black button on black).
+  const vars: Record<string, string> = {
     "--product-image-ratio": config.theme.productImageRatio, "--font-sans": config.theme.font,
-  } as React.CSSProperties;
+  };
+  if (config.theme.brandColor.toLowerCase() !== "#111111") {
+    vars["--brand"] = config.theme.brandColor;
+    vars["--brand-foreground"] = contrastOn(config.theme.brandColor);
+  }
+  if (config.theme.accentColor.toLowerCase() !== "#b91c1c") vars["--accent"] = config.theme.accentColor;
   const t = config.tracking;
   const showPixels = Boolean(t.metaPixelId || t.tiktokPixelId || t.ga4Id); // pre-purchase events always from starter; Purchase suppressed when EcoMate-connected (track.ts)
   return (
-    <html lang="en" data-theme={themeAttr} style={vars}>
+    <html lang="en" data-theme={themeAttr} style={vars as React.CSSProperties}>
       <body className="antialiased">
         {children}
         <SwRegister />
@@ -38,4 +44,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </body>
     </html>
   );
+}
+
+/** Pick readable text colour on a custom brand colour. */
+function contrastOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return "#ffffff";
+  const n = parseInt(m[1]!, 16);
+  const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? "#111111" : "#ffffff";
 }
