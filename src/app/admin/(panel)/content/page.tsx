@@ -10,6 +10,7 @@ import { LEGAL_SLUGS } from "@/features/content/legal-pages";
 import { AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, btnCompactCls, checkboxCls, checkboxRowCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
 import { RowEditor } from "@/components/admin/list-ui";
 import { MediaPicker } from "@/components/admin/MediaPicker";
+import { LinkField } from "@/components/admin/link-field";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Content" };
 const TYPES = [["hero", "Hero slide"], ["section", "Homepage section"], ["testimonial", "Testimonial"], ["location", "Store location"], ["banner", "Banner"]] as const;
@@ -17,9 +18,9 @@ const typeLabel = (t: string) => TYPES.find(([v]) => v === t)?.[1] ?? t;
 
 function PageFields({ page }: { page?: typeof cmsPages.$inferSelect }) {
   return (
-    <form action={saveCmsPage} className="grid gap-3">
+    <form action={saveCmsPage} className="grid min-w-0 gap-3 [&>*]:min-w-0">
       {page && <input type="hidden" name="id" value={page.id} />}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2">
         <Field label="Title" required>
           <input name="title" required defaultValue={page?.title ?? ""} className={inputCls} placeholder="e.g. About us" />
         </Field>
@@ -30,7 +31,7 @@ function PageFields({ page }: { page?: typeof cmsPages.$inferSelect }) {
       <Field label="Content" hint="Formatting: ## heading, - bullet list, 1. numbered list, **bold**, [link text](/shop), ![alt](image-url).">
         <textarea name="body" rows={6} defaultValue={page?.body ?? ""} className={textareaCls} />
       </Field>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2">
         <Field label="SEO title"><input name="seoTitle" defaultValue={page?.seoTitle ?? ""} className={inputCls} /></Field>
         <Field label="Status">
           <select name="status" defaultValue={page?.status ?? "draft"} className={selectCls}>
@@ -47,10 +48,23 @@ function PageFields({ page }: { page?: typeof cmsPages.$inferSelect }) {
 }
 
 function BlockFields({ block }: { block?: typeof contentBlocks.$inferSelect }) {
+  const heroWarnings = block?.type === "hero" ? [
+    ...(block.title.trim().length > 60
+      ? [`Headline is ${block.title.trim().length} characters — over 60 it shrinks and wraps. Shorter reads more premium.`] : []),
+    ...((block.body ?? "").trim().length > 140
+      ? [`Sub-line is ${(block.body ?? "").trim().length} characters — aim for about 90 so the hero stays clean.`] : []),
+    ...(!block.image
+      ? ["No image set — the hero shows the designed gradient panel. Add a landscape image (1600 × 900px+) for a photo banner."] : []),
+  ] : [];
   return (
-    <form action={saveContentBlock} encType="multipart/form-data" className="grid gap-3">
+    <form action={saveContentBlock} encType="multipart/form-data" className="grid min-w-0 gap-3 [&>*]:min-w-0">
+      {heroWarnings.length > 0 && (
+        <div role="note" className="rounded-lg border border-warning bg-warning-surface px-3.5 py-2.5 text-sm leading-relaxed">
+          {heroWarnings.map((w) => <p key={w}>{w}</p>)}
+        </div>
+      )}
       {block && <input type="hidden" name="id" value={block.id} />}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2">
         <Field label="Type">
           <select name="type" defaultValue={block?.type ?? "hero"} className={selectCls}>
             {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -66,8 +80,8 @@ function BlockFields({ block }: { block?: typeof contentBlocks.$inferSelect }) {
       {block?.image && (
         <img src={block.image} alt="" className="h-24 w-full rounded-lg object-cover" />
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Link"><input autoComplete="url" type="url" name="link" defaultValue={block?.link ?? ""} placeholder="https://… or /shop" className={inputCls} /></Field>
+      <div className="grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2">
+        <LinkField name="link" defaultValue={block?.link ?? ""} className="sm:col-span-2" />
         <MediaPicker name="image" label="Image" defaultValue={block?.image ?? ""} />
         <Field label="Sort order" hint="Lower numbers show first within the same type.">
           <input name="sortOrder" type="number" step="1" defaultValue={block?.sortOrder ?? 0} className={`${inputCls} tabular-nums`} />
@@ -95,12 +109,12 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   return (
     <div>
       <PageHeader title="Content" /><SavedBanner saved={saved} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 [&>*]:min-w-0 lg:grid-cols-2">
         <Card title={`Pages (${pages.length})`}>
           <p className="mb-3 text-sm text-muted-foreground">
             Store pages including the legal/policy pages. Edit any page inline; drafts stay hidden from customers.
           </p>
-          <div className="grid gap-2">
+          <div className="grid min-w-0 gap-3 [&>*]:min-w-0">
             {pages.map((p) => (
               <RowEditor key={p.id} title={p.title}
                 meta={`/pages/${p.slug}`}
@@ -143,7 +157,16 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
             Shop now destination. Add several hero slides for a carousel. A banner block shows as
             the promo strip under the hero.
           </p>
-          <div className="grid gap-2">
+          <div className="mb-3 rounded-lg border border-border bg-surface px-3.5 py-3 text-sm leading-relaxed">
+            <p className="font-bold">Hero guide — for a clean, premium banner</p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted-foreground">
+              <li><strong className="text-foreground">Image:</strong> landscape, at least 1600 × 900px (16:9). Keep the subject centre or right — headline text sits bottom-left over a dark overlay, so light or dark photos both stay readable. No text baked into the image. No image is fine too: a designed gradient panel shows instead.</li>
+              <li><strong className="text-foreground">Headline:</strong> aim for 30 characters or fewer (e.g. “Eid Collection 2026”). Up to 60 still looks good; longer headlines shrink and wrap.</li>
+              <li><strong className="text-foreground">Sub-line:</strong> one short sentence, about 90 characters max (e.g. “Cash on delivery, easy size exchange.”).</li>
+              <li><strong className="text-foreground">Link:</strong> where the button goes — <code>/shop</code>, <code>/shop?sale=1</code> or <code>/shop?category=women</code>. The button label follows the link automatically.</li>
+            </ul>
+          </div>
+          <div className="grid min-w-0 gap-3 [&>*]:min-w-0">
             {blocks.map((b) => (
               <RowEditor key={b.id} title={b.title}
                 meta={`${typeLabel(b.type)} · order ${b.sortOrder}`}

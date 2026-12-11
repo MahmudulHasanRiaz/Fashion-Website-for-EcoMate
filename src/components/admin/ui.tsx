@@ -30,8 +30,8 @@ import { adminButtonClasses, inputCls, type ButtonVariant } from "@/components/u
 
 export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <h1 className="min-w-0 text-xl font-bold sm:text-2xl">{title}</h1>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h1 className="min-w-0 text-lg font-bold leading-tight tracking-tight sm:text-xl">{title}</h1>
       {children ? <div className="flex flex-wrap gap-2">{children}</div> : null}
     </div>
   );

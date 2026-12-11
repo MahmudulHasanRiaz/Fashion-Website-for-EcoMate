@@ -21,7 +21,8 @@ import { transitionOrder, applyPaymentVerdict } from "@/server/orders/transition
 import { refreshProductDenorm, refreshAllSearchText } from "@/server/catalog/denorm";
 import { auditLog } from "./audit";
 import { verifyStepUp } from "./step-up";
-import { sanitizeContentLink, sanitizeImageUrl, validPixelId } from "@/lib/validate";
+import { sanitizeImageUrl, validPixelId } from "@/lib/validate";
+import { normalizeContentLink } from "@/lib/admin-list";
 
 /**
  * Role matrix (audit M7, decided Phase 3):
@@ -334,9 +335,13 @@ export async function saveContentBlock(f: FormData) {
   }
   const blockType = ["hero", "section", "testimonial", "location", "banner"].includes(str(f, "type"))
     ? str(f, "type") : "section";
+  // Relative links (/shop, bare "shop") are accepted; invalid links fail
+  // loudly instead of being silently dropped to null.
+  const link = normalizeContentLink(str(f, "link"));
+  if (link.error) fail("/admin/content", link.error);
   const v = { type: blockType, title: str(f, "title").slice(0, 255), body: str(f, "body").slice(0, 5000) || null,
     image: image ? sanitizeImageUrl(image) || null : null,
-    link: sanitizeContentLink(str(f, "link")), sortOrder: num(f, "sortOrder"), active: f.get("active") === "on", updatedAt: now() };
+    link: link.value, sortOrder: num(f, "sortOrder"), active: f.get("active") === "on", updatedAt: now() };
   const ex = await db.select().from(t.contentBlocks).where(eq(t.contentBlocks.id, id)).limit(1);
   if (ex.length) await db.update(t.contentBlocks).set(v).where(eq(t.contentBlocks.id, id));
   else await db.insert(t.contentBlocks).values({ id, ...v, createdAt: now() });

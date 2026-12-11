@@ -48,11 +48,11 @@ describe("admin alignment recipes", () => {
     }
   });
 
-  it("RowEditor edit toggle shares the header row and truncates", () => {
+  it("RowEditor edit toggle shares the header row and clamps to two lines", () => {
     const list = read("src/components/admin/list-ui.tsx");
     expect(list).toContain("aria-expanded={open}");
-    expect(list).toContain('className="truncate text-sm font-semibold"');
-    expect(list).not.toContain("<details");
+    expect(list).toContain('className="line-clamp-2 break-words text-sm font-semibold"');
+    expect(list).toContain("min-w-0 rounded-lg border border-border bg-background");
     expect(list).not.toContain("Close editor");
   });
 

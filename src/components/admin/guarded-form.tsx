@@ -3,10 +3,36 @@ import { useEffect, useRef, useState } from "react";
 import { SubmitButton } from "@/components/ui/button";
 
 /**
- * Form with a sticky save bar + unsaved-changes warning. The bar stays
- * reachable on long admin forms (settings, product) at every width; leaving
- * with unsaved edits triggers the browser warning. `cancelHref` renders a
- * back/cancel link in the bar.
+ * Unsaved-changes registry shared by every GuardedForm on the page, so the
+ * admin shell (sign out) and in-app link clicks can ask before discarding
+ * edits. A form registers while dirty; submit/unmount clears it.
+ */
+const dirtyForms = new Set<object>();
+
+export function hasUnsavedChanges(): boolean {
+  return dirtyForms.size > 0;
+}
+
+/** True when it is safe to leave (nothing dirty, or the user confirmed). */
+export function confirmLeaveUnsaved(): boolean {
+  if (!hasUnsavedChanges()) return true;
+  return window.confirm("You have unsaved changes. Leave without saving?");
+}
+
+function snapshot(form: HTMLFormElement): string {
+  const parts: string[] = [];
+  new FormData(form).forEach((value, key) => {
+    parts.push(value instanceof File ? `${key}=file:${value.name}:${value.size}` : `${key}=${value}`);
+  });
+  return parts.join("\n");
+}
+
+/**
+ * Form with a sticky save bar + unsaved-changes guard. Dirty state is a
+ * real diff against the initial values (reverting an edit clears it, and
+ * picker-style hidden-input changes are picked up on click). While dirty:
+ * tab close/reload warns (beforeunload) and internal link navigation —
+ * sidebar, cancel, breadcrumbs, any same-origin anchor — asks first.
  */
 export function GuardedForm({ action, children, saveLabel = "Save", cancelHref, cancelLabel = "Cancel", className = "", encType }: {
   action: (formData: FormData) => Promise<void>;
@@ -16,6 +42,26 @@ export function GuardedForm({ action, children, saveLabel = "Save", cancelHref, 
 }) {
   const [dirty, setDirty] = useState(false);
   const submitted = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const initial = useRef<string | null>(null);
+  const token = useRef<object>({});
+
+  const recompute = () => {
+    const form = formRef.current;
+    if (!form || submitted.current) return;
+    if (initial.current === null) initial.current = snapshot(form);
+    setDirty(snapshot(form) !== initial.current);
+  };
+
+  useEffect(() => {
+    if (formRef.current && initial.current === null) initial.current = snapshot(formRef.current);
+  }, []);
+
+  useEffect(() => {
+    const key = token.current;
+    if (dirty) dirtyForms.add(key); else dirtyForms.delete(key);
+    return () => { dirtyForms.delete(key); };
+  }, [dirty]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -23,14 +69,33 @@ export function GuardedForm({ action, children, saveLabel = "Save", cancelHref, 
       if (submitted.current) return;
       e.preventDefault();
     };
+    const onClick = (e: MouseEvent) => {
+      if (submitted.current || e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // new tab/window keeps this page
+      const anchor = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return; // external: beforeunload covers it
+      const samePage = url.pathname === window.location.pathname && url.search === window.location.search;
+      if (samePage) return; // hash-only / current page
+      if (!window.confirm("You have unsaved changes. Leave without saving?")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
     window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      document.removeEventListener("click", onClick, true);
+    };
   }, [dirty]);
 
   return (
-    <form action={action} encType={encType} className={className}
-      onInput={() => setDirty(true)} onChange={() => setDirty(true)}
-      onSubmit={() => { submitted.current = true; }}>
+    <form ref={formRef} action={action} encType={encType} className={className}
+      onInput={recompute} onChange={recompute}
+      onClickCapture={() => { setTimeout(recompute, 0); }}
+      onSubmit={() => { submitted.current = true; dirtyForms.delete(token.current); }}>
       {children}
       <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-(--z-sticky) mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/95 p-2.5 shadow-md backdrop-blur md:bottom-4">
         <SubmitButton admin>{saveLabel}</SubmitButton>

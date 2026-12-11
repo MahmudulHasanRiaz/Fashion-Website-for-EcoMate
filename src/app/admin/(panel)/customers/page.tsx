@@ -1,4 +1,6 @@
-import { requireStaffPage } from "@/server/auth/session";
+import Link from "next/link";
+import { requireStaff } from "@/server/auth/session";
+import { formatDhakaDate } from "@/lib/date";
 import { and, count, desc, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { blockedContacts, customers, orders } from "@/server/db/schema";
@@ -7,13 +9,14 @@ import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, alertCls, filterBarCls, filterFieldCls, filterSearchCls, inputCls, selectCls, tableCls, tableWrapCls, tdCls, tdNumCls, thCls, thNumCls, trCls, SubmitButton } from "@/components/admin/ui";
-import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
+import { ClearFilters, ForbiddenState, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Customers" };
 export default async function CustomersPage({ searchParams }: {
   searchParams: Promise<{ q?: string; account?: string; page?: string; bpage?: string; saved?: string }>;
 }) {
-  await requireStaffPage("manager");
+  const staff = await requireStaff("manager").catch(() => null);
+  if (!staff) return <ForbiddenState section="Customers" requiredRole="manager" />;
   const sp = await searchParams;
   const { q = "", account = "", saved } = sp;
   const db = getDb();
@@ -38,13 +41,14 @@ export default async function CustomersPage({ searchParams }: {
       .limit(ADMIN_PER_PAGE).offset((bpage - 1) * ADMIN_PER_PAGE),
   ]);
   // Order stats only for the phones on this page (not the whole table).
-  const stats = new Map<string, { count: number; total: number }>();
+  const stats = new Map<string, { count: number; total: number; last: Date | null }>();
   if (rows.length) {
-    const agg = await db.select({ phone: orders.phone, count: sql<number>`count(*)`, total: sql<number>`coalesce(sum(${orders.total}),0)` })
+    const agg = await db.select({ phone: orders.phone, count: sql<number>`count(*)`, total: sql<number>`coalesce(sum(${orders.total}),0)`, last: sql<string | null>`max(${orders.createdAt})` })
       .from(orders).where(inArray(orders.phone, rows.map((r) => r.phone))).groupBy(orders.phone);
-    for (const a of agg) stats.set(a.phone, { count: Number(a.count), total: Number(a.total) });
+    for (const a of agg) stats.set(a.phone, { count: Number(a.count), total: Number(a.total), last: a.last ? new Date(a.last) : null });
   }
   const filtersActive = Boolean(q || account);
+  const ordersHref = (phone: string) => `/admin/orders?q=${encodeURIComponent(phone)}`;
   return (
     <div>
       <PageHeader title="Customers" /><SavedBanner saved={saved} />
@@ -87,7 +91,12 @@ export default async function CustomersPage({ searchParams }: {
                     </div>
                     <p className="mt-2 text-sm text-muted-foreground tabular-nums">
                       {stats.get(c.phone)?.count ?? 0} orders · {formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)} spent
+                      {stats.get(c.phone)?.last ? ` · last ${formatDhakaDate(stats.get(c.phone)!.last!)}` : ""}
                     </p>
+                    <Link href={ordersHref(c.phone)}
+                      className="mt-1 inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+                      View orders
+                    </Link>
                   </MobileCard>
                 ))}
               </div>
@@ -100,10 +109,11 @@ export default async function CustomersPage({ searchParams }: {
                   </tr></thead>
                   <tbody>{rows.map((c) => (
                     <tr key={c.id} className={trCls}>
-                      <td className={tdCls}><span className="block truncate font-semibold" title={c.name}>{c.name}</span>
+                      <td className={tdCls}><Link href={ordersHref(c.phone)} className="block truncate font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring" title={`View orders from ${c.name}`}>{c.name}</Link>
                         <span className="block truncate text-xs text-muted-foreground tabular-nums">{c.phone}{c.email ? ` · ${c.email}` : ""}</span></td>
-                      <td className={tdNumCls}>{stats.get(c.phone)?.count ?? 0}</td>
-                      <td className={`${tdNumCls} font-semibold`}>{formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}</td>
+                      <td className={tdNumCls}><Link href={ordersHref(c.phone)} className="inline-flex min-h-11 items-center rounded-md px-2 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring">{stats.get(c.phone)?.count ?? 0}</Link></td>
+                      <td className={`${tdNumCls} font-semibold`}>{formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}
+                        {stats.get(c.phone)?.last ? <span className="block text-xs font-normal text-muted-foreground">last {formatDhakaDate(stats.get(c.phone)!.last!)}</span> : null}</td>
                       <td className={tdCls}>{c.userId ? "Yes" : "Guest"}</td>
                     </tr>
                   ))}</tbody>

@@ -3,8 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ImagePlus, Search, Trash2, Upload, X } from "lucide-react";
 import { listMediaForPicker, uploadMediaForPicker } from "@/server/media/actions";
 import type { MediaAssetDto } from "@/server/media/service";
-import { btnCls, btnGhost, inputCls } from "./ui";
+import { loadMoreWindow } from "@/lib/admin-list";
+import { btnCls, btnCompactCls, btnGhost, inputCls } from "./ui";
 
+const PICKER_STEP = 30;
 const ACCEPT = "image/jpeg,image/png,image/webp,image/gif,image/avif";
 
 /**
@@ -27,11 +29,12 @@ export function MediaPicker({ name, label, multiple = false, defaultValue, hint 
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [shown, setShown] = useState(PICKER_STEP);
   const fileRef = useRef<HTMLInputElement>(null);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async (q: string) => {
-    setLoading(true);
+    setLoading(true); setShown(PICKER_STEP);
     try { setAssets(await listMediaForPicker(q)); }
     catch { setError("Could not load the media library."); }
     finally { setLoading(false); }
@@ -74,6 +77,7 @@ export function MediaPicker({ name, label, multiple = false, defaultValue, hint 
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; }
   }
 
+  const window_ = loadMoreWindow(shown, assets.length, PICKER_STEP);
   return (
     <div className="grid gap-2">
       {label && <span className="mb-1.5 block text-sm font-medium">{label}</span>}
@@ -87,8 +91,8 @@ export function MediaPicker({ name, label, multiple = false, defaultValue, hint 
               <img src={u} alt="" className="h-16 w-16 rounded-md border border-border object-cover" />
               <button type="button" aria-label="Remove image"
                 onClick={() => setSelected((s) => s.filter((x) => x !== u))}
-                className="absolute -right-2.5 -top-2.5 grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring">
-                <span className="grid h-6 w-6 place-items-center rounded-full border border-border bg-background shadow-sm">
+                className="absolute -right-2.5 -top-2.5 grid min-h-11 min-w-11 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-ring">
+                <span className="grid h-6 w-6 place-items-center rounded-md border border-border bg-background shadow-sm">
                   <Trash2 size={12} aria-hidden />
                 </span>
               </button>
@@ -142,8 +146,8 @@ export function MediaPicker({ name, label, multiple = false, defaultValue, hint 
                     No images yet. Upload one to start the library.
                   </p>
                 ) : (
-                  <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                    {assets.map((a) => {
+                  <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+                    {assets.slice(0, window_.visible).map((a) => {
                       const active = draft.includes(a.url);
                       return (
                         <li key={a.id}>
@@ -153,7 +157,7 @@ export function MediaPicker({ name, label, multiple = false, defaultValue, hint 
                                           <img src={a.url} alt={a.alt ?? ""} loading="lazy"
                               className="aspect-square w-full object-cover" />
                             {active && (
-                              <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-accent text-white">
+                              <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-md bg-accent text-accent-foreground">
                                 <Check size={12} />
                               </span>
                             )}
@@ -167,10 +171,25 @@ export function MediaPicker({ name, label, multiple = false, defaultValue, hint 
                     })}
                   </ul>
                 )}
+              {!loading && assets.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    Showing {window_.visible} of {assets.length} images
+                    {assets.length >= 120 ? " — search to narrow beyond the first 120 matches" : ""}
+                  </span>
+                  {window_.hasMore && (
+                    <button type="button" className={btnCompactCls("outline")}
+                      onClick={() => setShown(window_.next)}>
+                      Show more
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex items-center justify-end gap-2 border-t border-border p-3">
               <button type="button" className={btnGhost} onClick={() => setOpen(false)}>Cancel</button>
-              <button type="button" className={btnCls}
+              <button type="button" className={btnCls} disabled={draft.length === 0}
+                title={draft.length === 0 ? "Select an image first" : undefined}
                 onClick={() => { setSelected(draft); setOpen(false); }}>
                 Use selected{draft.length ? ` (${draft.length})` : ""}
               </button>

@@ -1,20 +1,22 @@
-import { asc, count, desc, eq } from "drizzle-orm";
+import { asc, count, desc, eq, like } from "drizzle-orm";
+import { requireStaff } from "@/server/auth/session";
+import { canAccessAdminSection } from "@/lib/admin-list";
 import { dhakaDateTimeLocal, formatDhakaDate } from "@/lib/date";
 import { getDb } from "@/server/db";
 import { categories, coupons, products, reviews, sizeCharts } from "@/server/db/schema";
 import { deleteCoupon, deleteSizeChart, moderateReview, saveCoupon, saveSizeChart } from "@/server/admin/actions";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { AdminAlert, AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, SearchableSelect, checkboxCls, checkboxRowCls, filterBarCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
-import { ClearFilters, MobileCard, Pagination, ResultsSummary, RowEditor } from "@/components/admin/list-ui";
+import { AddAtTop, ClearFilters, ForbiddenState, ListSearch, MobileCard, Pagination, ResultsSummary, RowEditor } from "@/components/admin/list-ui";
 import { MediaPicker } from "@/components/admin/MediaPicker";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Marketing" };
 
 function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
   return (
-    <form action={saveCoupon} className="grid gap-3">
+    <form action={saveCoupon} className="grid min-w-0 gap-3 [&>*]:min-w-0">
       {coupon && <input type="hidden" name="id" value={coupon.id} />}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2">
         <Field label="Coupon code" required>
           <input autoComplete="off" name="code" required defaultValue={coupon?.code ?? ""}
             placeholder="EID10" className={`${inputCls} uppercase`} />
@@ -59,35 +61,69 @@ function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
 }
 
 export default async function MarketingPage({ searchParams }: {
-  searchParams: Promise<{ saved?: string; error?: string; reviewStatus?: string; reviewPage?: string }>;
+  searchParams: Promise<{ saved?: string; error?: string; q?: string; couponPage?: string; chartPage?: string; reviewStatus?: string; reviewPage?: string }>;
 }) {
+  // Staff may moderate reviews only (role matrix); coupons/size charts are
+  // manager+. Staff never see forms whose submit would bounce them.
+  const staff = await requireStaff().catch(() => null);
+  if (!staff) return <ForbiddenState section="Marketing" requiredRole="staff" />;
+  const canManage = canAccessAdminSection((staff as { role?: string }).role, "manager");
   const sp = await searchParams;
   const { saved, error, reviewStatus = "" } = sp;
+  const q = (sp.q ?? "").trim().slice(0, 100);
+  const likeQ = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const db = getDb();
   const reviewWhere = reviewStatus ? eq(reviews.status, reviewStatus) : undefined;
-  const [cps, reviewTotalRows, charts, cats, prods] = await Promise.all([
-    db.select().from(coupons).orderBy(desc(coupons.createdAt)).limit(500),
+  const couponWhere = q ? like(coupons.code, likeQ) : undefined;
+  const chartWhere = q ? like(sizeCharts.title, likeQ) : undefined;
+  const [couponTotalRows, reviewTotalRows, chartTotalRows, cats, prods] = await Promise.all([
+    db.select({ c: count() }).from(coupons).where(couponWhere),
     db.select({ c: count() }).from(reviews).where(reviewWhere),
-    db.select().from(sizeCharts).orderBy(asc(sizeCharts.title)).limit(500),
-    db.select().from(categories).orderBy(asc(categories.name)).limit(1000),
+    db.select({ c: count() }).from(sizeCharts).where(chartWhere),
+    db.select({ id: categories.id, name: categories.name }).from(categories).orderBy(asc(categories.name)),
     // id+name only, no silent cap: the assignment select must reach every product.
     db.select({ id: products.id, name: products.name }).from(products).orderBy(asc(products.name)),
   ]);
+  const couponTotal = couponTotalRows[0]?.c ?? 0;
+  const chartTotal = chartTotalRows[0]?.c ?? 0;
   const reviewTotal = reviewTotalRows[0]?.c ?? 0;
+  const couponPage = clampPage(parsePage(sp.couponPage), couponTotal);
+  const chartPage = clampPage(parsePage(sp.chartPage), chartTotal);
   const reviewPage = clampPage(parsePage(sp.reviewPage), reviewTotal);
-  const revs = await db.select().from(reviews).where(reviewWhere)
-    .orderBy(desc(reviews.createdAt)).limit(ADMIN_PER_PAGE).offset((reviewPage - 1) * ADMIN_PER_PAGE);
+  const [cps, charts, revs] = await Promise.all([
+    db.select().from(coupons).where(couponWhere).orderBy(desc(coupons.createdAt))
+      .limit(ADMIN_PER_PAGE).offset((couponPage - 1) * ADMIN_PER_PAGE),
+    db.select().from(sizeCharts).where(chartWhere).orderBy(asc(sizeCharts.title))
+      .limit(ADMIN_PER_PAGE).offset((chartPage - 1) * ADMIN_PER_PAGE),
+    db.select().from(reviews).where(reviewWhere)
+      .orderBy(desc(reviews.createdAt)).limit(ADMIN_PER_PAGE).offset((reviewPage - 1) * ADMIN_PER_PAGE),
+  ]);
   const prodName = new Map(prods.map((p) => [p.id, p.name]));
   const catName = new Map(cats.map((c) => [c.id, c.name]));
+  const pageParams = {
+    q, reviewStatus,
+    couponPage: couponPage > 1 ? String(couponPage) : "",
+    chartPage: chartPage > 1 ? String(chartPage) : "",
+    reviewPage: reviewPage > 1 ? String(reviewPage) : "",
+  };
   const couponSummary = (c: typeof cps[number]) =>
     `${c.type === "percent" ? `${c.value}% off` : `৳${c.value / 100} off`}${c.minSubtotal ? ` · min ৳${c.minSubtotal / 100}` : ""}${c.maxDiscount ? ` · max ৳${c.maxDiscount / 100}` : ""} · used ${c.usedCount}${c.usageLimit ? `/${c.usageLimit}` : ""}${c.endsAt ? ` · ends ${formatDhakaDate(c.endsAt)}` : ""}`;
   return (
     <div>
       <PageHeader title="Marketing" /><SavedBanner saved={saved} />
       {error && <AdminAlert tone="danger">{error}</AdminAlert>}
-      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
-        <Card title={`Coupons (${cps.length})`}>
-          <div className="grid gap-2">
+      {canManage && (
+        <ListSearch action="/admin/marketing" q={q} className="mb-4" hidden={{ reviewStatus }}
+          placeholder="Search coupon code or size chart" label="Search coupons and size charts" />
+      )}
+      <div className={`grid grid-cols-1 items-start gap-4 [&>*]:min-w-0 ${canManage ? "lg:grid-cols-2 xl:grid-cols-3" : "mx-auto max-w-2xl"}`}>
+        {canManage && (
+        <Card title={`Coupons (${couponTotal})`}>
+          <div className="grid min-w-0 gap-3 [&>*]:min-w-0">
+            <AddAtTop label="Add coupon" defaultOpen={couponTotal === 0 && !q}>
+              <CouponFields />
+            </AddAtTop>
+            <ResultsSummary page={couponPage} total={couponTotal} noun="coupons" />
             {cps.map((c) => (
               <RowEditor key={c.id} title={c.code} meta={couponSummary(c)}
                 badge={<Badge tone={c.active ? "success" : "neutral"}>{c.active ? "Active" : "Off"}</Badge>}
@@ -102,16 +138,20 @@ export default async function MarketingPage({ searchParams }: {
               </RowEditor>
             ))}
             {cps.length === 0 && (
-              <AdminEmptyState title="No coupons yet" body="Create a code like EID10 to run a promotion." />
+              q
+                ? <AdminEmptyState title={`No coupons match “${q}”`} body="Try a different search."
+                    actionHref="/admin/marketing" actionLabel="Clear search" />
+                : <AdminEmptyState title="No coupons yet" body="Create a code like EID10 to run a promotion." />
             )}
-            <div className="border-t border-border pt-4">
-              <h3 className="mb-3 text-sm font-bold">Add coupon</h3>
-              <CouponFields />
-            </div>
+            <Pagination basePath="/admin/marketing" pageParam="couponPage"
+              params={{ ...pageParams, couponPage: "" }}
+              page={couponPage} total={couponTotal} label="Coupon pages" />
           </div>
         </Card>
+        )}
         <Card title="Reviews moderation">
           <form className={filterBarCls} role="search">
+            {q && <input type="hidden" name="q" value={q} />}
             <Field label="Status" className="min-w-0 flex-1">
               <select name="reviewStatus" defaultValue={reviewStatus} className={selectCls}>
                 <option value="">All reviews</option><option value="pending">Pending</option>
@@ -128,7 +168,7 @@ export default async function MarketingPage({ searchParams }: {
               actionHref={reviewStatus ? "/admin/marketing" : undefined}
               actionLabel={reviewStatus ? "Clear filter" : undefined} />
           ) : (
-            <div className="grid gap-2">
+            <div className="grid min-w-0 gap-2 [&>*]:min-w-0">
               {revs.map((r) => (
                 <MobileCard key={r.id} tone="plain">
                   <div className="flex items-center gap-2 text-sm">
@@ -138,7 +178,7 @@ export default async function MarketingPage({ searchParams }: {
                   </div>
                   <p className="mt-1 truncate text-xs text-muted-foreground">{prodName.get(r.productId) ?? "Product"} · <span className="tabular-nums">{formatDhakaDate(r.createdAt)}</span></p>
                   {r.title && <p className="mt-1 truncate text-sm font-medium" title={r.title}>{r.title}</p>}
-                  <p className="mt-1 text-sm break-words">{r.body}</p>
+                  <p className="mt-1 text-sm [overflow-wrap:anywhere]">{r.body}</p>
                   {r.status === "pending" && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       <form action={moderateReview}>
@@ -158,11 +198,16 @@ export default async function MarketingPage({ searchParams }: {
               ))}
             </div>
           )}
-          <Pagination basePath="/admin/marketing" pageParam="reviewPage" params={{ reviewStatus }}
+          <Pagination basePath="/admin/marketing" pageParam="reviewPage" params={{ ...pageParams, reviewPage: "" }}
             page={reviewPage} total={reviewTotal} label="Review pages" />
         </Card>
-        <Card title={`Size charts (${charts.length})`}>
-          <div className="grid gap-2">
+        {canManage && (
+        <Card title={`Size charts (${chartTotal})`}>
+          <div className="grid min-w-0 gap-3 [&>*]:min-w-0">
+            <AddAtTop label="Add size chart" defaultOpen={chartTotal === 0 && !q}>
+              <SizeChartFields cats={cats} prods={prods} />
+            </AddAtTop>
+            <ResultsSummary page={chartPage} total={chartTotal} noun="size charts" />
             {charts.map((c) => (
               <RowEditor key={c.id} title={c.title}
                 meta={[
@@ -181,15 +226,18 @@ export default async function MarketingPage({ searchParams }: {
               </RowEditor>
             ))}
             {charts.length === 0 && (
-              <AdminEmptyState title="No size charts yet"
-                body="Add a chart and assign it to a category or a single product." />
+              q
+                ? <AdminEmptyState title={`No size charts match “${q}”`} body="Try a different search."
+                    actionHref="/admin/marketing" actionLabel="Clear search" />
+                : <AdminEmptyState title="No size charts yet"
+                    body="Add a chart and assign it to a category or a single product." />
             )}
-            <div className="border-t border-border pt-4">
-              <h3 className="mb-3 text-sm font-bold">Add size chart</h3>
-              <SizeChartFields cats={cats} prods={prods} />
-            </div>
+            <Pagination basePath="/admin/marketing" pageParam="chartPage"
+              params={{ ...pageParams, chartPage: "" }}
+              page={chartPage} total={chartTotal} label="Size chart pages" />
           </div>
         </Card>
+        )}
       </div>
     </div>
   );
@@ -200,13 +248,13 @@ function SizeChartFields({ chart, cats, prods }: {
   cats: { id: string; name: string }[]; prods: { id: string; name: string }[];
 }) {
   return (
-    <form action={saveSizeChart} className="grid gap-3">
+    <form action={saveSizeChart} className="grid min-w-0 gap-3 [&>*]:min-w-0">
       {chart && <input type="hidden" name="id" value={chart.id} />}
       <Field label="Chart title" required>
         <input name="title" required defaultValue={chart?.title ?? ""}
           placeholder="e.g. Panjabi size chart" className={inputCls} />
       </Field>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-3 [&>*]:min-w-0 sm:grid-cols-2">
         <Field label="Assign to category" hint="Choose “Not assigned” to remove the assignment.">
           <SearchableSelect name="categoryId" defaultValue={chart?.categoryId ?? ""}
             options={cats.map((c) => ({ value: c.id, label: c.name }))} placeholder="Not assigned" />

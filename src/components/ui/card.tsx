@@ -4,7 +4,7 @@ export function Card({ title, children, className = "" }: {
 }) {
   return (
     <section className={`${cardCls} ${className}`}>
-      {title ? <h2 className="mb-3 text-base font-bold">{title}</h2> : null}
+      {title ? <h2 className="mb-2.5 text-sm font-bold leading-tight tracking-tight">{title}</h2> : null}
       {children}
     </section>
   );
