@@ -1,0 +1,56 @@
+import { randomUUID } from "node:crypto";
+import { loadRawSetting, saveSetting } from "@/server/settings/load";
+import { decryptSecret, encryptSecret } from "@/lib/crypto";
+
+/**
+ * Bridge connection config. Secrets encrypted at rest (APP_SECRET).
+ * Webhook secret is MANDATORY in starter setup — generated together with the
+ * bridge key, never optional (missing secret = EcoMate rejects webhooks).
+ */
+export interface BridgeConfig {
+  storeId: string;               // manifest storeId (identity fingerprint input)
+  bridgeKey: string;             // EcoMate -> bridge bearer key
+  webhookSecret: string;         // HMAC shared secret, mandatory
+  webhookUrl: string;            // registered EcoMate callback URL (.../custom/:storeKey)
+  webhookTopics: string[];
+  ecomateApiBase: string;        // e.g. https://api.staging.ecomate.bd (contact-check)
+  storeKey: string;              // EcoMate Store.id UUID for contact-check
+  connectedAt: string | null;
+}
+interface StoredBridge { storeId: string; bridgeKeyEnc: string; webhookSecretEnc: string; webhookUrl: string; webhookTopics: string[]; ecomateApiBase: string; storeKey: string; connectedAt: string | null }
+
+export async function loadBridgeConfig(): Promise<BridgeConfig | null> {
+  const raw = await loadRawSetting<StoredBridge>("bridge_config").catch(() => null);
+  if (!raw) return null;
+  try {
+    return { storeId: raw.storeId, bridgeKey: decryptSecret(raw.bridgeKeyEnc), webhookSecret: decryptSecret(raw.webhookSecretEnc),
+      webhookUrl: raw.webhookUrl ?? "", webhookTopics: raw.webhookTopics ?? [], ecomateApiBase: raw.ecomateApiBase ?? "",
+      storeKey: raw.storeKey ?? "", connectedAt: raw.connectedAt ?? null };
+  } catch { return null; }
+}
+export async function saveBridgeConfig(c: BridgeConfig): Promise<void> {
+  const stored: StoredBridge = { storeId: c.storeId, bridgeKeyEnc: encryptSecret(c.bridgeKey), webhookSecretEnc: encryptSecret(c.webhookSecret),
+    webhookUrl: c.webhookUrl, webhookTopics: c.webhookTopics, ecomateApiBase: c.ecomateApiBase, storeKey: c.storeKey, connectedAt: c.connectedAt };
+  await saveSetting("bridge_config", stored);
+  await saveSetting("ecomate_connected", Boolean(c.webhookUrl));
+}
+export const newStoreId = () => `bridge-store-${randomUUID().slice(0, 8)}`;
+
+export function manifest(storeId: string, displayName: string) {
+  return {
+    bridge: "ecomate-bridge/1.0",
+    storeId,
+    displayName,
+    capabilities: {
+      products: true, variations: true, variantDelete: true, categories: true,
+      media: true, mediaReuse: true, delete: true, seo: true, costPrice: false,
+      weight: true, dimensions: true, slug: true, orders: true, webhooks: true,
+      orderStatusUpdate: true,
+      orderStatusUpdateTargets: ["cancelled", "completed", "on-hold"],
+      stockStatusFidelity: "faithful", contactCheckExposure: true, combos: false,
+    },
+    categoryModel: "custom", seoModel: "native", mediaModel: "url-fetch",
+    webhookTopics: ["order.created", "order.updated", "product.updated"],
+  };
+}
+export const err = (status: number, code: string, message: string) => ({ status, body: { error: { code, message } } });

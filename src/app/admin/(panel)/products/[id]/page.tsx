@@ -1,0 +1,22 @@
+import { notFound } from "next/navigation";
+import { eq } from "drizzle-orm";
+import { getDb } from "@/server/db";
+import { brands, categories, productTags, products, tags, variants } from "@/server/db/schema";
+import { PageHeader } from "@/components/admin/ui";
+import { ProductForm } from "@/components/admin/ProductForm";
+export const dynamic = "force-dynamic";
+export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params; const db = getDb();
+  const [rows, cats, brs, tgs, vars, pts] = await Promise.all([
+    db.select().from(products).where(eq(products.id, id)).limit(1),
+    db.select().from(categories), db.select().from(brands), db.select().from(tags),
+    db.select().from(variants).where(eq(variants.productId, id)),
+    db.select().from(productTags).where(eq(productTags.productId, id)),
+  ]);
+  const p = rows[0]; if (!p) notFound();
+  const sizes = [...new Set(vars.map((v) => v.size).filter(Boolean))].join(", ");
+  const colours = [...new Set(vars.map((v) => v.colour).filter(Boolean))].join(", ");
+  return <div><PageHeader title={`Edit: ${p.name}`} />
+    <ProductForm data={{ id: p.id, name: p.name, slug: p.slug, sku: p.sku, description: p.description ?? "", categoryId: p.categoryId ?? "", brandId: p.brandId ?? "", status: p.status, price: p.price, compareAtPrice: p.compareAtPrice, sizes, colours, stockQty: vars[0]?.stockQty ?? 0, isFeatured: p.isFeatured, tagIds: pts.map((x) => x.tagId), seoTitle: p.seoTitle ?? "", seoDescription: p.seoDescription ?? "" }}
+      categories={cats.map((c) => ({ value: c.id, label: c.name }))} brands={brs.map((b) => ({ value: b.id, label: b.name }))} tags={tgs.map((t) => ({ value: t.id, label: t.name }))} /></div>;
+}

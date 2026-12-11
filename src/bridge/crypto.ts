@@ -1,0 +1,41 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+/** Bridge v1 signing (protocol §2): hex HMAC-SHA256 over "{deliveryId}.{timestamp}.{rawBody}". */
+export function signDelivery(secret: string, deliveryId: string, timestamp: number, rawBody: string): string {
+  return createHmac("sha256", secret).update(`${deliveryId}.${timestamp}.${rawBody}`).digest("hex");
+}
+export type VerifyReason = "ok" | "no-secret-configured" | "missing-signature" | "missing-delivery-id" | "stale-timestamp" | "bad-signature";
+export function verifyDelivery(
+  secret: string | null | undefined,
+  headers: { signature?: string | null; deliveryId?: string | null; timestamp?: string | null },
+  rawBody: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): VerifyReason {
+  if (!secret) return "no-secret-configured";
+  if (!headers.signature) return "missing-signature";
+  if (!headers.deliveryId) return "missing-delivery-id";
+  const ts = Number(headers.timestamp);
+  if (!Number.isFinite(ts) || Math.abs(nowSec - ts) > 300) return "stale-timestamp";
+  const expected = signDelivery(secret, headers.deliveryId, ts, rawBody);
+  const a = Buffer.from(expected); const b = Buffer.from(headers.signature);
+  return a.length === b.length && timingSafeEqual(a, b) ? "ok" : "bad-signature";
+}
+/** Contact-check signature (protocol §8): HMAC over "{phone}.{ip}.{timestamp}". */
+export const signContactCheck = (secret: string, phone: string, ip: string, ts: number) =>
+  createHmac("sha256", secret).update(`${phone}.${ip}.${ts}`).digest("hex");
+
+export function bearerOk(header: string | null, expectedKey: string | null | undefined): boolean {
+  if (!expectedKey || !header?.startsWith("Bearer ")) return false;
+  const given = Buffer.from(header.slice(7)); const want = Buffer.from(expectedKey);
+  return given.length === want.length && timingSafeEqual(given, want);
+}
+export const generateBridgeSecret = () => randomBytes(32).toString("base64url");
+/** Price string "250.00" -> integer poisha. Never float money. */
+export function priceToPoisha(v: unknown): number {
+  if (typeof v === "number") return Math.round(v * 100);
+  const s = String(v ?? "0").trim(); const neg = s.startsWith("-");
+  const [whole = "0", frac = ""] = s.replace("-", "").split(".");
+  const poisha = parseInt(whole || "0", 10) * 100 + parseInt((frac + "00").slice(0, 2) || "0", 10);
+  return neg ? -poisha : poisha;
+}
+export const poishaToPrice = (p: number) => (p / 100).toFixed(2);
