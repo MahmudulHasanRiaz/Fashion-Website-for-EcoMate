@@ -1,0 +1,24 @@
+import { expect, test } from "@playwright/test";
+test("browse -> PDP -> cart -> checkout COD -> confirmation -> tracking", async ({ page }) => {
+  await page.goto("/shop?category=men");
+  await expect(page.getByText("Premium Panjabi")).toBeVisible();
+  await page.getByRole("link", { name: /Premium Panjabi/ }).first().click();
+  await expect(page.getByRole("button", { name: /Add to bag/ })).toBeVisible();
+  await page.getByRole("button", { name: "L", exact: true }).click();
+  await page.getByRole("button", { name: /Add to bag/ }).click();
+  await expect(page.getByText("Your bag")).toBeVisible();
+  await page.getByRole("link", { name: "Checkout" }).click();
+  await page.getByLabel("Name").fill("E2E Customer");
+  await page.getByLabel("Mobile number").fill("01812345678");
+  await page.getByLabel(/District/).selectOption("Dhaka");
+  await page.getByLabel(/Full address/).fill("House 5, Road 3, Uttara");
+  await page.getByRole("button", { name: "Place order" }).click();
+  await expect(page.getByRole("heading", { name: /Thank you/ })).toBeVisible({ timeout: 15000 });
+  const number = (await page.locator("text=/FS-[A-Z0-9-]+/").first().textContent())?.match(/FS-[A-Z0-9-]+/)?.[0];
+  expect(number).toBeTruthy();
+  await page.goto("/orders");
+  await page.getByLabel("Order number").fill(number!);
+  await page.getByLabel("Mobile number").fill("01812345678");
+  await page.getByRole("button", { name: "Track order" }).click();
+  await expect(page.getByText(number!)).toBeVisible();
+});

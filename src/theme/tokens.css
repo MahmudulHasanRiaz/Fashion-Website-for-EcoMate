@@ -1,0 +1,38 @@
+/*
+ * Design tokens — the ONLY place raw colours live.
+ * Brand accent is a CSS variable so admin settings can override it at runtime
+ * (Phase 2: settings -> inline style on <html>). Light + dark both supported;
+ * theme is settings-configured (light | dark | system), no prominent switcher.
+ */
+:root {
+  --brand: #111111;
+  --brand-foreground: #ffffff;
+  --accent: #b91c1c;
+  --background: #ffffff;
+  --surface: #f7f7f7;
+  --foreground: #111111;
+  --muted-foreground: #5f5f5f;
+  --border: #e5e5e5;
+  --product-image-ratio: 3 / 4;
+  --font-sans: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+[data-theme="dark"] {
+  --brand: #f5f5f5;
+  --brand-foreground: #111111;
+  --background: #0a0a0a;
+  --surface: #171717;
+  --foreground: #f5f5f5;
+  --muted-foreground: #a3a3a3;
+  --border: #262626;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --brand: #f5f5f5;
+    --brand-foreground: #111111;
+    --background: #0a0a0a;
+    --surface: #171717;
+    --foreground: #f5f5f5;
+    --muted-foreground: #a3a3a3;
+    --border: #262626;
+  }
+}

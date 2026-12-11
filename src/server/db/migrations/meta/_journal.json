@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1796933220169,
+      "tag": "0000_strange_tomorrow_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1796933578333,
+      "tag": "0001_smart_black_widow",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1796934357421,
+      "tag": "0002_blue_red_wolf",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1796936282204,
+      "tag": "0003_phase2b",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1796940303117,
+      "tag": "0004_phase3a-bridge",
+      "breakpoints": true
+    }
+  ]
+}

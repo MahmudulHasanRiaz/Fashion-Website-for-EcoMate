@@ -1,0 +1,385 @@
+import { bigint, boolean, datetime, index, int, json, mysqlTable, text, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
+
+/**
+ * Schema foundation (Phase 1): Better Auth tables + settings.
+ * Commerce tables (products, orders, ...) arrive in Phase 2.
+ * Money convention: integer poisha columns, never float/decimal for prices.
+ */
+
+export const user = mysqlTable("user", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  email: varchar("email", { length: 255 }).notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  // Staff role: owner | manager | staff | customer (customers use optional accounts)
+  role: varchar("role", { length: 32 }).notNull().default("customer"),
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
+  createdAt: datetime("created_at").notNull(),
+  updatedAt: datetime("updated_at").notNull(),
+});
+
+export const session = mysqlTable("session", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  expiresAt: datetime("expires_at").notNull(),
+  token: varchar("token", { length: 255 }).notNull().unique(),
+  ipAddress: varchar("ip_address", { length: 64 }),
+  userAgent: text("user_agent"),
+  userId: varchar("user_id", { length: 36 }).notNull().references(() => user.id, { onDelete: "cascade" }),
+  createdAt: datetime("created_at").notNull(),
+  updatedAt: datetime("updated_at").notNull(),
+});
+
+export const account = mysqlTable("account", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  accountId: varchar("account_id", { length: 255 }).notNull(),
+  providerId: varchar("provider_id", { length: 64 }).notNull(),
+  userId: varchar("user_id", { length: 36 }).notNull().references(() => user.id, { onDelete: "cascade" }),
+  accessToken: text("access_token"),
+  refreshToken: text("refresh_token"),
+  idToken: text("id_token"),
+  accessTokenExpiresAt: datetime("access_token_expires_at"),
+  refreshTokenExpiresAt: datetime("refresh_token_expires_at"),
+  scope: text("scope"),
+  password: text("password"),
+  createdAt: datetime("created_at").notNull(),
+  updatedAt: datetime("updated_at").notNull(),
+});
+
+export const verification = mysqlTable("verification", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  identifier: varchar("identifier", { length: 255 }).notNull(),
+  value: text("value").notNull(),
+  expiresAt: datetime("expires_at").notNull(),
+  createdAt: datetime("created_at").notNull(),
+  updatedAt: datetime("updated_at").notNull(),
+});
+
+export const twoFactor = mysqlTable("two_factor", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  userId: varchar("user_id", { length: 36 }).notNull().references(() => user.id, { onDelete: "cascade" }),
+  verified: boolean("verified").notNull().default(true),
+  failedVerificationCount: int("failed_verification_count").notNull().default(0),
+  lockedUntil: datetime("locked_until"),
+});
+
+/** Key-value store settings (theme, currency, storage, SMTP, ...). Secrets stored encrypted. */
+export const settings = mysqlTable("settings", {
+  key: varchar("key", { length: 128 }).primaryKey(),
+  value: json("value").notNull(),
+  updatedAt: datetime("updated_at").notNull(),
+});
+
+
+
+/* ---------------- Commerce (Phase 2a) ----------------
+ * Money columns are integer poisha. IDs are app-generated UUIDs.
+ * `is_demo` marks seed data so admin can remove it in one click later.
+ * `source` = local | ecomate (bridge-synced rows arrive in Phase 3).
+ */
+const id = () => varchar("id", { length: 36 }).primaryKey();
+const ts = {
+  createdAt: datetime("created_at").notNull(),
+  updatedAt: datetime("updated_at").notNull(),
+};
+
+export const categories = mysqlTable("categories", {
+  id: id(),
+  externalId: varchar("external_id", { length: 128 }),
+  parentId: varchar("parent_id", { length: 36 }),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  image: text("image"),
+  sortOrder: int("sort_order").notNull().default(0),
+  isDemo: boolean("is_demo").notNull().default(false),
+  source: varchar("source", { length: 16 }).notNull().default("local"),
+  ...ts,
+}, (t) => [index("categories_parent_idx").on(t.parentId)]);
+
+export const brands = mysqlTable("brands", {
+  id: id(),
+  externalId: varchar("external_id", { length: 128 }),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  isDemo: boolean("is_demo").notNull().default(false),
+  source: varchar("source", { length: 16 }).notNull().default("local"),
+  ...ts,
+});
+
+export const tags = mysqlTable("tags", {
+  id: id(),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  isDemo: boolean("is_demo").notNull().default(false),
+  source: varchar("source", { length: 16 }).notNull().default("local"),
+  externalId: varchar("external_id", { length: 128 }),
+  ...ts,
+});
+
+export const products = mysqlTable("products", {
+  id: id(),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  sku: varchar("sku", { length: 64 }).notNull().unique(),
+  description: text("description"),
+  categoryId: varchar("category_id", { length: 36 }).references(() => categories.id, { onDelete: "set null" }),
+  brandId: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
+  status: varchar("status", { length: 16 }).notNull().default("published"), // published | draft
+  // Denormalised from variants for fast archive listing/sort:
+  price: int("price").notNull().default(0),
+  compareAtPrice: int("compare_at_price"),
+  inStock: boolean("in_stock").notNull().default(true),
+  isFeatured: boolean("is_featured").notNull().default(false),
+  soldCount: int("sold_count").notNull().default(0),
+  viewCount: int("view_count").notNull().default(0),
+  seoTitle: varchar("seo_title", { length: 255 }),
+  seoDescription: text("seo_description"),
+  searchText: text("search_text"),
+  isDemo: boolean("is_demo").notNull().default(false),
+  source: varchar("source", { length: 16 }).notNull().default("local"),
+  externalId: varchar("external_id", { length: 128 }),
+  shortDescription: text("short_description"),
+  weight: varchar("weight", { length: 32 }),
+  dimensions: json("dimensions"),
+  customFields: json("custom_fields"),
+  ...ts,
+}, (t) => [
+  index("products_category_idx").on(t.categoryId),
+  index("products_brand_idx").on(t.brandId),
+  index("products_status_created_idx").on(t.status, t.createdAt),
+  index("products_price_idx").on(t.price),
+  // FULLTEXT index products_search_ft (name, sku, search_text) added in migration SQL — drizzle mysql has no fulltext builder.
+]);
+
+export const productTags = mysqlTable("product_tags", {
+  productId: varchar("product_id", { length: 36 }).notNull().references(() => products.id, { onDelete: "cascade" }),
+  tagId: varchar("tag_id", { length: 36 }).notNull().references(() => tags.id, { onDelete: "cascade" }),
+}, (t) => [uniqueIndex("product_tags_pk").on(t.productId, t.tagId), index("product_tags_tag_idx").on(t.tagId)]);
+
+export const media = mysqlTable("media", {
+  id: id(),
+  externalId: varchar("external_id", { length: 128 }),
+  hash: varchar("hash", { length: 128 }),
+  productId: varchar("product_id", { length: 36 }).references(() => products.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  alt: varchar("alt", { length: 255 }),
+  sortOrder: int("sort_order").notNull().default(0),
+  isDemo: boolean("is_demo").notNull().default(false),
+  ...ts,
+}, (t) => [index("media_product_idx").on(t.productId, t.sortOrder)]);
+
+export const variants = mysqlTable("variants", {
+  id: id(),
+  externalId: varchar("external_id", { length: 128 }),
+  productId: varchar("product_id", { length: 36 }).notNull().references(() => products.id, { onDelete: "cascade" }),
+  sku: varchar("sku", { length: 64 }).notNull().unique(),
+  size: varchar("size", { length: 64 }),
+  colour: varchar("colour", { length: 64 }),
+  price: int("price").notNull(),
+  compareAtPrice: int("compare_at_price"),
+  stockQty: int("stock_qty").notNull().default(0),
+  stockStatus: varchar("stock_status", { length: 16 }).notNull().default("in_stock"), // in_stock | out_of_stock (bridge carries status only)
+  ...ts,
+}, (t) => [index("variants_product_idx").on(t.productId)]);
+
+export const customers = mysqlTable("customers", {
+  id: id(),
+  userId: varchar("user_id", { length: 36 }).unique(),
+  name: varchar("name", { length: 255 }).notNull(),
+  phone: varchar("phone", { length: 32 }).notNull().unique(),
+  email: varchar("email", { length: 255 }),
+  ...ts,
+});
+
+export const addresses = mysqlTable("addresses", {
+  id: id(),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  label: varchar("label", { length: 64 }).notNull().default("Home"),
+  name: varchar("name", { length: 255 }).notNull(),
+  phone: varchar("phone", { length: 32 }).notNull(),
+  district: varchar("district", { length: 128 }).notNull(),
+  thana: varchar("thana", { length: 128 }),
+  addressLine: text("address_line").notNull(),
+  isDefault: boolean("is_default").notNull().default(false),
+  ...ts,
+}, (t) => [index("addresses_user_idx").on(t.userId)]);
+
+export const wishlistItems = mysqlTable("wishlist_items", {
+  id: id(),
+  userId: varchar("user_id", { length: 36 }).notNull(),
+  productId: varchar("product_id", { length: 36 }).notNull().references(() => products.id, { onDelete: "cascade" }),
+  createdAt: datetime("created_at").notNull(),
+}, (t) => [uniqueIndex("wishlist_user_product").on(t.userId, t.productId)]);
+
+export const coupons = mysqlTable("coupons", {
+  id: id(),
+  code: varchar("code", { length: 64 }).notNull().unique(),
+  type: varchar("type", { length: 16 }).notNull().default("percent"),
+  value: int("value").notNull(),
+  minSubtotal: int("min_subtotal").notNull().default(0),
+  maxDiscount: int("max_discount"),
+  active: boolean("active").notNull().default(true),
+  startsAt: datetime("starts_at"),
+  endsAt: datetime("ends_at"),
+  usageLimit: int("usage_limit"),
+  usedCount: int("used_count").notNull().default(0),
+  isDemo: boolean("is_demo").notNull().default(false),
+  ...ts,
+});
+
+export const manualGateways = mysqlTable("manual_gateways", {
+  id: id(),
+  name: varchar("name", { length: 128 }).notNull(), // e.g. bKash, Nagad
+  accountNumber: varchar("account_number", { length: 64 }).notNull(),
+  accountType: varchar("account_type", { length: 64 }), // Personal | Agent | Merchant
+  instructions: text("instructions"),
+  enabled: boolean("enabled").notNull().default(true),
+  sortOrder: int("sort_order").notNull().default(0),
+  isDemo: boolean("is_demo").notNull().default(false),
+  ...ts,
+});
+
+export const deliveryZones = mysqlTable("delivery_zones", {
+  id: id(),
+  name: varchar("name", { length: 128 }).notNull(),
+  charge: int("charge").notNull(),
+  sortOrder: int("sort_order").notNull().default(0),
+  isDemo: boolean("is_demo").notNull().default(false),
+  ...ts,
+});
+
+export const districtCharges = mysqlTable("district_charges", {
+  district: varchar("district", { length: 128 }).primaryKey(),
+  charge: int("charge").notNull(),
+  zoneId: varchar("zone_id", { length: 36 }),
+});
+
+export const blockedContacts = mysqlTable("blocked_contacts", {
+  id: id(),
+  phone: varchar("phone", { length: 32 }),
+  ip: varchar("ip", { length: 64 }),
+  reason: varchar("reason", { length: 255 }),
+  createdAt: datetime("created_at").notNull(),
+}, (t) => [index("blocked_phone_idx").on(t.phone), index("blocked_ip_idx").on(t.ip)]);
+
+export const orders = mysqlTable("orders", {
+  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  number: varchar("number", { length: 32 }).notNull().unique(),
+  userId: varchar("user_id", { length: 36 }),
+  customerName: varchar("customer_name", { length: 255 }).notNull(),
+  phone: varchar("phone", { length: 32 }).notNull(),
+  email: varchar("email", { length: 255 }),
+  district: varchar("district", { length: 128 }),
+  thana: varchar("thana", { length: 128 }),
+  addressLine: text("address_line").notNull(),
+  status: varchar("status", { length: 32 }).notNull().default("pending"),
+  paymentMethod: varchar("payment_method", { length: 32 }).notNull().default("cod"), // cod | manual
+  paymentStatus: varchar("payment_status", { length: 32 }).notNull().default("unpaid"), // unpaid | pending_verification | paid | rejected
+  manualGatewayId: varchar("manual_gateway_id", { length: 36 }),
+  manualGatewayName: varchar("manual_gateway_name", { length: 128 }),
+  transactionId: varchar("transaction_id", { length: 128 }),
+  senderNumber: varchar("sender_number", { length: 32 }),
+  subtotal: int("subtotal").notNull(),
+  discount: int("discount").notNull().default(0),
+  deliveryCharge: int("delivery_charge").notNull().default(0),
+  total: int("total").notNull(),
+  couponCode: varchar("coupon_code", { length: 64 }),
+  shippingMode: varchar("shipping_mode", { length: 32 }),
+  shippingOption: varchar("shipping_option", { length: 128 }),
+  ipAddress: varchar("ip_address", { length: 64 }),
+  attribution: json("attribution"), // fbp/fbc/ttclid/gclid for EcoMate Purchase event
+  syncState: varchar("sync_state", { length: 32 }).notNull().default("local"), // local | pending | synced | failed
+  lastPushedStatus: varchar("last_pushed_status", { length: 32 }),
+  paymentVerifiedAt: datetime("payment_verified_at"),
+  note: text("note"),
+  ...ts,
+}, (t) => [
+  index("orders_phone_idx").on(t.phone),
+  index("orders_status_created_idx").on(t.status, t.createdAt),
+  index("orders_user_idx").on(t.userId),
+]);
+
+export const orderItems = mysqlTable("order_items", {
+  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  orderId: bigint("order_id", { mode: "number" }).notNull().references(() => orders.id, { onDelete: "cascade" }),
+  productId: varchar("product_id", { length: 36 }),
+  variantId: varchar("variant_id", { length: 36 }),
+  name: varchar("name", { length: 255 }).notNull(),
+  sku: varchar("sku", { length: 64 }).notNull(),
+  size: varchar("size", { length: 64 }),
+  colour: varchar("colour", { length: 64 }),
+  price: int("price").notNull(),
+  qty: int("qty").notNull(),
+}, (t) => [index("order_items_order_idx").on(t.orderId)]);
+
+/** Durable outbox for webhook/background work (no Redis). Drained by cron endpoint. */
+export const outbox = mysqlTable("outbox", {
+  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  type: varchar("type", { length: 64 }).notNull(),
+  payload: json("payload").notNull(),
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  attempts: int("attempts").notNull().default(0),
+  nextAttemptAt: datetime("next_attempt_at").notNull(),
+  lastError: text("last_error"),
+  ...ts,
+}, (t) => [index("outbox_due_idx").on(t.status, t.nextAttemptAt)]);
+
+/* ---------------- Content, reviews, size charts (Phase 2b) ---------------- */
+export const cmsPages = mysqlTable("cms_pages", {
+  id: id(), title: varchar("title",{length:255}).notNull(), slug: varchar("slug",{length:255}).notNull().unique(),
+  body: text("body").notNull().default(""), status: varchar("status",{length:16}).notNull().default("published"),
+  seoTitle: varchar("seo_title",{length:255}), seoDescription: text("seo_description"), isDemo: boolean("is_demo").notNull().default(false), ...ts,
+});
+/** Generic admin-managed content: hero | section | testimonial | location | banner */
+export const contentBlocks = mysqlTable("content_blocks", {
+  id: id(), type: varchar("type",{length:32}).notNull(), title: varchar("title",{length:255}).notNull(),
+  body: text("body"), image: text("image"), link: varchar("link",{length:512}),
+  data: json("data"), sortOrder: int("sort_order").notNull().default(0),
+  active: boolean("active").notNull().default(true), isDemo: boolean("is_demo").notNull().default(false), ...ts,
+},(t)=>[index("content_type_idx").on(t.type,t.active,t.sortOrder)]);
+export const reviews = mysqlTable("reviews", {
+  id: id(), productId: varchar("product_id",{length:36}).notNull().references(()=>products.id,{onDelete:"cascade"}),
+  authorName: varchar("author_name",{length:255}).notNull(), phone: varchar("phone",{length:32}),
+  rating: int("rating").notNull().default(5), title: varchar("title",{length:255}), body: text("body").notNull(),
+  status: varchar("status",{length:16}).notNull().default("pending"), // pending | approved | rejected
+  externalId: varchar("external_id",{length:128}), source: varchar("source",{length:16}).notNull().default("local"),
+  isDemo: boolean("is_demo").notNull().default(false), ...ts,
+},(t)=>[index("reviews_product_idx").on(t.productId,t.status),index("reviews_status_idx").on(t.status,t.createdAt)]);
+export const sizeCharts = mysqlTable("size_charts", {
+  id: id(), title: varchar("title",{length:255}).notNull(),
+  categoryId: varchar("category_id",{length:36}).references(()=>categories.id,{onDelete:"cascade"}),
+  productId: varchar("product_id",{length:36}).references(()=>products.id,{onDelete:"cascade"}),
+  rows: json("rows").notNull(), ...ts,
+},(t)=>[index("size_charts_category_idx").on(t.categoryId),index("size_charts_product_idx").on(t.productId)]);
+
+/* ---------------- Bridge (Phase 3a) ---------------- */
+export const bridgeLogs = mysqlTable("bridge_logs", {
+  id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
+  direction: varchar("direction", { length: 16 }).notNull(), // inbound | outbound
+  topic: varchar("topic", { length: 64 }).notNull(),
+  status: varchar("status", { length: 16 }).notNull(), // ok | error
+  detail: text("detail"),
+  createdAt: datetime("created_at").notNull(),
+}, (t) => [index("bridge_logs_created_idx").on(t.createdAt)]);
+/** Inbound delivery dedupe (replay protection for bridge deliveries). */
+export const bridgeDeliveries = mysqlTable("bridge_deliveries", {
+  deliveryId: varchar("delivery_id", { length: 128 }).primaryKey(),
+  topic: varchar("topic", { length: 64 }).notNull(),
+  receivedAt: datetime("received_at").notNull(),
+});
+export const checkoutLeads = mysqlTable("checkout_leads", {
+  id: id(), name: varchar("name",{length:255}), phone: varchar("phone",{length:32}),
+  email: varchar("email",{length:255}), items: json("items"), subtotal: int("subtotal").notNull().default(0),
+  status: varchar("status",{length:16}).notNull().default("open"), // open | converted | synced
+  attribution: json("attribution"), ...ts,
+},(t)=>[index("checkout_leads_phone_idx").on(t.phone)]);
+
+export const schema = {
+  user, session, account, verification, twoFactor, settings,
+  categories, brands, tags, products, productTags, media, variants,
+  customers, addresses, wishlistItems, coupons, manualGateways,
+  deliveryZones, districtCharges, blockedContacts, orders, orderItems, outbox,
+  cmsPages, contentBlocks, reviews, sizeCharts, bridgeLogs, bridgeDeliveries, checkoutLeads,
+};
