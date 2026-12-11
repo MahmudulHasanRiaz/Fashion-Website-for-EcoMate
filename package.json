@@ -32,7 +32,7 @@
   "name": "fashion-website-for-ecomate",
   "private": true,
   "scripts": {
-    "build": "next build",
+    "build": "next build --webpack",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
