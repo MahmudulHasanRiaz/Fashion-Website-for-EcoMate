@@ -1,3 +1,4 @@
+import { lowestFreeThreshold } from "@/commerce/shipping";
 import { Fragment } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -189,7 +190,7 @@ export default async function ProductPage({
         product={product}
         info={{
           codEnabled: config.codEnabled,
-          freeDeliveryMin: config.shipping.freeDeliveryMin,
+          freeDeliveryMin: lowestFreeThreshold(config.shipping),
           shipping: config.shipping,
           rating: reviews.length ? avg : undefined,
           reviewCount: reviews.length || undefined,

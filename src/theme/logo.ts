@@ -87,13 +87,16 @@ export function planDemoBrand(
 ): { theme: Record<string, unknown>; storeName?: string } | null {
   const theme = { ...(existingTheme ?? {}) };
   let changed = false;
+  const logoWasEmpty = !(typeof theme.logo === "string" && theme.logo.trim());
   for (const key of ["logo", "logoDark", "favicon", "faviconDark"] as const) {
     if (typeof theme[key] !== "string" || !theme[key]) {
       theme[key] = DEMO_BRAND[key];
       changed = true;
     }
   }
-  if (!isMode(theme.logoMode)) {
+  // Mode "name" with no logo was the old default, not a merchant choice
+  // to hide a logo they never had: switch to showing the demo logo.
+  if (!isMode(theme.logoMode) || (logoWasEmpty && theme.logoMode === "name")) {
     theme.logoMode = DEMO_BRAND.logoMode;
     changed = true;
   }

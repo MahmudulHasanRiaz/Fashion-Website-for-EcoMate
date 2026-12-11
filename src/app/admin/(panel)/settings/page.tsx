@@ -15,7 +15,7 @@ import { RowEditor } from "@/components/admin/list-ui";
 import { MediaPicker } from "@/components/admin/MediaPicker";
 import { GuardedForm } from "@/components/admin/guarded-form";
 import { StepUpField } from "@/components/admin/step-up-field";
-import { DistrictChargesEditor, LogoModeFields, StorageDriverFields, ThemeFields } from "@/components/admin/settings-controls";
+import { CheckoutFieldOrderEditor, DistrictChargesEditor, LogoModeFields, StorageDriverFields, ThemeFields } from "@/components/admin/settings-controls";
 import { FONT_OPTIONS } from "@/theme/fonts";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
@@ -69,6 +69,12 @@ export default async function SettingsPage({ searchParams }: {
               </div>
               <label className={checkboxRowCls}>
                 <input type="checkbox" name="codEnabled" defaultChecked={config.codEnabled} className={checkboxCls} /> Cash on delivery enabled
+              </label>
+              <label className={checkboxRowCls}>
+                <input type="checkbox" name="trustExchange" defaultChecked={config.trust.exchange} className={checkboxCls} /> Show exchange claim
+              </label>
+              <label className={checkboxRowCls}>
+                <input type="checkbox" name="trustInspect" defaultChecked={config.trust.inspect} className={checkboxCls} /> Show check-before-paying claim
               </label>
               <Field label="SEO title"><input name="seoTitle" defaultValue={config.seo.title} className={inputCls} /></Field>
               <Field label="SEO description"><textarea name="seoDescription" rows={2} defaultValue={config.seo.description} className={textareaCls} /></Field>
@@ -129,13 +135,24 @@ export default async function SettingsPage({ searchParams }: {
                   <Field label="Default charge (৳)"><input name="defaultCharge" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.defaultCharge / 100} className={`${inputCls} tabular-nums`} /></Field>
                   <Field label="Free delivery above (৳, 0 = off)"><input name="freeDeliveryMin" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.freeDeliveryMin / 100} className={`${inputCls} tabular-nums`} /></Field>
                 </div>
-                <DistrictChargesEditor initial={Object.entries(config.shipping.districtCharges).map(([district, charge]) => ({ district, charge }))} />
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <Field label="Other areas label"><input name="otherAreaLabel" defaultValue={config.shipping.otherAreaLabel} className={inputCls} /></Field>
+                  <Field label="Default ETA from"><input name="defaultEtaMin" type="number" min="0" defaultValue={config.shipping.defaultEta.min} className={`${inputCls} tabular-nums`} /></Field>
+                  <Field label="to"><input name="defaultEtaMax" type="number" min="0" defaultValue={config.shipping.defaultEta.max} className={`${inputCls} tabular-nums`} /></Field>
+                  <Field label="Unit"><select name="defaultEtaUnit" defaultValue={config.shipping.defaultEta.unit} className={selectCls}><option value="days">days</option><option value="hours">hours</option></select></Field>
+                </div>
+                <DistrictChargesEditor initial={Object.entries(config.shipping.districtCharges).map(([district, charge]) => ({
+                  district, charge, label: config.shipping.districtLabels[district],
+                  etaMin: config.shipping.districtEtas[district]?.min, etaMax: config.shipping.districtEtas[district]?.max,
+                  etaUnit: config.shipping.districtEtas[district]?.unit, freeMin: config.shipping.districtFreeMins[district],
+                }))} />
                 <div className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
                   <label className={checkboxRowCls}><input type="checkbox" name="districtEnabled" defaultChecked={config.shipping.districtEnabled} className={checkboxCls} /> District enabled</label>
                   <label className={checkboxRowCls}><input type="checkbox" name="districtRequired" defaultChecked={config.shipping.districtRequired} className={checkboxCls} /> District required</label>
                   <label className={checkboxRowCls}><input type="checkbox" name="thanaEnabled" defaultChecked={config.shipping.thanaEnabled} className={checkboxCls} /> Thana / Upazila enabled</label>
                   <label className={checkboxRowCls}><input type="checkbox" name="thanaRequired" defaultChecked={config.shipping.thanaRequired} className={checkboxCls} /> Thana / Upazila required</label>
                 </div>
+                <CheckoutFieldOrderEditor initial={config.checkoutFieldOrder} />
                 <p className="text-xs text-muted-foreground">Checkout and address forms offer a searchable thana / upazila list for all 64 districts.</p>
               </GuardedForm>
             </Card>
@@ -143,7 +160,7 @@ export default async function SettingsPage({ searchParams }: {
               <p className="mb-3 text-sm text-muted-foreground">Used when shipping mode is “Customer picks option”.</p>
               <div className="grid gap-2">
                 {zones.map((z) => (
-                  <RowEditor key={z.id} title={z.name} meta={`Charge ৳${z.charge / 100}`}
+                  <RowEditor key={z.id} title={z.name} meta={`Charge ৳${z.charge / 100}${z.etaMax ? ` · ${z.etaMin ?? z.etaMax}–${z.etaMax} ${z.etaUnit ?? "days"}` : ""}${z.freeMin ? ` · free over ৳${z.freeMin / 100}` : ""}`}
                     actions={(
                       <form action={deleteDeliveryZone}>
                         <input type="hidden" name="id" value={z.id} />
@@ -264,6 +281,10 @@ function ZoneFields({ zone }: { zone?: typeof deliveryZones.$inferSelect }) {
         <input name="charge" type="number" min="0" step="0.01" inputMode="decimal" required
           defaultValue={zone ? zone.charge / 100 : ""} className={`${inputCls} tabular-nums`} />
       </Field>
+      <Field label="ETA from"><input name="etaMin" type="number" min="0" defaultValue={zone?.etaMin ?? ""} className={`${inputCls} tabular-nums`} /></Field>
+      <Field label="ETA to"><input name="etaMax" type="number" min="0" defaultValue={zone?.etaMax ?? ""} className={`${inputCls} tabular-nums`} /></Field>
+      <Field label="ETA unit"><select name="etaUnit" defaultValue={zone?.etaUnit ?? "days"} className={selectCls}><option value="days">days</option><option value="hours">hours</option></select></Field>
+      <Field label="Free above (৳, blank = global)"><input name="freeMin" type="number" min="0" step="0.01" defaultValue={zone?.freeMin ? zone.freeMin / 100 : ""} className={`${inputCls} tabular-nums`} /></Field>
       <div><SubmitButton admin>{zone ? "Save zone" : "Add zone"}</SubmitButton></div>
     </form>
   );

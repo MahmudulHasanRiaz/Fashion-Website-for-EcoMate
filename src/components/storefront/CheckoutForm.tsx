@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Check, Copy, MessageCircle, Truck, X } from "lucide-react";
+import { Check, Copy, MessageCircle, Info, Truck, X } from "lucide-react";
 import { useCart } from "@/features/cart/CartProvider";
 import { formatMoney } from "@/lib/money";
-import { shippingCharge, type ShippingConfig } from "@/commerce/shipping";
+import { freeDeliveryThreshold, shippingCharge, type ShippingConfig } from "@/commerce/shipping";
 import { DISTRICTS, thanasForDistrict } from "@/features/checkout/districts";
 import {
   validateCheckout,
@@ -88,6 +88,7 @@ export function CheckoutForm({
   gateways,
   prefill,
   storePhone,
+  fieldOrder,
 }: {
   shipping: ShippingConfig;
   codEnabled: boolean;
@@ -95,7 +96,9 @@ export function CheckoutForm({
   /** Signed-in default address / profile from the server (checkout page). */
   prefill?: CheckoutPrefill;
   storePhone?: string;
+  fieldOrder?: string[];
 }) {
+  const orderOf = (f: string) => { const i = (fieldOrder ?? []).indexOf(f); return i === -1 ? 99 : i; };
   const { items, subtotal, clear, reprice, hydrated, currencySymbol } = useCart();
   const content = useSiteContent();
   const router = useRouter();
@@ -249,8 +252,8 @@ export function CheckoutForm({
   );
   // "Free" is only honest once we know where it is going (or a free-delivery
   // threshold is met). Before a district is chosen, show it as to-be-calculated.
-  const freeByThreshold =
-    shipping.freeDeliveryMin > 0 && subtotal - discount >= shipping.freeDeliveryMin;
+  const areaFreeMin = freeDeliveryThreshold(shipping, { optionId, district });
+  const freeByThreshold = areaFreeMin > 0 && subtotal - discount >= areaFreeMin;
   const deliveryKnown =
     freeByThreshold ||
     shipping.mode === "options" ||
@@ -260,12 +263,8 @@ export function CheckoutForm({
   // Single wording for every total on this page (top summary, sticky bar,
   // below-form summary, payment cards, CTA): "+ delivery" until the
   // district prices it, then "incl. delivery" / "incl. free delivery".
-  const totalQualifier = !deliveryKnown
-    ? "+ delivery"
-    : delivery === 0
-      ? "incl. free delivery"
-      : "incl. delivery";
-  const totalLabel = `Total ${formatMoney(total, currencySymbol)} ${totalQualifier}`;
+  const totalQualifier = deliveryKnown ? "" : "+ delivery";
+  const totalLabel = `Total ${formatMoney(total, currencySymbol)}${totalQualifier ? ` ${totalQualifier}` : ""}`;
   const gateway = gateways.find((g) => g.id === gatewayId);
   const inputCls = (field?: CheckoutField) =>
     `${compactInputCls} ${field && errors[field] ? "border-danger ring-2 ring-danger/30" : ""}`;
@@ -535,11 +534,7 @@ export function CheckoutForm({
   // Option cards already show each charge, so the hint line there is ETA
   // only; district mode keeps the charge line (nothing else shows it
   // before a district is picked). ETA copy is shortened for one line.
-  const deliveryHint = shipping.mode === "options" ? "" : (deliveryLines[0] ?? "");
-  const etaHint = (deliveryLines.find((l) => l.startsWith("Usually")) ?? "")
-    .replace("Usually ", "")
-    .replace("working days inside", "days in")
-    .replace(", after confirmation", "");
+  const deliveryInfo = deliveryLines;
   const itemLine = (i: (typeof items)[number]) => (
     <li key={i.variantId} className="flex items-center gap-3">
       {i.image ? (
@@ -587,7 +582,7 @@ export function CheckoutForm({
         </dd>
       </div>
       <div className="flex justify-between gap-3 border-t border-border pt-1.5 font-bold">
-        <dt>Total {totalQualifier}</dt>
+        <dt>Total{totalQualifier ? ` ${totalQualifier}` : ""}</dt>
         <dd>{formatMoney(total, currencySymbol)}</dd>
       </div>
     </dl>
@@ -602,16 +597,10 @@ export function CheckoutForm({
       <div className="space-y-4 sm:space-y-5">
         {/* Compact expandable summary — visible, one tap to inspect. */}
         <details className="rounded-md border border-border bg-surface lg:hidden">
-          <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3.5 py-1.5 text-sm [&::-webkit-details-marker]:hidden">
-            <span className="font-semibold">
-              Summary · {units} item{units === 1 ? "" : "s"}
-            </span>
-            <span className="ml-auto flex items-center gap-1.5 text-right font-bold tabular-nums">
-              {totalLabel}
-              <span aria-hidden className="text-muted-foreground">
-                ▾
-              </span>
-            </span>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3.5 text-sm [&::-webkit-details-marker]:hidden">
+            <span className="shrink-0 font-semibold">{units} item{units === 1 ? "" : "s"}</span>
+            <span className="ml-auto shrink-0 font-bold tabular-nums">{totalLabel}</span>
+            <span aria-hidden className="shrink-0 text-muted-foreground">▾</span>
           </summary>
           <div className="space-y-3 border-t border-border px-3.5 py-3">
             <ul className="space-y-2.5">{items.map(itemLine)}</ul>
@@ -622,14 +611,10 @@ export function CheckoutForm({
         <section>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <h2 className={headingCls}>Contact</h2>
-            {prefillNote ? (
-              <span aria-live="polite" className="min-w-0 text-xs text-muted-foreground">
-                {prefillNote}
-              </span>
-            ) : null}
+            {prefillNote ? <span aria-live="polite" className="sr-only">{prefillNote}</span> : null}
           </div>
-          <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
-            <div>
+          <div className="mt-2 flex flex-col gap-2.5 sm:grid sm:grid-cols-2">
+            <div style={{ order: orderOf("name") }}>
               <label htmlFor="checkout-name" className={labelCls}>
                 Name *
               </label>
@@ -649,7 +634,7 @@ export function CheckoutForm({
               />
               {fieldError("name")}
             </div>
-            <div>
+            <div style={{ order: orderOf("phone") }}>
               <label htmlFor="checkout-phone" className={labelCls}>
                 Mobile *
               </label>
@@ -679,16 +664,29 @@ export function CheckoutForm({
           </div>
         </section>
 
-        <section>
-          <h2 className={headingCls}>Delivery</h2>
-          {deliveryHint || etaHint ? (
-            <p className="mt-0.5 flex items-start gap-1.5 text-xs leading-snug tabular-nums text-muted-foreground">
-              <Truck size={13} aria-hidden className="mt-0.5 shrink-0" />
-              <span>{[deliveryHint, etaHint].filter(Boolean).join(" · ")}</span>
-            </p>
-          ) : null}
+        <section className="flex flex-col">
+          <div className="flex items-center justify-between gap-3" style={{ order: -2 }}>
+            <h2 className={headingCls}>Delivery</h2>
+            {deliveryInfo.length > 0 && (
+              <details className="relative">
+                <summary aria-label="Delivery information"
+                  className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  <Info size={16} aria-hidden />
+                </summary>
+                <div className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-border bg-background p-3 shadow-lg">
+                  <ul className="space-y-1.5 text-[13px] leading-snug tabular-nums text-muted-foreground">
+                    {deliveryInfo.map((line) => (
+                      <li key={line} className="flex items-start gap-1.5">
+                        <Truck size={13} aria-hidden className="mt-0.5 shrink-0" /><span>{line}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </details>
+            )}
+          </div>
           {shipping.mode === "options" && (
-            <div
+            <div style={{ order: -1 }}
               className={`mt-2 space-y-1.5 ${shipping.options.length > 6 ? "max-h-80 overflow-y-auto pr-1" : ""}`}
             >
               {shipping.options.map((o) => (
@@ -700,7 +698,7 @@ export function CheckoutForm({
                     onChange={() => setOptionId(o.id)}
                     className="h-5 w-5 shrink-0"
                   />
-                  <span className="min-w-0 flex-1">{o.label}</span>
+                  <span className="min-w-0 flex-1">{o.label}{o.eta ? <span className="block text-xs text-muted-foreground">{o.eta.min}–{o.eta.max} {o.eta.unit}</span> : null}</span>
                   <span aria-hidden className="grid w-4 shrink-0 place-items-center">
                     {optionId === o.id ? <Check size={16} /> : null}
                   </span>
@@ -711,7 +709,7 @@ export function CheckoutForm({
               ))}
             </div>
           )}
-          <div
+          <div style={{ order: Math.min(orderOf("district"), orderOf("thana")) }}
             className={`mt-2 grid gap-2.5 [&_label]:mb-1 ${
               shipping.districtEnabled && shipping.thanaEnabled
                 ? "grid-cols-2"
@@ -719,6 +717,7 @@ export function CheckoutForm({
             }`}
           >
             {shipping.districtEnabled && (
+              <div style={{ order: orderOf("district") }} className="min-w-0">
               <SearchableField
                 id="checkout-district"
                 label={`District${shipping.districtRequired ? " *" : ""}`}
@@ -733,8 +732,10 @@ export function CheckoutForm({
                   clearError("district");
                 }}
               />
+              </div>
             )}
             {shipping.thanaEnabled && (
+              <div style={{ order: orderOf("thana") }} className="min-w-0">
               <SearchableField
                 id="checkout-thana"
                 label={`Thana / Upazila${shipping.thanaRequired ? " *" : ""}`}
@@ -749,9 +750,10 @@ export function CheckoutForm({
                   clearError("thana");
                 }}
               />
+              </div>
             )}
           </div>
-          <div className="mt-2.5">
+          <div className="mt-2.5" style={{ order: orderOf("address") }}>
             <label htmlFor="checkout-address" className={labelCls}>
               Address *
             </label>
@@ -788,7 +790,7 @@ export function CheckoutForm({
                 <span className="min-w-0 flex-1">
                   Cash on delivery
                   <span className="block text-xs font-normal tabular-nums text-muted-foreground">
-                    Pay {formatMoney(total, currencySymbol)} {totalQualifier}
+                    Pay {formatMoney(total, currencySymbol)}
                   </span>
                 </span>
                 <span aria-hidden className="grid w-4 shrink-0 place-items-center">
@@ -919,7 +921,7 @@ export function CheckoutForm({
           >
             {busy
               ? "Placing order…"
-              : `Place order · ${formatMoney(total, currencySymbol)} ${totalQualifier}`}
+              : `Place order · ${formatMoney(total, currencySymbol)}${totalQualifier ? ` ${totalQualifier}` : ""}`}
           </button>
           <p className="mt-1.5 text-center text-xs text-muted-foreground">
             {(codEnabled && payment === "cod"

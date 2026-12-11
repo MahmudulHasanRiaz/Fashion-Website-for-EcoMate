@@ -63,6 +63,11 @@ describe("demo Eco Fashion brand seed (insert-only)", () => {
     // Only the still-empty fields are filled.
     expect(patch?.theme.favicon).toBe(DEMO_BRAND.favicon);
   });
+  it("existing DB: mode name + no logo upgrades to showing demo logo", () => {
+    const patch = planDemoBrand({ logo: "", logoMode: "name" }, "Eco Fashion");
+    expect(patch?.theme.logo).toBe(DEMO_BRAND.logo);
+    expect(patch?.theme.logoMode).toBe("logo");
+  });
   it("is a no-op once fully configured (idempotent)", () => {
     const full = { ...DEMO_BRAND };
     expect(planDemoBrand(full, "Eco Fashion")).toBeNull();

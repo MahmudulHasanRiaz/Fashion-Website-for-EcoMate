@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { lowestFreeThreshold } from "@/commerce/shipping";
 import { Banknote, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import { ProductRail } from "@/components/storefront/ProductRail";
-import { HeroCarousel, heroImageSrc } from "@/components/storefront/HeroCarousel";
+import { HeroCarousel } from "@/components/storefront/HeroCarousel";
+import { heroImageSrc } from "@/features/content/hero";
 import { fillTemplate } from "@/features/content/site-content";
 import { categoryTree, listProducts } from "@/server/catalog/queries";
 import { loadStoreConfig } from "@/server/settings/load";
@@ -26,13 +28,19 @@ function SectionHeading({ title, href, viewAllLabel }: { title: string; href?: s
 }
 
 export default async function HomePage() {
+  // Homepage must never crash on a missing column/setting/block: each
+  // source falls back independently (empty section) instead of taking
+  // the whole page down. Config already falls back internally.
+  const emptyList = { items: [], total: 0, page: 1, pages: 1 };
   const [config, categories, featuredRes, newestRes, bestRes, heroes, banners, sectionBlocks, testimonials] = await Promise.all([
-    loadStoreConfig(), categoryTree(),
+    loadStoreConfig(),
+    categoryTree().catch(() => []),
     // Fetch extra so sections can dedupe against each other and still fill.
-    listProducts({ sort: "featured", perPage: 16 }),
-    listProducts({ sort: "newest", perPage: 16 }),
-    listProducts({ sort: "best-selling", perPage: 16 }),
-    activeBlocks("hero"), activeBlocks("banner"), activeBlocks("section"), activeBlocks("testimonial"),
+    listProducts({ sort: "featured", perPage: 16 }).catch(() => emptyList),
+    listProducts({ sort: "newest", perPage: 16 }).catch(() => emptyList),
+    listProducts({ sort: "best-selling", perPage: 16 }).catch(() => emptyList),
+    activeBlocks("hero").catch(() => []), activeBlocks("banner").catch(() => []),
+    activeBlocks("section").catch(() => []), activeBlocks("testimonial").catch(() => []),
   ]);
   // Featured / New / Best must not repeat the same products: each section
   // excludes ids already shown above it and is capped at 8. A section left
@@ -94,11 +102,11 @@ export default async function HomePage() {
   // the item, empty body hides just the sub-line.
   const trust = [
     ...(config.codEnabled ? [{ Icon: Banknote, title: c.trustCodTitle, body: c.trustCodBody }] : []),
-    { Icon: Truck, title: c.trustDeliveryTitle, body: config.shipping.freeDeliveryMin > 0
-      ? fillTemplate(c.trustDeliveryBodyFree, { amount: formatMoney(config.shipping.freeDeliveryMin, config.currency.symbol) })
+    { Icon: Truck, title: c.trustDeliveryTitle, body: lowestFreeThreshold(config.shipping) > 0
+      ? fillTemplate(c.trustDeliveryBodyFree, { amount: formatMoney(lowestFreeThreshold(config.shipping), config.currency.symbol) })
       : c.trustDeliveryBody },
-    { Icon: RotateCcw, title: c.trustExchangeTitle, body: c.trustExchangeBody },
-    { Icon: ShieldCheck, title: c.trustInspectTitle, body: c.trustInspectBody },
+    ...(config.trust.exchange ? [{ Icon: RotateCcw, title: c.trustExchangeTitle, body: c.trustExchangeBody }] : []),
+    ...(config.trust.inspect ? [{ Icon: ShieldCheck, title: c.trustInspectTitle, body: c.trustInspectBody }] : []),
   ].filter((t) => t.title.trim());
   const orgSchema = {
     "@context": "https://schema.org", "@type": "Organization",

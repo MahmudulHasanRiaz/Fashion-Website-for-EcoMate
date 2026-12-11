@@ -7,7 +7,7 @@ import { cmsPages, contentBlocks } from "@/server/db/schema";
 import { deleteCmsPage, deleteContentBlock, saveCmsPage, saveContentBlock, saveSiteContent } from "@/server/admin/actions";
 import { loadStoreConfig } from "@/server/settings/load";
 import { SITE_CONTENT_GROUPS, type SiteContent } from "@/features/content/site-content";
-import { heroImageSrc } from "@/components/storefront/HeroCarousel";
+import { heroImageSrc } from "@/features/content/hero";
 import { ensureLegalPages } from "@/server/content/legal-seed";
 import { LEGAL_SLUGS } from "@/features/content/legal-pages";
 import { AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, btnCompactCls, checkboxCls, checkboxRowCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";

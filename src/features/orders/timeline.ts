@@ -26,13 +26,13 @@ export function orderTimeline(status: string): TimelineStep[] {
 }
 /** Honest estimate window (calendar days), never a promise. Null when the
  *  order is already delivered/terminal. */
-export function deliveryEstimate(status: string, createdAtIso: string): string | null {
+export function deliveryEstimate(status: string, createdAtIso: string, etaText?: string | null): string | null {
   if (isTerminalStatus(status)) return null;
-  if (status === "shipped") return "Your parcel is with the courier — usually delivered within 1–2 days.";
+  if (status === "shipped") return etaText ?? "Your parcel is with the courier.";
   const created = new Date(createdAtIso);
-  if (Number.isNaN(created.getTime())) return "Usually delivered within 2–4 days of ordering.";
+  if (Number.isNaN(created.getTime())) return etaText ?? null;
   const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" });
   const from = new Date(created.getTime() + 2 * 86400000);
   const to = new Date(created.getTime() + 4 * 86400000);
-  return `Estimated delivery ${fmt(from)} – ${fmt(to)} (usually 2–4 days).`;
+  return etaText ?? `Estimated delivery ${fmt(from)} – ${fmt(to)}.`;
 }

@@ -147,6 +147,21 @@ async function queryRows(query: ReturnType<typeof sql>): Promise<Row[]> {
  *  empty logo fields so the logo setup is visible, never overwrites a
  *  merchant's own brand or store name. Runs even when the demo catalogue
  *  is already present, so existing demo installs pick the logo up. */
+/** Existing demo installs: apply demo brand once (settings value,
+ *  removable/changeable in admin; flag prevents re-adding after the
+ *  merchant clears it). No-op without demo data or with own logo. */
+let demoBrandChecked = false;
+export async function ensureDemoBrand(): Promise<void> {
+  if (demoBrandChecked) return;
+  demoBrandChecked = true;
+  try {
+    if (await loadRawSetting<boolean>("demo_brand_applied")) return;
+    const rows = await queryRows(sql`SELECT id FROM products WHERE is_demo = 1 LIMIT 1`);
+    if (!rows.length) return;
+    await seedDemoBrand();
+    await saveSetting("demo_brand_applied", true);
+  } catch { demoBrandChecked = false; }
+}
 async function seedDemoBrand(): Promise<void> {
   const [theme, storeName] = await Promise.all([
     loadRawSetting<Record<string, unknown>>("theme"),

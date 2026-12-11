@@ -85,6 +85,7 @@ export default async function CheckoutPage() {
         gateways={gateways}
         prefill={prefill}
         storePhone={config.storePhone}
+        fieldOrder={config.checkoutFieldOrder}
       />
     </div>
   );

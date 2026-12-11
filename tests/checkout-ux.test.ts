@@ -18,33 +18,30 @@ const fmt = (p: number) => `Tk${p / 100}`;
 describe("delivery summary derives from settings", () => {
   it("auto_district: Dhaka vs outside + free threshold + COD", () => {
     const lines = deliverySummaryLines(DEFAULT_SHIPPING, { codEnabled: true, format: fmt });
-    expect(lines[0]).toContain("Tk60 inside Dhaka");
-    expect(lines[0]).toContain("Tk120 outside Dhaka");
+    expect(lines[0]).toContain("Dhaka: Tk60");
+    expect(lines[1]).toContain("Other areas: Tk120");
     expect(lines.some((l) => l.includes("Free delivery") && l.includes("Tk2000"))).toBe(true);
     expect(lines.some((l) => l.includes("Cash on delivery"))).toBe(true);
-    expect(lines.some((l) => l.includes("1–2 working days"))).toBe(true);
+    expect(lines.some((l) => l.includes("1–2 days"))).toBe(true);
   });
   it("options mode lists configured options, caps long lists to a range", () => {
     const cfg = { ...DEFAULT_SHIPPING, mode: "options" as const, freeDeliveryMin: 0 };
     expect(deliverySummaryLines(cfg, { format: fmt })[0]).toBe(
-      "Inside Dhaka Tk60 · Outside Dhaka Tk120",
+      "Inside Dhaka: Tk60 · 1–2 days",
     );
     const many = {
       ...cfg,
       options: [1, 2, 3, 4, 5].map((n) => ({ id: `o${n}`, label: `Zone ${n}`, charge: n * 1000 })),
     };
-    expect(deliverySummaryLines(many, { format: fmt })[0]).toBe(
-      "Delivery Tk10–Tk50 depending on area",
-    );
+    expect(deliverySummaryLines(many, { format: fmt }).at(-1)).toContain("more delivery areas");
   });
   it("no shipping config -> ETA/COD only, no invented charge", () => {
     const lines = deliverySummaryLines(undefined, { codEnabled: false, format: fmt });
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).not.toMatch(/Tk/);
+    expect(lines).toHaveLength(0);
   });
   it("uniform charge collapses to one figure", () => {
     const cfg = { ...DEFAULT_SHIPPING, districtCharges: { Dhaka: 12000 }, freeDeliveryMin: 0 };
-    expect(deliverySummaryLines(cfg, { format: fmt })[0]).toContain("all over Bangladesh");
+    expect(deliverySummaryLines(cfg, { format: fmt })[0]).toContain("Dhaka: Tk120");
   });
 });
 
@@ -177,13 +174,8 @@ describe("manual sender validation matches server (required)", () => {
 import { orderEtaText } from "@/features/checkout/ux";
 describe("order confirmation ETA", () => {
   it("district-aware windows", () => {
-    expect(orderEtaText("pending", "Dhaka", "2026-12-11T10:00:00+06:00")).toContain(
-      "inside Dhaka, usually 1–2",
-    );
-    expect(orderEtaText("pending", "Sylhet", "2026-12-11T10:00:00+06:00")).toContain(
-      "outside Dhaka, usually 2–4",
-    );
-    expect(orderEtaText("pending", null, "2026-12-11T10:00:00+06:00")).toContain("outside Dhaka");
+    expect(orderEtaText("pending", "Dhaka", "2026-12-11T10:00:00+06:00", DEFAULT_SHIPPING)).toContain("1–2 days");
+    expect(orderEtaText("pending", "Sylhet", "2026-12-11T10:00:00+06:00", DEFAULT_SHIPPING)).toContain("2–4 days");
   });
   it("null for terminal, courier copy when shipped", () => {
     expect(orderEtaText("delivered", "Dhaka", "2026-12-11")).toBeNull();

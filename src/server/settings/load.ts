@@ -7,6 +7,7 @@ import { DEFAULT_SHIPPING, validateCurrency, validateShippingConfig, type Shippi
 import { normalizeFont, type FontId } from "@/theme/fonts";
 import { normalizeBrandLogo, type BrandLogoSettings } from "@/theme/logo";
 import { DEFAULT_SITE_CONTENT, mergeSiteContent, type SiteContent } from "@/features/content/site-content";
+import { DEFAULT_CHECKOUT_FIELD_ORDER, normalizeCheckoutFieldOrder, type CheckoutFieldKey } from "@/features/checkout/field-order";
 
 export interface ThemeSettings extends BrandLogoSettings { brandColor: string; accentColor: string; mode: "light" | "dark" | "system"; productImageRatio: string; font: FontId }
 export interface StoreConfig {
@@ -22,6 +23,9 @@ export interface StoreConfig {
   tracking: { metaPixelId: string; tiktokPixelId: string; ga4Id: string };
   /** Admin-editable merchant copy (Admin → Content → Site copy). */
   content: SiteContent;
+  checkoutFieldOrder: CheckoutFieldKey[];
+  /** Merchant-enabled trust claims; never assumed. */
+  trust: { exchange: boolean; inspect: boolean };
 }
 const FALLBACK: StoreConfig = {
   storeName: DEFAULT_SETTINGS.storeName, storeEmail: "", storePhone: "", storeAddress: "",
@@ -32,6 +36,8 @@ const FALLBACK: StoreConfig = {
   social: { facebook: "", instagram: "", tiktok: "", youtube: "" }, openingHours: "",
   tracking: { metaPixelId: "", tiktokPixelId: "", ga4Id: "" },
   content: { ...DEFAULT_SITE_CONTENT },
+  checkoutFieldOrder: [...DEFAULT_CHECKOUT_FIELD_ORDER],
+  trust: { exchange: false, inspect: false },
 };
 /* Config is read on nearly every request (root layout, storefront layout,
  * page, metadata). Memoise per request with React cache() and keep a short
@@ -74,6 +80,9 @@ async function loadStoreConfigUncached(): Promise<StoreConfig> {
       // Stored copy wins per-field (incl. deliberately emptied); defaults
       // only seed fields the merchant has never saved.
       content: mergeSiteContent(map.get("site_content")),
+      checkoutFieldOrder: normalizeCheckoutFieldOrder(map.get("checkout_field_order")),
+      trust: (() => { const t = get<Record<string, unknown>>("trust_claims", {});
+        return { exchange: t.exchange === true, inspect: t.inspect === true }; })(),
     };
   } catch (e) {
     // Fail loud in logs (audit O4): silent defaults would change prices/

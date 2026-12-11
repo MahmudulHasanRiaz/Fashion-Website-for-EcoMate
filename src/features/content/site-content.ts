@@ -65,8 +65,9 @@ export const DEFAULT_SITE_CONTENT = {
   footerExchangeLabel: "Easy size exchange",
   footerCopyright: "© {year} {store}. All rights reserved.",
   /* Delivery / COD / checkout / product-page info lines */
-  deliveryEta:
-    "Usually 1–2 working days inside Dhaka, 2–4 outside, after confirmation",
+  // Extra delivery note only — charge/ETA/free lines are generated from
+  // Admin → Settings → Delivery, never from copy.
+  deliveryEta: "",
   codLine: "Cash on delivery — pay when your parcel arrives",
   checkoutGuestNote: "Guest checkout · no account needed",
   checkoutConfirmNote: "We call to confirm",

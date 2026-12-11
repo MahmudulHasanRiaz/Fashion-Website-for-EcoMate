@@ -1,4 +1,4 @@
-import type { ShippingConfig } from "@/commerce/shipping";
+import { etaFor, formatEta, lowestFreeThreshold, normalizeDistrictName, type ShippingConfig } from "@/commerce/shipping";
 import { normalizePhone } from "@/lib/phone";
 import { DEFAULT_SITE_CONTENT } from "@/features/content/site-content";
 
@@ -6,57 +6,43 @@ import { DEFAULT_SITE_CONTENT } from "@/features/content/site-content";
  *  derive from store shipping settings — never hardcode a charge in UI.
  *  ETA/COD wording is merchant copy (Admin → Content → Site copy); callers
  *  pass config.content lines, defaults keep the seeded wording. */
-export const DELIVERY_ETA = DEFAULT_SITE_CONTENT.deliveryEta;
+const LEGACY_ETA = "Usually 1–2 working days inside Dhaka, 2–4 outside, after confirmation";
+export const DELIVERY_ETA = "";
 
 type Money = (poisha: number) => string;
 
-/** Early delivery-charge lines for PDP / bag / cart / checkout decision zones. */
+/** Early delivery lines for PDP / bag / cart / checkout. Every figure,
+ *  area name, ETA and free threshold derives from admin shipping
+ *  settings — no hardcoded Dhaka/charge/days text anywhere. */
 export function deliverySummaryLines(
   shipping: ShippingConfig | undefined,
   opts: {
     codEnabled?: boolean; format: Money;
-    /** Merchant copy overrides; empty string hides that line. */
     content?: { deliveryEta?: string; codLine?: string };
   },
 ): string[] {
   const lines: string[] = [];
   if (shipping) {
     if (shipping.mode === "options" && shipping.options.length > 0) {
-      if (shipping.options.length <= 3) {
-        lines.push(
-          shipping.options
-            .map((o) => `${o.label} ${o.charge === 0 ? "free" : opts.format(o.charge)}`)
-            .join(" · "),
-        );
-      } else {
-        const charges = shipping.options.map((o) => o.charge);
-        const min = Math.min(...charges);
-        const max = Math.max(...charges);
-        lines.push(
-          min === max
-            ? `Delivery ${min === 0 ? "free" : opts.format(min)}`
-            : `Delivery ${opts.format(min)}–${opts.format(max)} depending on area`,
-        );
+      for (const o of shipping.options.slice(0, 4)) {
+        lines.push(`${o.label}: ${o.charge === 0 ? "free" : opts.format(o.charge)} · ${formatEta(o.eta ?? shipping.defaultEta)}`);
       }
+      if (shipping.options.length > 4) lines.push(`+${shipping.options.length - 4} more delivery areas at checkout`);
     } else {
-      const dhaka = Object.entries(shipping.districtCharges).find(
-        ([k]) => k.trim().toLowerCase() === "dhaka",
-      )?.[1];
-      if (dhaka !== undefined && dhaka !== shipping.defaultCharge) {
-        lines.push(
-          `Delivery ${opts.format(dhaka)} inside Dhaka · ${opts.format(shipping.defaultCharge)} outside Dhaka`,
-        );
-      } else {
-        lines.push(
-          `Delivery ${shipping.defaultCharge === 0 ? "free" : opts.format(shipping.defaultCharge)} all over Bangladesh`,
-        );
+      const entries = Object.entries(shipping.districtCharges);
+      for (const [district, charge] of entries.slice(0, 4)) {
+        const label = shipping.districtLabels[district] ?? district;
+        lines.push(`${label}: ${charge === 0 ? "free" : opts.format(charge)} · ${formatEta(shipping.districtEtas[district] ?? shipping.defaultEta)}`);
       }
+      lines.push(`${shipping.otherAreaLabel}: ${shipping.defaultCharge === 0 ? "free" : opts.format(shipping.defaultCharge)} · ${formatEta(shipping.defaultEta)}`);
     }
-    if (shipping.freeDeliveryMin > 0)
-      lines.push(`Free delivery on orders over ${opts.format(shipping.freeDeliveryMin)}`);
+    const free = lowestFreeThreshold(shipping);
+    if (free > 0) lines.push(`Free delivery on orders over ${opts.format(free)}`);
   }
-  const eta = opts.content?.deliveryEta ?? DELIVERY_ETA;
-  if (eta.trim()) lines.push(eta);
+  // Merchant extra note only; the old seeded ETA sentence is superseded
+  // by settings-generated lines above, so ignore that exact legacy value.
+  const eta = opts.content?.deliveryEta;
+  if (eta?.trim() && eta.trim() !== LEGACY_ETA) lines.push(eta);
   const cod = opts.content?.codLine ?? DEFAULT_SITE_CONTENT.codLine;
   if (opts.codEnabled && cod.trim()) lines.push(cod);
   return lines;
@@ -183,23 +169,27 @@ export function priceRange<T extends VariantChoiceLike & { price: number }>(
   return { min: Math.min(...prices), max: Math.max(...prices) };
 }
 
-/** District-aware confirmation ETA (honest "usually", never a promise). */
+/** Confirmation ETA from admin shipping settings (area ETA + unit). */
 export function orderEtaText(
   status: string,
   district: string | null | undefined,
   createdAtIso: string,
+  shipping?: ShippingConfig,
+  optionId?: string,
 ): string | null {
   if (["delivered", "completed", "cancelled", "returned", "refunded"].includes(status)) return null;
+  const eta = shipping ? etaFor(shipping, { district: district ?? undefined, optionId }) : { min: 2, max: 4, unit: "days" as const };
   if (status === "shipped")
-    return "Your parcel is with the courier — usually delivered within 1–2 days.";
-  const insideDhaka = district?.trim().toLowerCase() === "dhaka";
-  const [fromDays, toDays] = insideDhaka ? [1, 2] : [2, 4];
+    return `Your parcel is with the courier — usually delivered within ${formatEta(eta)}.`;
   const created = new Date(createdAtIso);
-  if (Number.isNaN(created.getTime()))
-    return `Usually delivered within ${fromDays}–${toDays} working days after confirmation.`;
+  const area = shipping && district
+    ? (shipping.districtLabels[normalizeDistrictName(shipping, district) ?? ""] ?? district)
+    : null;
+  if (Number.isNaN(created.getTime()) || eta.unit === "hours")
+    return `Usually delivered within ${formatEta(eta)} after confirmation${area ? ` (${area})` : ""}.`;
   const fmt = (d: Date) =>
     d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dhaka" });
-  const from = new Date(created.getTime() + fromDays * 86400000);
-  const to = new Date(created.getTime() + toDays * 86400000);
-  return `Estimated delivery ${fmt(from)} – ${fmt(to)} (${insideDhaka ? "inside Dhaka, usually 1–2" : "outside Dhaka, usually 2–4"} working days after confirmation).`;
+  const from = new Date(created.getTime() + eta.min * 86400000);
+  const to = new Date(created.getTime() + eta.max * 86400000);
+  return `Estimated delivery ${fmt(from)} – ${fmt(to)} (usually ${formatEta(eta)} after confirmation${area ? `, ${area}` : ""}).`;
 }

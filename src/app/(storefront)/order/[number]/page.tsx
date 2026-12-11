@@ -55,7 +55,7 @@ export default async function OrderPage({
   const label = ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status;
   const config = await loadStoreConfig();
   const timeline = orderTimeline(order.status);
-  const estimate = orderEtaText(order.status, order.district, order.createdAt);
+  const estimate = orderEtaText(order.status, order.district, order.createdAt, config.shipping);
   const signedIn = Boolean(await getSession().catch(() => null));
   const awaitingConfirmation = ["pending", "on_hold"].includes(order.status);
   const whatsapp = config.storePhone

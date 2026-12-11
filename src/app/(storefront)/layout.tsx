@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { lowestFreeThreshold } from "@/commerce/shipping";
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import { CART_COUNT_COOKIE, parseCartCountCookie } from "@/features/cart/cart-storage";
@@ -46,6 +47,8 @@ export default async function StorefrontLayout({ children }: { children: React.R
   // Seed legal pages first (once per process) so the drawer Pages
   // section lists them on the very first request too.
   await ensureLegalPages();
+  const { ensureDemoBrand } = await import("@/server/demo/seed-demo");
+  await ensureDemoBrand();
   const [config, categories, pages, popular, staff] = await Promise.all([
     loadStoreConfig(), categoryTree().catch(() => []),
     publishedPages().catch(() => []), popularSearches(8).catch(() => []),
@@ -55,11 +58,11 @@ export default async function StorefrontLayout({ children }: { children: React.R
   // Bag badge count mirrored in a cookie by CartProvider: rendering it
   // server-side keeps the badge correct on first paint after reload.
   const initialCartCount = parseCartCountCookie((await cookies()).get(CART_COUNT_COOKIE)?.value);
-  const c = config.content;
+  const c = config.trust.exchange ? config.content : { ...config.content, pdpExchangeLine: "" };
   const announcementExternal = c.announcementLink.startsWith("https://");
   return (
     <SiteContentProvider content={c}>
-    <CartProvider freeDeliveryMin={config.shipping.freeDeliveryMin} initialCount={initialCartCount} currencySymbol={config.currency.symbol}>
+    <CartProvider freeDeliveryMin={lowestFreeThreshold(config.shipping)} initialCount={initialCartCount} currencySymbol={config.currency.symbol}>
       <TrackingPixels metaPixelId={config.tracking.metaPixelId} tiktokPixelId={config.tracking.tiktokPixelId} ga4Id={config.tracking.ga4Id} />
       <TrackingInit currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
       <a href="#main-content" className={skipLinkCls}>Skip to content</a>

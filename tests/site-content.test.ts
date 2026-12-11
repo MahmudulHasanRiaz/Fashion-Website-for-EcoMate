@@ -8,7 +8,7 @@ import {
   fillTemplate,
   mergeSiteContent,
 } from "@/features/content/site-content";
-import { heroCtaLabel, heroImageSrc } from "@/components/storefront/HeroCarousel";
+import { heroCtaLabel, heroImageSrc } from "@/features/content/hero";
 import { DEMO_BLOCKS } from "@/server/demo/seed-demo";
 import { deliverySummaryLines } from "@/features/checkout/ux";
 import { DEFAULT_SHIPPING } from "@/commerce/shipping";
@@ -105,7 +105,7 @@ describe("delivery/COD lines from site content", () => {
   const fmt = (poisha: number) => `৳${poisha / 100}`;
   it("defaults keep seeded wording", () => {
     const lines = deliverySummaryLines(DEFAULT_SHIPPING, { codEnabled: true, format: fmt });
-    expect(lines).toContain(DEFAULT_SITE_CONTENT.deliveryEta);
+    expect(lines.join(" ")).toContain("1–2 days"); // ETA generated from shipping settings
     expect(lines).toContain(DEFAULT_SITE_CONTENT.codLine);
   });
   it("merchant wording wins; empty hides the line", () => {

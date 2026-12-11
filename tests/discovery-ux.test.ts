@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { booleanQueryFor, rankCategoryMatches, searchTerms } from "@/server/catalog/queries";
-import { heroCtaLabel, heroTitleClass } from "@/components/storefront/HeroCarousel";
+import { heroCtaLabel, heroTitleClass } from "@/features/content/hero";
 
 const read = (path: string) => readFileSync(path, "utf8");
 

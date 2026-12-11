@@ -19,8 +19,8 @@ describe("storefront footer layout", () => {
     expect(src).toContain("lg:grid-cols-[1.35fr_1fr_1fr_1fr]");
     // Policies is its own full-width mobile section; wrap-chips keep long
     // titles tidy, desktop reverts to a plain column list.
-    expect(src).toContain('aria-label="Policies" className="col-span-2 min-w-0 border-t border-border pt-4 lg:col-span-1 lg:border-0 lg:pt-0"');
-    expect(src).toContain("flex flex-wrap gap-1.5 lg:mt-0.5 lg:flex-col");
+    expect(src).toContain('aria-label="Policies" className="col-span-2 min-w-0 border-t border-border pt-3 lg:col-span-1 lg:border-0 lg:pt-0"');
+    expect(src).toContain("grid grid-cols-2 gap-x-5 lg:flex lg:flex-col");
     expect(src).toContain("policyLinkCls");
     // Brand/contact section separated by hairline on mobile only.
     expect(src).toContain("border-b border-border pb-4 lg:col-span-1 lg:border-0 lg:pb-0");
@@ -28,7 +28,7 @@ describe("storefront footer layout", () => {
 
   it("keeps compact targets, bottom-nav safe padding and a tidy trust line", () => {
     expect(src).toContain("min-h-9");
-    expect(src).toContain("lg:min-h-10");
+    expect(src).toContain("lg:min-h-9");
     expect(src).not.toContain("min-h-11");
     expect(src).toContain("pb-(--bottom-nav-h)");
     expect(src).toContain("md:pb-0");

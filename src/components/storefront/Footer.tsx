@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Banknote, Clock, Mail, MapPin, MessageCircle, Phone, RotateCcw, ShieldCheck, Truck } from "lucide-react";
+import { lowestFreeThreshold } from "@/commerce/shipping";
+import { Banknote, Clock, Mail, MapPin, MessageCircle, Phone, RotateCcw, Truck } from "lucide-react";
 import { publishedPages } from "@/server/content/queries";
 import { loadStoreConfig } from "@/server/settings/load";
 import { categoryTree } from "@/server/catalog/queries";
@@ -16,15 +17,15 @@ import { fillTemplate } from "@/features/content/site-content";
    Link text flush with its heading (-mx/px pair = focus-ring room
    without shifting text); long names wrap inside their own column. */
 const linkCls =
-  "-mx-1.5 flex min-h-9 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10";
+  "-mx-1.5 flex min-h-8 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-9";
 const headingCls =
   "flex h-5 items-center text-[11px] font-bold uppercase tracking-[0.1em] text-foreground";
 const contactCls =
-  "-mx-1.5 flex min-h-9 min-w-0 items-center gap-2 break-words rounded-md px-1.5 py-1 leading-snug text-muted-foreground lg:min-h-10";
+  "-mx-1.5 flex min-h-8 min-w-0 items-center gap-2 break-words rounded-md px-1.5 py-1 leading-snug text-muted-foreground lg:min-h-9";
 /* Policies: tidy wrap-chips on mobile (long titles never ragged-wrap in
    a half column), plain list rows in the desktop column. */
 const policyLinkCls =
-  "inline-flex min-h-9 max-w-full items-center break-words rounded-md border border-border bg-background px-2.5 py-1 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring lg:-mx-1.5 lg:flex lg:min-h-10 lg:border-0 lg:bg-transparent lg:px-1.5 lg:py-0.5 lg:hover:underline lg:hover:underline-offset-4";
+  "-mx-1.5 flex min-h-8 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-9";
 const trustCls = "flex min-h-8 min-w-0 items-center gap-1.5 leading-snug";
 
 async function enabledGatewayNames(): Promise<string[]> {
@@ -60,7 +61,7 @@ export async function Footer() {
     <footer className="mt-6 border-t border-border bg-surface pb-(--bottom-nav-h) md:mt-10 md:pb-0 print:hidden">
       {/* Mobile sections: brand/contact, Shop|Help, Policies — hairline
           between each, no giant gaps. Desktop: 4 balanced columns. */}
-      <div className={`${containerWide} grid grid-cols-2 gap-x-5 gap-y-4 pb-4 pt-5 text-[13px] sm:gap-x-8 lg:grid-cols-[1.35fr_1fr_1fr_1fr] lg:gap-x-10 lg:gap-y-0 lg:py-8 lg:text-sm`}>
+      <div className={`${containerWide} grid grid-cols-2 gap-x-5 gap-y-3 pb-3 pt-4 text-[13px] sm:gap-x-8 lg:grid-cols-[1.35fr_1fr_1fr_1fr] lg:gap-x-10 lg:gap-y-0 lg:py-8 lg:text-sm`}>
         <div className="col-span-2 min-w-0 border-b border-border pb-4 lg:col-span-1 lg:border-0 lg:pb-0">
           <div className="flex min-h-6 items-center text-foreground">
             <BrandLogo storeName={config.storeName} brand={config.theme} size="footer" />
@@ -121,7 +122,7 @@ export async function Footer() {
               {socials.map((s) => (
                 <li key={s.label}>
                   <a href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`${config.storeName} on ${s.label}`}
-                    className="inline-flex min-h-9 items-center rounded-md border border-border bg-background px-2.5 text-[13px] lg:min-h-10 lg:px-3 font-semibold text-foreground transition-colors duration-(--motion-fast) hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
+                    className="inline-flex min-h-8 items-center rounded-md border border-border bg-background px-2.5 text-[13px] lg:min-h-9 lg:px-3 font-semibold text-foreground transition-colors duration-(--motion-fast) hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
                     {s.label}
                   </a>
                 </li>
@@ -139,7 +140,6 @@ export async function Footer() {
             <li><Link href="/shop" className={linkCls}>Shop all</Link></li>
             <li><Link href="/categories" className={linkCls}>Categories</Link></li>
             <li><Link href="/shop?sale=1" className={`${linkCls} font-semibold text-accent`}>Sale</Link></li>
-            <li><Link href="/search" className={linkCls}>Search</Link></li>
           </ul>
         </nav>
 
@@ -159,9 +159,9 @@ export async function Footer() {
 
         {/* Policies: own full-width section, wrap-chips on mobile so
             long titles stay tidy at any count/length; desktop column list. */}
-        <nav aria-label="Policies" className="col-span-2 min-w-0 border-t border-border pt-4 lg:col-span-1 lg:border-0 lg:pt-0">
+        <nav aria-label="Policies" className="col-span-2 min-w-0 border-t border-border pt-3 lg:col-span-1 lg:border-0 lg:pt-0">
           {c.footerPoliciesHeading ? <p className={headingCls}>{c.footerPoliciesHeading}</p> : null}
-          <ul className="mt-2 flex flex-wrap gap-1.5 lg:mt-0.5 lg:flex-col lg:flex-nowrap lg:gap-0">
+          <ul className="mt-0.5 grid grid-cols-2 gap-x-5 lg:flex lg:flex-col">
             {LEGAL_PAGES.map((p) => (
               <li key={p.slug} className="min-w-0 max-w-full">
                 <Link href={`/pages/${p.slug}`} className={policyLinkCls}>{p.title}</Link>
@@ -172,25 +172,24 @@ export async function Footer() {
       </div>
 
       <div className="border-t border-border">
-        <div className={`${containerWide} flex flex-col gap-1.5 py-3 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between md:gap-x-8`}>
+        <div className={`${containerWide} flex flex-col items-center gap-1 py-2.5 text-xs text-muted-foreground md:flex-row md:items-center md:justify-center md:gap-x-8`}>
           {/* One tidy trust/payment row that wraps cleanly at any
               gateway count/name length — never a ragged 2-col grid. */}
-          <ul className="flex flex-wrap items-center gap-x-4 gap-y-0.5 tabular-nums md:gap-x-6">
-            {config.codEnabled && c.footerCodLabel ? (
-              <li className={trustCls}><Banknote size={14} aria-hidden className="shrink-0" /> {c.footerCodLabel}</li>
+          <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 text-center tabular-nums md:gap-x-6">
+            {(config.codEnabled || gateways.length > 0) ? (
+              <li className={trustCls}><Banknote size={14} aria-hidden className="shrink-0" />
+                Pay with {[config.codEnabled ? "COD" : null, ...gateways].filter(Boolean).join(", ")}
+              </li>
             ) : null}
-            {gateways.length > 0 && c.footerPayWithLabel ? (
-              <li className={trustCls}><ShieldCheck size={14} aria-hidden className="shrink-0" /> {fillTemplate(c.footerPayWithLabel, { gateways: gateways.join(", ") })}</li>
-            ) : null}
-            {(config.shipping.freeDeliveryMin > 0 ? c.footerFreeDeliveryLabel : c.footerDeliveryLabel) ? (
+            {(lowestFreeThreshold(config.shipping) > 0 ? c.footerFreeDeliveryLabel : c.footerDeliveryLabel) ? (
               <li className={trustCls}>
                 <Truck size={14} aria-hidden className="shrink-0" />
-                {config.shipping.freeDeliveryMin > 0
-                  ? fillTemplate(c.footerFreeDeliveryLabel, { amount: formatMoney(config.shipping.freeDeliveryMin, config.currency.symbol) })
+                {lowestFreeThreshold(config.shipping) > 0
+                  ? fillTemplate(c.footerFreeDeliveryLabel, { amount: formatMoney(lowestFreeThreshold(config.shipping), config.currency.symbol) })
                   : c.footerDeliveryLabel}
               </li>
             ) : null}
-            {c.footerExchangeLabel ? (
+            {config.trust.exchange && c.footerExchangeLabel ? (
               <li className="min-w-0">
                 <Link href="/pages/returns-and-refunds"
                   className={`${trustCls} -mx-1.5 rounded-md px-1.5 transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring`}>
@@ -199,11 +198,11 @@ export async function Footer() {
               </li>
             ) : null}
           </ul>
-          {c.footerCopyright ? (
-            <p className="shrink-0 leading-snug md:text-right">
-              {fillTemplate(c.footerCopyright, { year, store: config.storeName })}
-            </p>
-          ) : null}
+          <p className="w-full text-center leading-snug">
+            {c.footerCopyright ? fillTemplate(c.footerCopyright, { year, store: config.storeName }) : null}
+            {c.footerCopyright ? " · " : null}
+            Built with <a href="https://ecomate.bd" target="_blank" rel="noreferrer" className="font-semibold hover:text-brand hover:underline hover:underline-offset-4">EcoMate</a>
+          </p>
         </div>
       </div>
     </footer>

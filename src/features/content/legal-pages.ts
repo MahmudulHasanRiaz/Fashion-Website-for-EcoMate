@@ -67,8 +67,7 @@ We deliver all over Bangladesh through courier partners.
 
 ## Delivery time
 
-- Inside Dhaka: usually 1–2 working days after confirmation.
-- Outside Dhaka: usually 2–4 working days after confirmation.
+- Delivery charge and estimated time for your area are shown at checkout before you place the order.
 
 During Eid and other peak seasons delivery can take longer. We will let you know if your parcel is delayed.
 

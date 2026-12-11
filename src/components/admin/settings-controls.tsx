@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from "lucide-react";
 import { DISTRICTS } from "@/features/checkout/districts";
 import { Field, SearchableSelect, alertCls, btnCompactCls, inputCls, selectCls } from "./ui";
 import { adminButtonClasses } from "@/components/ui/classes";
@@ -12,7 +12,7 @@ import { LOGO_MODE_OPTIONS, type BrandLogoSettings, type LogoMode } from "@/them
  * replacing the raw "District=charge" textarea. Submits parallel
  * districtName/districtCharge arrays; blank rows are dropped server-side.
  */
-export function DistrictChargesEditor({ initial }: { initial: { district: string; charge: number }[] }) {
+export function DistrictChargesEditor({ initial }: { initial: { district: string; charge: number; label?: string; etaMin?: number; etaMax?: number; etaUnit?: string; freeMin?: number }[] }) {
   const nextId = useRef(initial.length);
   const [rows, setRows] = useState(() => initial.map((r, i) => ({ id: i, ...r })));
   return (
@@ -22,18 +22,29 @@ export function DistrictChargesEditor({ initial }: { initial: { district: string
         <p className="text-sm text-muted-foreground">No district-specific charges — the default charge applies everywhere.</p>
       )}
       {rows.map((row) => (
-        <div key={row.id} className="flex items-end gap-2">
+        <div key={row.id} className="flex flex-wrap items-end gap-2">
           <div className="min-w-0 flex-1">
             <Field label="District">
               <SearchableSelect name="districtName" defaultValue={row.district}
                 options={DISTRICTS.map((d) => ({ value: d, label: d }))} placeholder="Select district" />
             </Field>
           </div>
-          <div className="w-28 shrink-0 sm:w-32">
+          <div className="w-24 shrink-0">
             <Field label="Charge (৳)">
               <input name="districtCharge" type="number" min="0" step="0.01" inputMode="decimal"
                 defaultValue={row.charge / 100} className={`${inputCls} text-right tabular-nums`} />
             </Field>
+          </div>
+          <div className="w-32 shrink-0">
+            <Field label="Area label">
+              <input name="districtLabel" defaultValue={row.label ?? ""} placeholder={row.district || "Area name"} className={inputCls} />
+            </Field>
+          </div>
+          <div className="flex shrink-0 items-end gap-1">
+            <div className="w-16"><Field label="ETA from"><input name="districtEtaMin" type="number" min="0" defaultValue={row.etaMin ?? ""} className={`${inputCls} tabular-nums`} /></Field></div>
+            <div className="w-16"><Field label="to"><input name="districtEtaMax" type="number" min="0" defaultValue={row.etaMax ?? ""} className={`${inputCls} tabular-nums`} /></Field></div>
+            <div className="w-24"><Field label="Unit"><select name="districtEtaUnit" defaultValue={row.etaUnit ?? "days"} className={selectCls}><option value="days">days</option><option value="hours">hours</option></select></Field></div>
+            <div className="w-24"><Field label="Free above (৳)"><input name="districtFreeMin" type="number" min="0" step="0.01" defaultValue={row.freeMin ? row.freeMin / 100 : ""} placeholder="Global" className={`${inputCls} tabular-nums`} /></Field></div>
           </div>
           <button type="button" aria-label={`Remove ${row.district || "district"} charge`}
             onClick={() => setRows((r) => r.filter((x) => x.id !== row.id))}
@@ -182,5 +193,42 @@ export function LogoModeFields({ storeName, brand }: {
         light asset is used in dark mode too. Footer, admin and sign-in follow the same mode.
       </p>
     </fieldset>
+  );
+}
+
+/** Drag (or arrow) to reorder checkout fields; submits JSON order. */
+export function CheckoutFieldOrderEditor({ initial }: { initial: string[] }) {
+  const labels: Record<string, string> = { phone: "Mobile", name: "Name", district: "District", thana: "Thana / Upazila", address: "Address" };
+  const [order, setOrder] = useState(initial);
+  const drag = useRef<string | null>(null);
+  const move = (i: number, dir: number) => setOrder((o) => {
+    const n = [...o]; const j = i + dir;
+    if (j < 0 || j >= n.length) return o;
+    [n[i], n[j]] = [n[j]!, n[i]!]; return n;
+  });
+  return (
+    <div className="grid gap-2">
+      <span className="text-sm font-medium">Checkout field order</span>
+      <input type="hidden" name="checkoutFieldOrder" value={JSON.stringify(order)} />
+      <ol className="grid gap-1.5">
+        {order.map((f, i) => (
+          <li key={f} draggable
+            onDragStart={() => { drag.current = f; }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={() => setOrder((o) => {
+              if (!drag.current || drag.current === f) return o;
+              const n = o.filter((x) => x !== drag.current);
+              n.splice(n.indexOf(f), 0, drag.current); return n;
+            })}
+            className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-sm">
+            <GripVertical size={15} aria-hidden className="cursor-grab text-muted-foreground" />
+            <span className="flex-1">{labels[f] ?? f}</span>
+            <button type="button" aria-label={`Move ${labels[f]} up`} onClick={() => move(i, -1)} className={btnCompactCls("ghost")}><ArrowUp size={15} aria-hidden /></button>
+            <button type="button" aria-label={`Move ${labels[f]} down`} onClick={() => move(i, 1)} className={btnCompactCls("ghost")}><ArrowDown size={15} aria-hidden /></button>
+          </li>
+        ))}
+      </ol>
+      <p className="text-xs text-muted-foreground">Drag to reorder. Validation stays the same.</p>
+    </div>
   );
 }

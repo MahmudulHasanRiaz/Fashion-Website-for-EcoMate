@@ -16,6 +16,7 @@ import { storeUpload, testStorage, type StorageConfig } from "@/server/storage";
 import { registerUploadedAsset } from "@/server/media/service";
 import { sendStoreEmail, type SmtpConfig } from "@/server/mail";
 import { parseDistrictCharges } from "@/lib/admin-list";
+import { normalizeCheckoutFieldOrder } from "@/features/checkout/field-order";
 import { validateCouponRule } from "@/commerce/coupon";
 import { slugify } from "@/lib/slug";
 import { transitionOrder, applyPaymentVerdict } from "@/server/orders/transition";
@@ -473,14 +474,34 @@ export async function deleteSizeChart(f: FormData) {
 /* ---------- Delivery / payment config ---------- */
 export async function saveDeliveryZone(f: FormData) {
   await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
-  const v = { name: str(f, "name"), charge: taka(f, "charge"), sortOrder: num(f, "sortOrder"), updatedAt: now() };
+  const etaMin = num(f, "etaMin"), etaMax = num(f, "etaMax");
+  const v = { name: str(f, "name"), charge: taka(f, "charge"), sortOrder: num(f, "sortOrder"), updatedAt: now(),
+    etaMin: etaMax > 0 ? Math.min(etaMin, etaMax) : null, etaMax: etaMax > 0 ? etaMax : null,
+    etaUnit: etaMax > 0 ? (str(f, "etaUnit") === "hours" ? "hours" : "days") : null,
+    freeMin: taka(f, "freeMin") };
   const ex = await db.select().from(t.deliveryZones).where(eq(t.deliveryZones.id, id)).limit(1);
   if (ex.length) await db.update(t.deliveryZones).set(v).where(eq(t.deliveryZones.id, id));
   else await db.insert(t.deliveryZones).values({ id, ...v, createdAt: now() });
+  await syncShippingOptions();
   done("/admin/settings?tab=delivery");
 }
 export async function deleteDeliveryZone(f: FormData) {
-  await guard(); await getDb().delete(t.deliveryZones).where(eq(t.deliveryZones.id, str(f, "id"))); done("/admin/settings?tab=delivery");
+  await guard(); await getDb().delete(t.deliveryZones).where(eq(t.deliveryZones.id, str(f, "id")));
+  await syncShippingOptions();
+  done("/admin/settings?tab=delivery");
+}
+/** Keep shipping.options in step with delivery_zones (label/charge/ETA/free)
+ *  so storefront delivery info follows zone edits immediately. */
+async function syncShippingOptions() {
+  const zones = await getDb().select().from(t.deliveryZones);
+  const prev = await loadRawSetting<Record<string, unknown>>("shipping");
+  if (!prev) return;
+  await saveSetting("shipping", { ...prev, options: zones.map(zoneOption) });
+}
+function zoneOption(z: typeof t.deliveryZones.$inferSelect) {
+  return { id: z.id, label: z.name, charge: z.charge,
+    ...(z.etaMax ? { eta: { min: z.etaMin ?? z.etaMax, max: z.etaMax, unit: z.etaUnit === "hours" ? "hours" : "days" } } : {}),
+    ...(z.freeMin > 0 ? { freeMin: z.freeMin } : {}) };
 }
 export async function saveManualGateway(f: FormData) {
   // Owner-only: this is the account number customers send money to (M7).
@@ -517,6 +538,7 @@ export async function saveStoreSettings(f: FormData) {
   await saveSetting("store_address", str(f, "storeAddress"));
   await saveSetting("currency", { code: str(f, "currencyCode") || "BDT", symbol: str(f, "currencySymbol") || "৳" });
   await saveSetting("cod_enabled", f.get("codEnabled") === "on");
+  await saveSetting("trust_claims", { exchange: f.get("trustExchange") === "on", inspect: f.get("trustInspect") === "on" });
   await saveSetting("seo", { title: str(f, "seoTitle"), description: str(f, "seoDescription") });
   const socialUrl = (v: string) => (/^https?:\/\/[^\s]+$/i.test(v.trim()) ? v.trim() : "");
   await saveSetting("social", {
@@ -560,13 +582,31 @@ export async function saveShippingSettings(f: FormData) {
     str(f, "districtCharges"),
   );
   const zones = await getDb().select().from(t.deliveryZones);
+  const names = f.getAll("districtName").map(String);
+  const districtEtas: Record<string, unknown> = {}, districtFreeMins: Record<string, number> = {}, districtLabels: Record<string, string> = {};
+  names.forEach((name, i) => {
+    const d = name.trim(); if (!d || !(d in districtCharges)) return;
+    const etaMax = Number(f.getAll("districtEtaMax")[i]) || 0;
+    if (etaMax > 0) districtEtas[d] = { min: Math.min(Number(f.getAll("districtEtaMin")[i]) || etaMax, etaMax), max: etaMax,
+      unit: String(f.getAll("districtEtaUnit")[i]) === "hours" ? "hours" : "days" };
+    const free = Math.round((Number(f.getAll("districtFreeMin")[i]) || 0) * 100);
+    if (free > 0) districtFreeMins[d] = free;
+    const label = String(f.getAll("districtLabel")[i] ?? "").trim();
+    if (label) districtLabels[d] = label.slice(0, 128);
+  });
+  const defEtaMax = num(f, "defaultEtaMax");
   await saveSetting("shipping", {
     mode: str(f, "mode") || "auto_district",
-    options: zones.map((z) => ({ id: z.id, label: z.name, charge: z.charge })),
-    districtCharges, defaultCharge: taka(f, "defaultCharge"), freeDeliveryMin: taka(f, "freeDeliveryMin"),
+    options: zones.map(zoneOption),
+    districtCharges, districtEtas, districtFreeMins, districtLabels,
+    defaultCharge: taka(f, "defaultCharge"), freeDeliveryMin: taka(f, "freeDeliveryMin"),
+    defaultEta: defEtaMax > 0 ? { min: Math.min(num(f, "defaultEtaMin") || defEtaMax, defEtaMax), max: defEtaMax,
+      unit: str(f, "defaultEtaUnit") === "hours" ? "hours" : "days" } : { min: 2, max: 4, unit: "days" },
+    otherAreaLabel: str(f, "otherAreaLabel") || "Other areas",
     districtEnabled: f.get("districtEnabled") === "on", districtRequired: f.get("districtRequired") === "on",
     thanaEnabled: f.get("thanaEnabled") === "on", thanaRequired: f.get("thanaRequired") === "on",
   });
+  try { await saveSetting("checkout_field_order", normalizeCheckoutFieldOrder(JSON.parse(str(f, "checkoutFieldOrder") || "[]"))); } catch { /* keep previous */ }
   done("/admin/settings?tab=delivery");
 }
 export async function saveStorageSettings(f: FormData) {
