@@ -1,5 +1,11 @@
 @import "tailwindcss";
 @import "../theme/tokens.css";
+/* Slimmer bottom nav (52px cells, still ≥44px tap targets) — overrides
+   the token default so footer/sticky offsets stay in sync. */
+:root {
+  --bottom-nav-cell: 3.25rem;
+  --bottom-nav-h: calc(var(--bottom-nav-cell) + env(safe-area-inset-bottom));
+}
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* Radius scale (ASOS geometry): controls/cards <= 10px, panels 12px max.
    Overrides Tailwind defaults (xl was 12px, 2xl 16px) everywhere. */
@@ -50,14 +56,13 @@
 @layer base {
   html {
     scroll-behavior: smooth; -webkit-tap-highlight-color: transparent;
-    /* Anchors/focus never hide under the sticky header (mobile header
-       includes the search row). */
-    scroll-padding-top: calc(7.25rem + env(safe-area-inset-top));
-  }
-  @media (min-width: 768px) {
-    html { scroll-padding-top: calc(4.5rem + env(safe-area-inset-top)); }
+    /* Anchors/focus never hide under the sticky header (56px at every
+       width now that mobile search is an icon + overlay). */
+    scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
   }
   body {
+    /* Guard only: surfaces use container gutters, never 100vw widths. */
+    overflow-x: clip;
     background: var(--background); color: var(--foreground);
     font-family: var(--font-sans); font-size: var(--text-body);
     line-height: var(--leading-body);

@@ -31,11 +31,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           const Icon = ToneIcon[t.tone];
           return (
             <div key={t.id} role={t.tone === "danger" ? "alert" : "status"}
-              className={`animate-toast pointer-events-auto flex w-full max-w-md items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${toneCls[t.tone]}`}>
+              className={`animate-toast pointer-events-auto flex w-full max-w-[min(28rem,calc(100vw-2rem))] items-center gap-2.5 rounded-lg border px-4 py-3 text-sm font-medium shadow-lg ${toneCls[t.tone]}`}>
               <Icon size={18} aria-hidden className="flex-none" />
-              <p className="min-w-0 flex-1">{t.message}</p>
+              <p className="min-w-0 flex-1 break-words">{t.message}</p>
               <button type="button" aria-label="Dismiss" onClick={() => dismiss(t.id)}
-                className="grid min-h-11 min-w-11 flex-none place-items-center rounded-full hover:bg-background/50">
+                className="grid min-h-11 min-w-11 flex-none place-items-center rounded-md hover:bg-background/50">
                 <X size={16} />
               </button>
             </div>
@@ -70,7 +70,7 @@ export function FeedbackBanner({ show, message = "Saved.", tone = "success" }: {
       <Icon size={18} aria-hidden className="flex-none" />
       <p className="min-w-0 flex-1">{message}</p>
       <button type="button" aria-label="Dismiss" onClick={() => setVisible(false)}
-        className="grid min-h-11 min-w-11 flex-none place-items-center rounded-full hover:bg-background/50">
+        className="grid min-h-11 min-w-11 flex-none place-items-center rounded-md hover:bg-background/50">
         <X size={16} />
       </button>
     </div>

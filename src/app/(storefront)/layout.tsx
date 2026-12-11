@@ -10,7 +10,10 @@ import { CartDrawer } from "@/components/storefront/CartDrawer";
 import { loadStoreConfig } from "@/server/settings/load";
 import { getSetupState } from "@/server/db/migrate";
 import { buttonClasses, skipLinkCls } from "@/components/ui/classes";
-import { categoryTree } from "@/server/catalog/queries";
+import { categoryTree, popularSearches } from "@/server/catalog/queries";
+import { publishedPages } from "@/server/content/queries";
+import { normalizePhone } from "@/lib/phone";
+import { requireStaff } from "@/server/auth/session";
 import { ensureLegalPages } from "@/server/content/legal-seed";
 import { TrackingPixels } from "@/components/storefront/TrackingPixels";
 import { TrackingInit } from "@/components/storefront/TrackingInit";
@@ -39,8 +42,13 @@ export default async function StorefrontLayout({ children }: { children: React.R
       </main>
     );
   }
-  const [config, categories] = await Promise.all([
-    loadStoreConfig(), categoryTree().catch(() => []), ensureLegalPages(),
+  // Seed legal pages first (once per process) so the drawer Pages
+  // section lists them on the very first request too.
+  await ensureLegalPages();
+  const [config, categories, pages, popular, staff] = await Promise.all([
+    loadStoreConfig(), categoryTree().catch(() => []),
+    publishedPages().catch(() => []), popularSearches(8).catch(() => []),
+    requireStaff("staff").catch(() => null),
   ]);
   const slugById = new Map(categories.map((c) => [c.id, c.slug]));
   // Bag badge count mirrored in a cookie by CartProvider: rendering it
@@ -54,15 +62,19 @@ export default async function StorefrontLayout({ children }: { children: React.R
       {/* Suspense: Header reads useSearchParams for active nav state. */}
       <Suspense>
         <Header storeName={config.storeName}
+          pages={pages.map((p) => ({ slug: p.slug, title: p.title }))}
+          popular={popular} currencySymbol={config.currency.symbol} isAdmin={Boolean(staff)}
+          whatsappHref={config.storePhone
+            ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}` : null}
           categories={categories.map((c) => ({
             slug: c.slug, name: c.name, count: c.count,
             parentSlug: c.parentId ? (slugById.get(c.parentId) ?? null) : null,
           }))} />
       </Suspense>
-      <main id="main-content" tabIndex={-1}>{children}</main>
+      <main id="main-content" tabIndex={-1} className="min-w-0">{children}</main>
       <Footer />
       <BottomNav />
-      <CartDrawer />
+      <CartDrawer shipping={config.shipping} codEnabled={config.codEnabled} storePhone={config.storePhone} />
     </CartProvider>
   );
 }

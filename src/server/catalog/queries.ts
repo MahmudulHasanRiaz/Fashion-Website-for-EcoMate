@@ -258,7 +258,33 @@ const SEARCH_ORDER: Record<SearchSort, string> = {
   "price-high": "exact_sku DESC, p.price DESC",
   newest: "exact_sku DESC, p.created_at DESC",
 };
-/** FULLTEXT search with honest total + pagination; exact SKU always first. */
+/** Normalise a shopper query into search terms: punctuation stripped,
+ *  duplicates dropped, capped so a pasted paragraph cannot build a huge
+ *  boolean query. Pure — unit-tested. */
+export function searchTerms(q: string): string[] {
+  const seen = new Set<string>();
+  for (const raw of q.trim().toLowerCase().split(/\s+/)) {
+    const term = raw.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 40);
+    if (term && !seen.has(term)) seen.add(term);
+    if (seen.size >= 6) break;
+  }
+  return [...seen];
+}
+/** Boolean-mode FULLTEXT query. "all" requires every term (precise);
+ *  "any" matches at least one (forgiving fallback for natural queries
+ *  like "red eid dress for girls" that would otherwise zero-result). */
+export function booleanQueryFor(terms: string[], mode: "all" | "any"): string {
+  return terms.map((t) => `${mode === "all" ? "+" : ""}${t}*`).join(" ");
+}
+const escapeLike = (t: string) => t.replace(/[%_\\]/g, "\\$&");
+
+/**
+ * Forgiving search, honest total + pagination; exact SKU always first.
+ * Pass 1: FULLTEXT requiring every term. If that finds nothing (or the
+ * terms are too short for the FULLTEXT minimum token size), pass 2
+ * relaxes to any-term FULLTEXT, then to a LIKE scan over name/SKU so
+ * 1–2 character and partial-word queries still answer.
+ */
 export async function searchProductsPaged(
   q: string, opts: { page?: number; perPage?: number; sort?: SearchSort } = {},
 ): Promise<{ items: ProductSummary[]; total: number; page: number; pages: number }> {
@@ -266,23 +292,48 @@ export async function searchProductsPaged(
   const perPage = safePerPage(opts.perPage);
   const empty = { items: [], total: 0, page, pages: 1 };
   if (!isDbConfigured() || !q.trim()) return empty;
-  const terms = q.trim().split(/\s+/).map((t) => t.replace(/[^\p{L}\p{N}]/gu, "")).filter(Boolean);
+  const terms = searchTerms(q);
   if (terms.length === 0) return empty;
-  const booleanQuery = terms.map((t) => `+${t}*`).join(" ");
-  const match = sql`(p.sku = ${q.trim()} OR MATCH(p.name, p.sku, p.search_text) AGAINST (${booleanQuery} IN BOOLEAN MODE))`;
-  const [countRow] = await rows(sql`SELECT COUNT(*) AS total FROM products p WHERE p.status='published' AND ${match}`);
-  const total = Number(countRow?.total ?? 0);
-  if (total === 0) return empty;
-  const order = SEARCH_ORDER[opts.sort ?? "relevance"] ?? SEARCH_ORDER.relevance;
-  const r = await rows(sql`
-    SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock, c.name AS category_name,
-      (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
-      (p.sku = ${q.trim()}) AS exact_sku,
-      MATCH(p.name, p.sku, p.search_text) AGAINST (${booleanQuery} IN BOOLEAN MODE) AS score
-    FROM products p LEFT JOIN categories c ON c.id = p.category_id
-    WHERE p.status='published' AND ${match}
-    ORDER BY ${sql.raw(order)} LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`);
-  return { items: await enrichVariants(r.map(toSummary)), total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
+  const run = async (match: ReturnType<typeof sql>, score: ReturnType<typeof sql>) => {
+    const [countRow] = await rows(sql`SELECT COUNT(*) AS total FROM products p WHERE p.status='published' AND ${match}`);
+    const total = Number(countRow?.total ?? 0);
+    if (total === 0) return null;
+    const order = SEARCH_ORDER[opts.sort ?? "relevance"] ?? SEARCH_ORDER.relevance;
+    const r = await rows(sql`
+      SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock, c.name AS category_name,
+        (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
+        (p.sku = ${q.trim()}) AS exact_sku, ${score} AS score
+      FROM products p LEFT JOIN categories c ON c.id = p.category_id
+      WHERE p.status='published' AND ${match}
+      ORDER BY ${sql.raw(order)} LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`);
+    return { items: await enrichVariants(r.map(toSummary)), total, page, pages: Math.max(1, Math.ceil(total / perPage)) };
+  };
+  const fulltext = (mode: "all" | "any") => {
+    const bq = booleanQueryFor(terms, mode);
+    return run(
+      sql`(p.sku = ${q.trim()} OR MATCH(p.name, p.sku, p.search_text) AGAINST (${bq} IN BOOLEAN MODE))`,
+      sql`MATCH(p.name, p.sku, p.search_text) AGAINST (${bq} IN BOOLEAN MODE)`,
+    );
+  };
+  // Terms under 3 chars are below InnoDB's default FULLTEXT token size:
+  // skip straight to LIKE so "xl" / "s" still find products.
+  if (terms.every((t) => t.length >= 3)) {
+    const precise = await fulltext("all");
+    if (precise) return precise;
+    if (terms.length > 1) {
+      const relaxed = await fulltext("any");
+      if (relaxed) return relaxed;
+    }
+  }
+  const likeConds = terms.map((t) => {
+    const pat = `%${escapeLike(t)}%`;
+    return sql`(p.name LIKE ${pat} OR p.sku LIKE ${pat})`;
+  });
+  const liked = await run(
+    sql`(p.sku = ${q.trim()} OR ${sql.join(likeConds, sql` OR `)})`,
+    sql`0`,
+  );
+  return liked ?? empty;
 }
 export async function searchProducts(q: string, limit = 24): Promise<ProductSummary[]> {
   return (await searchProductsPaged(q, { perPage: limit })).items;
@@ -299,6 +350,60 @@ export async function popularSearches(limit = 8): Promise<string[]> {
     ];
     return [...new Set(terms)].slice(0, limit);
   } catch { return []; }
+}
+export interface CategorySuggestion { slug: string; name: string; count: number }
+export interface ProductSuggestion {
+  slug: string; name: string; image: string; price: number;
+  compareAtPrice: number | null; category: string;
+}
+export interface SearchSuggestions {
+  products: ProductSuggestion[]; categories: CategorySuggestion[]; popular: string[];
+}
+/** Rank categories for a query: exact/prefix beats word-prefix beats
+ *  substring; empty categories never suggested. Pure — unit-tested. */
+export function rankCategoryMatches(
+  cats: CategorySuggestion[], q: string, limit = 4,
+): CategorySuggestion[] {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return [];
+  const score = (name: string): number => {
+    const n = name.toLowerCase();
+    if (n === needle) return 0;
+    if (n.startsWith(needle)) return 1;
+    if (n.split(/\s+/).some((w) => w.startsWith(needle))) return 2;
+    if (n.includes(needle)) return 3;
+    return -1;
+  };
+  return cats
+    .filter((c) => c.count > 0)
+    .map((c) => ({ c, s: score(c.name) }))
+    .filter((x) => x.s >= 0)
+    .sort((a, b) => a.s - b.s || b.c.count - a.c.count || a.c.name.localeCompare(b.c.name))
+    .slice(0, limit)
+    .map((x) => x.c);
+}
+/** Live suggestions for the header search overlay/dropdown. Empty query
+ *  returns popular terms only; a query returns matching products (thumb +
+ *  price) and categories. Never throws — search chrome must not break. */
+export async function searchSuggestions(q: string): Promise<SearchSuggestions> {
+  const query = q.trim().slice(0, 80);
+  try {
+    if (!query) return { products: [], categories: [], popular: await popularSearches(8) };
+    const [result, cats] = await Promise.all([
+      searchProductsPaged(query, { perPage: 6 }),
+      categoryTree().catch(() => [] as CategoryNode[]),
+    ]);
+    return {
+      products: result.items.map((p) => ({
+        slug: p.slug, name: p.name, image: p.image, price: p.price,
+        compareAtPrice: p.compareAtPrice ?? null, category: p.category,
+      })),
+      categories: rankCategoryMatches(cats, query),
+      popular: [],
+    };
+  } catch {
+    return { products: [], categories: [], popular: [] };
+  }
 }
 export interface ProductDetail extends ProductSummary {
   description: string | null; shortDescription: string | null;

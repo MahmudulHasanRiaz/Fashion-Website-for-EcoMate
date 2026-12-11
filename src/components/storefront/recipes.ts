@@ -86,7 +86,7 @@ export const pageNumCls =
 export const pageNumCurrentCls =
   "grid min-h-11 min-w-11 place-items-center rounded-md bg-brand font-bold text-brand-foreground";
 
-/** Sticky shop toolbar offset: below the sticky header (mobile header
- *  includes the search row: 3.5rem bar + 3.25rem search). */
+/** Sticky shop toolbar offset: directly below the 56px sticky header
+ *  (mobile search is an icon + overlay, no second header row). */
 export const toolbarStickyCls =
-  "sticky top-[calc(6.75rem+env(safe-area-inset-top))] z-(--z-toolbar) -mx-4 border-b border-border bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 md:top-[calc(3.5rem+env(safe-area-inset-top))] lg:mx-0 lg:rounded-lg lg:border lg:px-2";
+  "sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-(--z-toolbar) -mx-4 border-b border-border bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:mx-0 lg:rounded-lg lg:border lg:px-2";
