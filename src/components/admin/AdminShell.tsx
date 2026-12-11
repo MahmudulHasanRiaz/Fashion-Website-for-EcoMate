@@ -12,6 +12,14 @@ import { confirmLeaveUnsaved } from "./guarded-form";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { skipLinkCls } from "@/components/ui/classes";
 
+/** ThemeToggle is a 44px button; in a 17px icon column it overflowed onto
+ *  the "Appearance" label. Pin it to the icon column and stretch its hit
+ *  area over the whole (relative) row instead. */
+const appearanceToggleCls =
+  "w-[17px] !min-w-0 shrink-0 hover:!bg-transparent active:!bg-transparent " +
+  "after:absolute after:inset-0 after:rounded-md after:content-[''] " +
+  "focus-visible:!outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring";
+
 const ICONS: Record<string, typeof LayoutDashboard> = {
   "/admin": LayoutDashboard, "/admin/orders": ShoppingCart, "/admin/products": Boxes,
   "/admin/customers": Users, "/admin/taxonomy": FolderTree, "/admin/content": FileText,
@@ -76,9 +84,9 @@ export function AdminShell({ children, notice, user }: {
           <Link href="/" title="View store" className="flex min-h-11 items-center justify-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10 lg:justify-start lg:py-1.5">
             <ExternalLink size={17} className="shrink-0" /><span className="hidden lg:inline">View store</span>
           </Link>
-          <div className="flex min-h-11 items-center justify-center gap-2.5 px-2 text-sm font-medium lg:min-h-10 lg:justify-start">
-            <span className="grid w-[17px] shrink-0 place-items-center"><ThemeToggle /></span>
-            <span className="hidden lg:inline">Appearance</span>
+          <div className="relative flex min-h-11 items-center justify-center gap-2.5 rounded-md px-2 text-sm font-medium hover:bg-surface lg:min-h-10 lg:justify-start">
+            <ThemeToggle className={appearanceToggleCls} />
+            <span className="hidden min-w-0 truncate lg:inline">Appearance</span>
           </div>
           <button type="button" onClick={signOut} disabled={signingOut}
             title="Sign out"
@@ -123,19 +131,20 @@ export function AdminShell({ children, notice, user }: {
                 <Link key={href} href={href} onClick={() => setMoreOpen(false)}
                   aria-current={isActive(href) ? "page" : undefined}
                   className={`flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium focus-visible:outline-2 focus-visible:outline-ring ${isActive(href) ? "bg-surface font-semibold shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-surface"}`}>
-                  <Icon size={17} />{label}
+                  <Icon size={17} className="shrink-0" /><span className="min-w-0 truncate">{label}</span>
                 </Link>
               ))}
               <Link href="/" onClick={() => setMoreOpen(false)}
                 className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-                <ExternalLink size={17} className="shrink-0" />View store
+                <ExternalLink size={17} className="shrink-0" /><span className="min-w-0 truncate">View store</span>
               </Link>
-              <div className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium">
-                <span className="grid w-[17px] shrink-0 place-items-center"><ThemeToggle /></span>Appearance
+              <div className="relative flex min-h-11 min-w-0 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium hover:bg-surface">
+                <ThemeToggle className={appearanceToggleCls} />
+                <span className="min-w-0 flex-1 truncate">Appearance</span>
               </div>
               <button type="button" onClick={signOut} disabled={signingOut}
                 className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 text-left font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60">
-                <LogOut size={17} />{signingOut ? "Signing out..." : "Sign out"}
+                <LogOut size={17} className="shrink-0" /><span className="min-w-0 truncate">{signingOut ? "Signing out..." : "Sign out"}</span>
               </button>
             </nav>
           </div>

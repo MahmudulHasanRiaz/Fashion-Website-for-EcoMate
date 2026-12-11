@@ -14,6 +14,13 @@ import { maskPhone } from "@/lib/validate";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Orders" };
 
+/** Native date controls ignore bg/text tokens for their picker glyph and
+ *  segment text unless color-scheme matches the theme — without this the
+ *  calendar icon/placeholder render light-on-dark and look washed out. */
+const dateInputCls =
+  `${inputCls} min-w-0 tabular-nums [color-scheme:light] dark:[color-scheme:dark] ` +
+  "[&::-webkit-calendar-picker-indicator]:cursor-pointer dark:[&::-webkit-calendar-picker-indicator]:opacity-90";
+
 const PAYMENT_STATUSES = [
   { value: "unpaid", label: "Unpaid" },
   { value: "pending_verification", label: "Pending verification" },
@@ -71,10 +78,10 @@ export default async function OrdersPage({ searchParams }: {
           <SearchableSelect name="payment" defaultValue={payment} placeholder="All payments" options={PAYMENT_STATUSES} />
         </Field>
         <Field label="From" className={filterFieldCls}>
-          <input name="from" type="date" defaultValue={from} className={`${inputCls} tabular-nums`} />
+          <input name="from" type="date" defaultValue={from} className={dateInputCls} />
         </Field>
         <Field label="To" className={filterFieldCls}>
-          <input name="to" type="date" defaultValue={to} className={`${inputCls} tabular-nums`} />
+          <input name="to" type="date" defaultValue={to} className={dateInputCls} />
         </Field>
       </form>
       <div className="mb-2 flex items-center justify-between gap-2">

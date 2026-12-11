@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -416,7 +417,7 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
           className="relative ml-auto hidden min-w-0 max-w-sm flex-1 md:block lg:ml-3 lg:w-56 lg:flex-none xl:w-72">
           <label htmlFor="header-search" className="sr-only">Search products</label>
           <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input id="header-search" name="q" type="search" autoComplete="off" value={desktopQuery}
+          <input id="header-search" name="q" type="text" inputMode="search" enterKeyHint="search" autoComplete="off" value={desktopQuery}
             onChange={(e) => setDesktopQuery(e.target.value)}
             placeholder="Search products, brands, SKU" className={searchInputCls} />
           {desktopQuery && (
@@ -461,7 +462,7 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
       </div>
 
       {/* Mobile search overlay: icon in header, full-screen sheet. */}
-      {searchOpen && (
+      {searchOpen && createPortal(
         <div className="fixed inset-0 z-(--z-dialog) flex flex-col bg-background md:hidden"
           role="dialog" aria-modal="true" aria-label="Search">
           <form method="get" action="/search" role="search"
@@ -470,10 +471,10 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
             <div className="relative min-w-0 flex-1">
               <label htmlFor="search-overlay-input" className="sr-only">Search products</label>
               <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input ref={overlayInputRef} id="search-overlay-input" name="q" type="search"
+              <input ref={overlayInputRef} id="search-overlay-input" name="q" type="text" inputMode="search" enterKeyHint="search"
                 autoComplete="off" autoFocus value={overlayQuery}
                 onChange={(e) => setOverlayQuery(e.target.value)}
-                placeholder="Search products, brands, SKU"
+                placeholder="Search products"
                 className={`${searchInputCls} h-11`} />
               {overlayQuery && (
                 <button type="button" aria-label="Clear search"
@@ -495,12 +496,11 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
               onNavigate={() => setSearchOpen(false)}
               onClearRecent={() => { try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch { /* ignore */ } setRecent([]); }} />
           </div>
-        </div>
-      )}
+        </div>, document.body)}
 
       {/* Mobile drawer: pinned shortcuts, collapsed category accordion,
           then a tidy Pages section. No counts, search box or clutter. */}
-      {menuOpen && (
+      {menuOpen && createPortal(
         <div className="fixed inset-0 z-(--z-drawer) lg:hidden">
           <button type="button" aria-label="Close menu" tabIndex={-1}
             className="animate-fade absolute inset-0 bg-black/55" onClick={() => setMenuOpen(false)} />
@@ -592,8 +592,7 @@ export function Header({ storeName, categories, pages = [], popular = [], curren
               <ThemeToggle variant="segmented" />
             </div>
           </div>
-        </div>
-      )}
+        </div>, document.body)}
     </header>
   );
 }

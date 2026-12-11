@@ -46,7 +46,7 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
         <input placeholder={`Search ${title.toLowerCase()}`} aria-label={`Search ${title.toLowerCase()}`}
           className={`${compactInput} mt-2`} data-facet-search={name} />
       )}
-      <ul className="mt-2 max-h-60 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-facet-list={name}>
+      <ul className="mt-2 max-h-60 space-y-0.5 overflow-y-auto scroll-pb-2 pb-1 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-facet-list={name}>
         {facets.map((f) => (
           <li key={f.slug} data-facet-item={f.name.toLowerCase()}>
             <label className={rowCls}>
@@ -71,7 +71,7 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
       </div>
       <details open>
         <summary className={summaryCls}>Category<span aria-hidden className="text-muted-foreground">▾</span></summary>
-        <ul className="mt-2 max-h-80 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <ul className="mt-2 max-h-80 space-y-0.5 overflow-y-auto scroll-pb-2 pb-1 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <li>
             <label className={rowCls}>
               <input type="radio" className="h-5 w-5 shrink-0" name="category" value="" defaultChecked={!current.category} />
@@ -135,7 +135,7 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
       {colours.length > 0 && (
         <details open className="border-t border-border pt-4">
           <summary className={summaryCls}>Colour<span aria-hidden className="text-muted-foreground">▾</span></summary>
-          <ul className="mt-2 max-h-60 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ul className="mt-2 max-h-60 space-y-0.5 overflow-y-auto scroll-pb-2 pb-1 pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {colours.map((c) => {
               const hex = swatchColour(c.value);
               return (
@@ -216,9 +216,12 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
       {typeof current.sort === "string" && current.sort ? <input type="hidden" name="sort" value={current.sort} /> : null}
       {current.view === "list" ? <input type="hidden" name="view" value="list" /> : null}
       {current.sale ? <input type="hidden" name="sale" value="1" /> : null}
-      <div className="sticky bottom-0 flex gap-2 bg-background pb-1 pt-2 lg:static">
-        <button className={buttonClasses("primary", "!h-10 min-w-0 flex-1 rounded-md")}>Apply filters</button>
-        <a href={clearHref} className={buttonClasses("outline", "!h-10 shrink-0 rounded-md")}>Clear all</a>
+      {/* Sticky action bar: full-bleed with a top edge so rows scrolling
+          beneath read as covered, not overlapped; the scroll container's
+          scroll-pb-24 (ShopFilters) lets the last row clear this bar. */}
+      <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t border-border bg-background px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_24px_rgb(0_0_0/0.08)] lg:static lg:mx-0 lg:border-0 lg:px-0 lg:pb-1 lg:pt-2 lg:shadow-none">
+        <button className={buttonClasses("primary", "!h-10 min-w-0 flex-1 whitespace-nowrap rounded-md !px-4")}>Apply filters</button>
+        <a href={clearHref} className={buttonClasses("outline", "!h-10 flex-none shrink-0 whitespace-nowrap rounded-md !px-4")}>Clear all</a>
       </div>
       <script dangerouslySetInnerHTML={{ __html: `
         document.querySelectorAll('[data-facet-search]').forEach(function(inp){

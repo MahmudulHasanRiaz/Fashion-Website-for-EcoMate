@@ -46,8 +46,9 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   const { add, wishlist, toggleWishlist, currencySymbol } = useCart();
   const router = useRouter();
   // Canonical size order (S, M, L, XL…), not SQL alphabetical (L, M, S, XL).
-  // Size is NOT preselected when there is a real choice (wrong-size COD
-  // orders); single-size / no-size products resolve immediately.
+  // Size and colour are NOT preselected when there is a real choice
+  // (wrong-size / wrong-colour COD orders); a single size / single colour
+  // (or none) resolves immediately.
   const sortedVariants = useMemo(() => sortVariantsBySize(product.variants), [product]);
   const sizes = useMemo(
     () => sortSizes([...new Set(product.variants.map((v) => v.size).filter(Boolean))] as string[]),
@@ -58,10 +59,16 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
     [sortedVariants],
   );
   const initial = useMemo(() => initialVariantChoice(sortedVariants), [sortedVariants]);
+  const colourRequired = colours.length > 1;
   const [size, setSize] = useState<string | null>(initial.size);
-  const [colour, setColour] = useState<string | null>(initial.colour);
+  // initialVariantChoice preselects the first colour; override so a real
+  // colour choice starts unselected, exactly like size. A single colour
+  // (initial.colour) still auto-resolves.
+  const [colour, setColour] = useState<string | null>(colourRequired ? null : initial.colour);
   const [sizePrompt, setSizePrompt] = useState(false);
+  const [colourPrompt, setColourPrompt] = useState(false);
   const sizeGroupRef = useRef<HTMLDivElement>(null);
+  const colourGroupRef = useRef<HTMLDivElement>(null);
   const [qty, setQty] = useState(1);
   const [img, setImg] = useState(0);
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -72,7 +79,11 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   // Exact combination only — never fall back to a different variant.
   const variant = findVariant(product.variants, size, colour);
   const pendingSize = initial.sizeRequired && !size;
-  const comboMissing = product.variants.length > 0 && !variant && !pendingSize;
+  const pendingColour = colourRequired && !colour;
+  const pendingChoice = pendingSize || pendingColour;
+  const pendingLabel =
+    pendingSize && pendingColour ? "size and colour" : pendingSize ? "size" : "colour";
+  const comboMissing = product.variants.length > 0 && !variant && !pendingChoice;
   const inStock = variant ? variantInStock(variant) : false;
   const anyInStock = product.variants.some(variantInStock);
   const range = useMemo(() => priceRange(sortedVariants), [sortedVariants]);
@@ -122,12 +133,17 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
     setImg(i);
     galleryRef.current?.scrollTo({ left: i * galleryRef.current.clientWidth, behavior: "smooth" });
   };
-  /** Returns true when the item went in; prompts for size otherwise. */
+  /** Returns true when the item went in; prompts for the missing
+   *  size and/or colour (highlight + scroll + focus) otherwise. */
   const addToBag = (el: HTMLElement | null): boolean => {
-    if (pendingSize) {
-      setSizePrompt(true);
-      sizeGroupRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      sizeGroupRef.current
+    if (pendingChoice) {
+      if (pendingSize) setSizePrompt(true);
+      if (pendingColour) setColourPrompt(true);
+      // Size group sits above colour: scroll to the first missing choice;
+      // the other stays highlighted so it is the obvious next tap.
+      const target = pendingSize ? sizeGroupRef.current : colourGroupRef.current;
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      target
         ?.querySelector<HTMLElement>("button:not(:disabled)")
         ?.focus({ preventScroll: true });
       return false;
@@ -164,6 +180,17 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
     : range && range.min !== range.max
       ? `${formatMoney(range.min, currencySymbol)} – ${formatMoney(range.max, currencySymbol)}`
       : formatMoney(range?.min ?? product.price, currencySymbol);
+  // Sticky bar is one compact row: a price range collapses to "from …"
+  // there (full range stays by the title) so long prices never squeeze
+  // the buttons or wrap their labels.
+  const stickyPrice = variant
+    ? formatMoney(variant.price * qty, currencySymbol)
+    : range && range.min !== range.max
+      ? `from ${formatMoney(range.min, currencySymbol)}`
+      : priceLabel;
+  const stickyMeta = pendingChoice
+    ? `Select ${pendingLabel}`
+    : [size, colour].filter(Boolean).join(" · ") || product.name;
   const deliveryLines = deliverySummaryLines(info.shipping, {
     codEnabled: info.codEnabled,
     format: (poisha) => formatMoney(poisha, currencySymbol),
@@ -301,10 +328,10 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
         </p>
         <p
           role="status"
-          className={`mt-2 text-sm font-medium tabular-nums ${pendingSize ? "text-muted-foreground" : inStock ? "text-success" : "text-danger"}`}
+          className={`mt-2 text-sm font-medium tabular-nums ${pendingChoice ? "text-muted-foreground" : inStock ? "text-success" : "text-danger"}`}
         >
-          {pendingSize
-            ? "Select your size below"
+          {pendingChoice
+            ? `Select your ${pendingLabel} below`
             : comboMissing
               ? "This size and colour combination is not available. Please choose another size or colour."
               : inStock
@@ -320,7 +347,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
             className={`mt-5 ${sizePrompt && pendingSize ? "-mx-2 rounded-md p-2 ring-2 ring-warning" : ""}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold" id="pdp-size-label">
+              <p className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]" id="pdp-size-label">
                 Size{size ? `: ${size}` : initial.sizeRequired ? " — please select" : ""}
               </p>
               {info.sizeChart ? (
@@ -374,10 +401,18 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
         )}
 
         {colours.length > 0 && (
-          <div className="mt-5">
-            <p className="text-sm font-semibold" id="pdp-colour-label">
-              Colour{colour ? `: ${colour}` : ""}
+          <div
+            ref={colourGroupRef}
+            className={`mt-5 ${colourPrompt && pendingColour ? "-mx-2 rounded-md p-2 ring-2 ring-warning" : ""}`}
+          >
+            <p className="text-sm font-semibold [overflow-wrap:anywhere]" id="pdp-colour-label">
+              Colour{colour ? `: ${colour}` : colourRequired ? " — please select" : ""}
             </p>
+            {colourPrompt && pendingColour ? (
+              <p role="alert" className="mt-1 text-sm font-semibold text-warning">
+                Please select a colour first
+              </p>
+            ) : null}
             <div
               className="mt-2 flex flex-wrap gap-2"
               role="group"
@@ -398,6 +433,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
                     title={c}
                     onClick={() => {
                       setColour(c);
+                      setColourPrompt(false);
                       setQty(1);
                     }}
                     className={`grid h-11 w-11 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed ${state === "out-of-stock" ? "opacity-50" : ""}`}
@@ -463,7 +499,10 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
           <button
             disabled={ctaDisabled}
             onClick={(e) => addToBag(e.currentTarget)}
-            className={buttonClasses("outline", "min-w-32 flex-1")}
+            className={buttonClasses(
+              "outline",
+              `min-w-32 flex-1 whitespace-nowrap !px-3 ${ctaLabel.length > 12 ? "!text-xs" : ""}`,
+            )}
           >
             <ShoppingBag size={16} aria-hidden className="shrink-0" />
             {ctaLabel}
@@ -471,7 +510,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
           <button
             disabled={ctaDisabled}
             onClick={(e) => orderNow(e.currentTarget)}
-            className={buttonClasses("primary", "min-w-32 flex-1")}
+            className={buttonClasses("primary", "min-w-32 flex-1 whitespace-nowrap !px-3")}
           >
             <Zap size={16} aria-hidden className="shrink-0" />
             {!anyInStock ? "Out of stock" : "Order now"}
@@ -588,35 +627,42 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
         </div>
       </div>
 
-      {/* Sticky mobile add-to-bag (above bottom nav, hides when main CTA visible) */}
+      {/* Sticky mobile add-to-bag (above bottom nav, hides when main CTA
+          visible). One compact row at any width: price block shrinks its
+          meta line first, both buttons share the rest equally, labels
+          never wrap (fluid size + icons only when there is room). */}
       {!ctaVisible && (
-        <div className="fixed inset-x-0 bottom-(--bottom-nav-h) z-(--z-sticky) border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur md:hidden print:hidden">
-          <div className="flex items-center gap-2.5">
-            <p className="min-w-0 shrink">
-              <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                {pendingSize
-                  ? "Select size"
-                  : [size, colour].filter(Boolean).join(" · ") || product.name}
+        <div className="fixed inset-x-0 bottom-(--bottom-nav-h) z-(--z-sticky) border-t border-border bg-background/95 px-3 py-2 backdrop-blur md:hidden print:hidden">
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 shrink" title={stickyMeta}>
+              <span className="block max-w-28 truncate text-xs leading-tight text-muted-foreground">
+                {stickyMeta}
               </span>
-              <span className="block font-bold leading-tight tabular-nums">
-                {variant ? formatMoney(variant.price * qty, currencySymbol) : priceLabel}
+              <span className="block whitespace-nowrap font-bold leading-tight tabular-nums text-[clamp(0.8125rem,4vw,1rem)]">
+                {stickyPrice}
               </span>
             </p>
             <button
               disabled={ctaDisabled}
               onClick={(e) => addToBag(e.currentTarget)}
-              className={buttonClasses("outline", "min-w-0 flex-1 px-3")}
+              className={buttonClasses(
+                "outline",
+                "min-w-0 flex-1 basis-0 whitespace-nowrap !gap-1.5 !px-2 !text-[clamp(0.75rem,3.7vw,0.875rem)]",
+              )}
             >
-              <ShoppingBag size={16} aria-hidden className="shrink-0" />
-              Add to bag
+              <ShoppingBag size={15} aria-hidden className="hidden shrink-0 min-[420px]:block" />
+              {!anyInStock ? "Out of stock" : "Add to bag"}
             </button>
             <button
               disabled={ctaDisabled}
               onClick={(e) => orderNow(e.currentTarget)}
-              className={buttonClasses("primary", "min-w-0 flex-1 px-3")}
+              className={buttonClasses(
+                "primary",
+                "min-w-0 flex-1 basis-0 whitespace-nowrap !gap-1.5 !px-2 !text-[clamp(0.75rem,3.7vw,0.875rem)]",
+              )}
             >
-              <Zap size={16} aria-hidden className="shrink-0" />
-              Order now
+              <Zap size={15} aria-hidden className="hidden shrink-0 min-[420px]:block" />
+              {!anyInStock ? "Out of stock" : "Order now"}
             </button>
           </div>
         </div>

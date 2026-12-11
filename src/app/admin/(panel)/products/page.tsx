@@ -59,11 +59,15 @@ export default async function ProductsPage({ searchParams }: {
   return (
     <div>
       <PageHeader title="Products">
-        {hasDemo
-          ? <form action={removeDemoData}><ConfirmButton label="Remove demo data" confirmLabel="Remove all demo data"
-              title="Remove all demo data?" body="Demo products, categories and content are removed. Your own data is not touched." /></form>
-          : isOwner ? <DemoDataButton returnTo="/admin/products" /> : null}
-        <Link href="/admin/products/new" className={btnCls}>New product</Link>
+        {/* Actions wrap as whole buttons below the title on narrow screens:
+            never squeezed, never label-wrapped mid-button. */}
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>*]:shrink-0 [&_button]:whitespace-nowrap">
+          {hasDemo
+            ? <form action={removeDemoData}><ConfirmButton label="Remove demo data" confirmLabel="Remove all demo data"
+                title="Remove all demo data?" body="Demo products, categories and content are removed. Your own data is not touched." /></form>
+            : isOwner ? <DemoDataButton returnTo="/admin/products" /> : null}
+          <Link href="/admin/products/new" className={`${btnCls} shrink-0 whitespace-nowrap`}>New product</Link>
+        </div>
       </PageHeader>
       <SavedBanner saved={saved} />
       <DemoBanner demo={demo} />

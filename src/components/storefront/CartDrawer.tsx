@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { MessageCircle, Minus, Plus, Trash2, Truck, X } from "lucide-react";
+import { ChevronDown, Info, MessageCircle, Minus, Plus, Trash2, Truck, X } from "lucide-react";
 import { useCart } from "@/features/cart/CartProvider";
 import { formatMoney } from "@/lib/money";
 import { buttonClasses, iconButtonCls } from "@/components/ui/classes";
@@ -10,7 +10,6 @@ import { FreeDeliveryProgress } from "./FreeDeliveryProgress";
 import type { ShippingConfig } from "@/commerce/shipping";
 import { deliverySummaryLines, whatsappHelpUrl } from "@/features/checkout/ux";
 import { useUndoRemove } from "@/features/checkout/use-undo-remove";
-import { qtyBtnCls, qtyCountCls } from "./recipes";
 
 /** Bag drawer as a proper modal dialog: role/aria-modal, Esc, focus trap,
  *  scroll lock, slide-in animation (reduced-motion safe via tokens). */
@@ -46,6 +45,7 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
     `Hi, I need help with my bag (${units} item${units === 1 ? "" : "s"}, subtotal ${formatMoney(subtotal, currencySymbol)})`,
   );
   const panelRef = useRef<HTMLElement>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   useEffect(() => {
     if (!drawerOpen) return;
@@ -130,78 +130,40 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
             />
           ) : (
             items.map((i) => (
-              <div
-                key={i.variantId}
-                className="flex gap-3 border-b border-border py-3 last:border-b-0"
-              >
-                <Link
-                  href={`/product/${i.slug}`}
-                  onClick={() => setDrawerOpen(false)}
+              <div key={i.variantId} className="flex gap-3 border-b border-border py-2.5 last:border-b-0">
+                <Link href={`/product/${i.slug}`} onClick={() => setDrawerOpen(false)}
                   aria-label={i.name}
-                  className="product-image relative w-16 shrink-0 overflow-hidden rounded-md bg-surface"
-                >
-                  {i.image ? (
-                    <img
-                      src={i.image}
-                      alt=""
-                      className="absolute inset-0 h-full w-full object-cover"
-                    />
-                  ) : null}
+                  className="product-image relative w-14 shrink-0 self-start overflow-hidden rounded-md bg-surface">
+                  {i.image ? <img src={i.image} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
                 </Link>
-                <div className="min-w-0 flex-1">
-                  <Link
-                    href={`/product/${i.slug}`}
-                    onClick={() => setDrawerOpen(false)}
-                    className="block text-sm font-medium leading-snug hover:underline"
-                  >
-                    <span className="line-clamp-2 [overflow-wrap:anywhere]">{i.name}</span>
-                  </Link>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>
-                      {[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" · ") ||
-                        i.sku}
-                    </span>
-                    <Link
-                      href={`/product/${i.slug}`}
-                      onClick={() => setDrawerOpen(false)}
-                      className="inline-flex min-h-8 items-center font-semibold text-foreground underline underline-offset-2"
-                    >
-                      Change
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <div className="flex items-start gap-2">
+                    <Link href={`/product/${i.slug}`} onClick={() => setDrawerOpen(false)}
+                      className="min-w-0 flex-1 text-sm font-medium leading-snug hover:underline">
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">{i.name}</span>
                     </Link>
+                    <p className="shrink-0 text-sm font-bold tabular-nums">{formatMoney(i.price * i.qty, currencySymbol)}</p>
+                  </div>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                    <span>{[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" \u00b7 ") || i.sku}</span>
+                    <Link href={`/product/${i.slug}`} onClick={() => setDrawerOpen(false)}
+                      className="inline-flex min-h-7 items-center font-semibold text-foreground underline underline-offset-2">Change</Link>
+                    {i.qty > 1 ? <span className="tabular-nums">{formatMoney(i.price, currencySymbol)} each</span> : null}
                   </p>
-                  <p className="mt-1 text-sm font-bold tabular-nums">
-                    {formatMoney(i.price * i.qty, currencySymbol)}
-                    {i.qty > 1 ? (
-                      <span className="ml-1 font-normal text-muted-foreground">
-                        ({formatMoney(i.price, currencySymbol)} each)
-                      </span>
-                    ) : null}
-                  </p>
-                  <div className="mt-2 flex items-center gap-2">
-                    <button
-                      aria-label={`Decrease quantity of ${i.name}`}
-                      onClick={() => updateQty(i.variantId, i.qty - 1)}
-                      className={qtyBtnCls}
-                    >
-                      <Minus size={16} />
+                  <div className="mt-auto flex items-center gap-1.5 pt-1">
+                    <button aria-label={`Decrease quantity of ${i.name}`} onClick={() => updateQty(i.variantId, i.qty - 1)}
+                      className="grid h-9 w-9 place-items-center rounded-md border border-border-strong transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                      <Minus size={15} />
                     </button>
-                    <span className={qtyCountCls} aria-label={`Quantity ${i.qty}`}>
-                      {i.qty}
-                    </span>
-                    <button
-                      aria-label={`Increase quantity of ${i.name}`}
-                      disabled={i.qty >= 99}
+                    <span className="min-w-6 text-center text-sm font-semibold tabular-nums" aria-label={`Quantity ${i.qty}`}>{i.qty}</span>
+                    <button aria-label={`Increase quantity of ${i.name}`} disabled={i.qty >= 99}
                       onClick={() => updateQty(i.variantId, Math.min(99, i.qty + 1))}
-                      className={qtyBtnCls}
-                    >
-                      <Plus size={16} />
+                      className="grid h-9 w-9 place-items-center rounded-md border border-border-strong transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">
+                      <Plus size={15} />
                     </button>
-                    <button
-                      aria-label={`Remove ${i.name} from bag`}
-                      onClick={() => removeWithUndo(i.variantId)}
-                      className="ml-auto grid h-11 w-11 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-danger-surface hover:text-danger focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      <Trash2 size={16} />
+                    <button aria-label={`Remove ${i.name} from bag`} onClick={() => removeWithUndo(i.variantId)}
+                      className="ml-auto grid h-9 w-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-danger-surface hover:text-danger focus-visible:outline-2 focus-visible:outline-ring">
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 </div>
@@ -238,22 +200,30 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
               <span>Subtotal</span>
               <span className="font-bold">{formatMoney(subtotal, currencySymbol)}</span>
             </p>
-            <ul className="mt-2 space-y-1 text-xs tabular-nums text-muted-foreground">
-              {deliveryLines.map((line) => (
-                <li key={line} className="flex items-start gap-1.5">
-                  <Truck size={13} aria-hidden className="mt-0.5 shrink-0" />
-                  <span>{line}</span>
-                </li>
-              ))}
-              {!shipping && freeDeliveryMin > 0 && subtotal < freeDeliveryMin ? (
-                <li className="flex items-start gap-1.5">
-                  <Truck size={13} aria-hidden className="mt-0.5 shrink-0" />
-                  <span>
-                    Free delivery on orders over {formatMoney(freeDeliveryMin, currencySymbol)}
-                  </span>
-                </li>
-              ) : null}
-            </ul>
+            {deliveryLines.length > 0 ? (
+              <div className="mt-1.5">
+                <button type="button" aria-expanded={infoOpen} aria-controls="bag-delivery-info"
+                  onClick={() => setInfoOpen((v) => !v)}
+                  className="flex min-h-9 w-full items-center gap-1.5 rounded-md text-left text-xs tabular-nums text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                  <Truck size={13} aria-hidden className="shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{deliveryLines[0]}</span>
+                  {deliveryLines.length > 1 ? (
+                    <span className="flex shrink-0 items-center gap-0.5 font-semibold">
+                      <Info size={13} aria-hidden /> Details
+                      <ChevronDown size={13} aria-hidden className={`transition-transform ${infoOpen ? "rotate-180" : ""}`} />
+                    </span>
+                  ) : null}
+                </button>
+                {infoOpen && deliveryLines.length > 1 ? (
+                  <ul id="bag-delivery-info" className="space-y-1 pb-1 pl-5 text-xs tabular-nums text-muted-foreground">
+                    {deliveryLines.slice(1).map((line) => <li key={line}>{line}</li>)}
+                    {!shipping && freeDeliveryMin > 0 && subtotal < freeDeliveryMin ? (
+                      <li>Free delivery on orders over {formatMoney(freeDeliveryMin, currencySymbol)}</li>
+                    ) : null}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
             <Link
               href="/checkout"
               onClick={() => setDrawerOpen(false)}

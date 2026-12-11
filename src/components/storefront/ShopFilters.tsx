@@ -49,13 +49,13 @@ export function ShopFilters({ activeCount, toolbar, children }: {
           className="animate-fade fixed inset-0 z-(--z-drawer) bg-black/55 lg:hidden" />
       )}
       <aside ref={panelRef} aria-label="Filters"
-        className={`fixed inset-y-0 left-0 z-(--z-drawer) flex h-dvh w-[min(86vw,22rem)] flex-col bg-background shadow-lg transition-transform duration-(--motion-base) motion-reduce:transition-none lg:sticky lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:top-20 lg:z-auto lg:h-auto lg:max-h-[calc(100svh-6rem)] lg:w-auto lg:max-w-none lg:translate-x-0 lg:self-start lg:overflow-y-auto lg:bg-transparent lg:shadow-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+        className={`fixed inset-y-0 left-0 z-(--z-drawer) flex h-dvh scroll-pb-24 lg:scroll-pb-6 w-[min(86vw,22rem)] flex-col bg-background shadow-lg transition-transform duration-(--motion-base) motion-reduce:transition-none lg:sticky lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:top-20 lg:z-auto lg:h-auto lg:max-h-[calc(100svh-6rem)] lg:w-auto lg:max-w-none lg:translate-x-0 lg:self-start lg:overflow-y-auto lg:bg-transparent lg:shadow-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
           open ? "visible translate-x-0" : "invisible -translate-x-full lg:visible"}`}>
         <div className="flex shrink-0 items-center justify-between border-b border-border px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:hidden">
           <p className="font-bold">Filters{activeCount > 0 ? <span className="tabular-nums"> ({activeCount} active)</span> : null}</p>
           <button data-autofocus aria-label="Close filters" onClick={() => setOpen(false)} className={iconButtonCls}><X size={18} /></button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:overflow-visible lg:p-0 lg:pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto scroll-pb-24 p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] lg:scroll-pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:overflow-visible lg:p-0 lg:pr-1">
           {children}
         </div>
       </aside>

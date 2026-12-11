@@ -48,13 +48,36 @@ export interface GatewayOption {
   instructions: string | null;
 }
 export type CheckoutPrefill = Partial<CheckoutDraft>;
+/** Contact/address fields a prefill note may claim, with shopper wording. */
+const PREFILL_FIELDS = ["name", "phone", "district", "thana", "address"] as const;
+type PrefillField = (typeof PREFILL_FIELDS)[number];
+const PREFILL_LABELS: Record<PrefillField, string> = {
+  name: "name",
+  phone: "mobile number",
+  district: "district",
+  thana: "thana",
+  address: "address",
+};
+/** Fields actually shown for this shipping config — never claim a hidden one. */
+function visiblePrefillFields(shipping: ShippingConfig): PrefillField[] {
+  return PREFILL_FIELDS.filter(
+    (f) =>
+      (f !== "district" || shipping.districtEnabled) && (f !== "thana" || shipping.thanaEnabled),
+  );
+}
+/** Visible fields checkout cannot be placed without (mirrored in checkout/page.tsx). */
+function requiredPrefillFields(shipping: ShippingConfig): PrefillField[] {
+  return visiblePrefillFields(shipping).filter(
+    (f) =>
+      (f !== "district" || shipping.districtRequired) && (f !== "thana" || shipping.thanaRequired),
+  );
+}
 export function CheckoutForm({
   shipping,
   codEnabled,
   gateways,
   prefill,
   storePhone,
-  signedIn,
 }: {
   shipping: ShippingConfig;
   codEnabled: boolean;
@@ -62,7 +85,6 @@ export function CheckoutForm({
   /** Signed-in default address / profile from the server (checkout page). */
   prefill?: CheckoutPrefill;
   storePhone?: string;
-  signedIn?: boolean;
 }) {
   const { items, subtotal, clear, reprice, hydrated, currencySymbol } = useCart();
   const router = useRouter();
@@ -97,13 +119,22 @@ export function CheckoutForm({
   // Guest draft / last-used details fill only fields the account prefill
   // left empty (and only while still empty, so typing is never clobbered).
   const draftLoaded = useRef(false);
+  // Fields the on-device draft/last-used details actually filled (server
+  // prefill wins per field), so the prefill note claims only those.
+  const [localPrefillFields, setLocalPrefillFields] = useState<PrefillField[]>([]);
+  const [prefillChecked, setPrefillChecked] = useState(false);
   useEffect(() => {
     if (draftLoaded.current) return;
     draftLoaded.current = true;
+    let done = false;
     const raf = requestAnimationFrame(() => {
+      done = true;
       try {
         const local = parseDraft(
           localStorage.getItem(CHECKOUT_DRAFT_KEY) ?? localStorage.getItem(CHECKOUT_LAST_USED_KEY),
+        );
+        setLocalPrefillFields(
+          visiblePrefillFields(shipping).filter((f) => local[f].trim() && !prefill?.[f]?.trim()),
         );
         const merged = mergePrefill(prefill, local);
         setName((v) => v || merged.name);
@@ -115,9 +146,17 @@ export function CheckoutForm({
           setOptionId((v) => (prefill?.optionId ? v : merged.optionId));
       } catch {
         /* private mode: checkout still works without a draft */
+      } finally {
+        setPrefillChecked(true);
       }
     });
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      // StrictMode remount before the frame ran: allow the retry to load.
+      if (!done) {
+        cancelAnimationFrame(raf);
+        draftLoaded.current = false;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Persist the draft (contact/address only — serializeDraft allowlists
@@ -207,6 +246,15 @@ export function CheckoutForm({
     !shipping.districtEnabled ||
     Boolean(district);
   const total = subtotal - discount + (deliveryKnown ? delivery : 0);
+  // Single wording for every total on this page (top summary, sticky bar,
+  // below-form summary, payment cards, CTA): "+ delivery" until the
+  // district prices it, then "incl. delivery" / "incl. free delivery".
+  const totalQualifier = !deliveryKnown
+    ? "+ delivery"
+    : delivery === 0
+      ? "incl. free delivery"
+      : "incl. delivery";
+  const totalLabel = `Total ${formatMoney(total, currencySymbol)} ${totalQualifier}`;
   const gateway = gateways.find((g) => g.id === gatewayId);
   const inputCls = (field?: CheckoutField) =>
     `${sharedInputCls} ${field && errors[field] ? "border-danger ring-2 ring-danger/30" : ""}`;
@@ -231,7 +279,7 @@ export function CheckoutForm({
   });
   const whatsapp = whatsappHelpUrl(
     storePhone,
-    `Hi, I need help with my checkout (${items.reduce((n, i) => n + i.qty, 0)} items, total ${formatMoney(total, currencySymbol)})`,
+    `Hi, I need help with my checkout (${items.reduce((n, i) => n + i.qty, 0)} items, ${totalLabel.toLowerCase()})`,
   );
   const checkoutTracked = useRef(false);
   useEffect(() => {
@@ -457,9 +505,31 @@ export function CheckoutForm({
     );
   const thanaOptions = district ? THANAS[district] : undefined;
   const units = items.reduce((n, i) => n + i.qty, 0);
-  const totalLabel = deliveryKnown
-    ? `Total ${formatMoney(total, currencySymbol)} incl. ${delivery === 0 ? "free " : ""}delivery`
-    : `Total ${formatMoney(total, currencySymbol)} + delivery charge`;
+  // Prefill note: claim only fields a source actually filled. A saved
+  // address is claimed only when address fields came from the account;
+  // name/mobile alone is "your account"; on-device details are named as
+  // such; nothing filled (or draft not checked yet) shows no note.
+  const serverPrefillFields = visiblePrefillFields(shipping).filter((f) => prefill?.[f]?.trim());
+  const requiredFields = requiredPrefillFields(shipping);
+  const serverLabel = serverPrefillFields.some(
+    (f) => f === "district" || f === "thana" || f === "address",
+  )
+    ? "your saved address"
+    : "your account";
+  const fieldList = (fields: PrefillField[]) => fields.map((f) => PREFILL_LABELS[f]).join(", ");
+  const prefillNote = !prefillChecked
+    ? null
+    : serverPrefillFields.length > 0 && localPrefillFields.length > 0
+      ? `Prefilled: ${fieldList(serverPrefillFields)} from ${serverLabel} · ${fieldList(localPrefillFields)} from this device — please check`
+      : serverPrefillFields.length > 0
+        ? requiredFields.every((f) => serverPrefillFields.includes(f))
+          ? `Prefilled from ${serverLabel} — please check`
+          : `Prefilled from ${serverLabel}: ${fieldList(serverPrefillFields)} — please check`
+        : localPrefillFields.length > 0
+          ? requiredFields.every((f) => localPrefillFields.includes(f))
+            ? "Restored your saved details from this device — please check"
+            : `Restored from this device: ${fieldList(localPrefillFields)} — please check`
+          : null;
   const deliveryHint = deliveryLines[0] ?? "";
   const etaHint = deliveryLines.find((l) => l.startsWith("Usually")) ?? "";
   const itemLine = (i: (typeof items)[number]) => (
@@ -498,18 +568,18 @@ export function CheckoutForm({
           <dd className="font-medium">−{formatMoney(discount, currencySymbol)}</dd>
         </div>
       )}
-      <div className="flex justify-between">
-        <dt className="text-muted-foreground">Delivery</dt>
-        <dd className="font-medium">
+      <div className="flex justify-between gap-3">
+        <dt className="text-muted-foreground">Delivery charge</dt>
+        <dd className="text-right font-medium">
           {!deliveryKnown
-            ? "After district"
+            ? "+ delivery"
             : delivery === 0
-              ? "Free"
+              ? "Free delivery"
               : formatMoney(delivery, currencySymbol)}
         </dd>
       </div>
-      <div className="flex justify-between border-t border-border pt-1.5 font-bold">
-        <dt>{deliveryKnown ? "Total incl. delivery" : "Total + delivery charge"}</dt>
+      <div className="flex justify-between gap-3 border-t border-border pt-1.5 font-bold">
+        <dt>Total {totalQualifier}</dt>
         <dd>{formatMoney(total, currencySymbol)}</dd>
       </div>
     </dl>
@@ -524,12 +594,12 @@ export function CheckoutForm({
       <div className="space-y-5">
         {/* Compact expandable summary — visible, one tap to inspect. */}
         <details className="rounded-md border border-border bg-surface lg:hidden">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-3.5 py-2 text-sm [&::-webkit-details-marker]:hidden">
             <span className="font-semibold">
               Order summary · {units} item{units === 1 ? "" : "s"}
             </span>
-            <span className="flex shrink-0 items-center gap-1.5 font-bold tabular-nums">
-              {formatMoney(total, currencySymbol)}
+            <span className="ml-auto flex items-center gap-1.5 text-right font-bold tabular-nums">
+              {totalLabel}
               <span aria-hidden className="text-muted-foreground">
                 ▾
               </span>
@@ -542,10 +612,12 @@ export function CheckoutForm({
         </details>
 
         <section>
-          <div className="flex items-baseline justify-between gap-3">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <h2 className="text-base font-bold">Your details</h2>
-            {signedIn ? (
-              <span className="text-xs text-muted-foreground">Prefilled from your account</span>
+            {prefillNote ? (
+              <span aria-live="polite" className="min-w-0 text-xs text-muted-foreground">
+                {prefillNote}
+              </span>
             ) : null}
           </div>
           <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
@@ -626,7 +698,7 @@ export function CheckoutForm({
                     {optionId === o.id ? <Check size={16} /> : null}
                   </span>
                   <span className="font-bold">
-                    {o.charge === 0 ? "Free" : formatMoney(o.charge, currencySymbol)}
+                    {o.charge === 0 ? "Free delivery" : formatMoney(o.charge, currencySymbol)}
                   </span>
                 </label>
               ))}
@@ -743,8 +815,7 @@ export function CheckoutForm({
                 <span className="min-w-0 flex-1">
                   Cash on delivery
                   <span className="block text-xs font-normal tabular-nums text-muted-foreground">
-                    Pay {formatMoney(total, currencySymbol)}
-                    {deliveryKnown ? " incl. delivery" : " + delivery charge"} at your door
+                    Pay {formatMoney(total, currencySymbol)} {totalQualifier} at your door
                   </span>
                 </span>
                 <span aria-hidden className="grid w-4 shrink-0 place-items-center">
@@ -788,7 +859,7 @@ export function CheckoutForm({
               ) : null}
               <p className="mt-2 tabular-nums">
                 Send <span className="font-bold">{formatMoney(total, currencySymbol)}</span>
-                {deliveryKnown ? " (incl. delivery)" : ""} to {gateway.name}{" "}
+                {deliveryKnown ? ` (${totalQualifier})` : ""} to {gateway.name}{" "}
                 {gateway.accountType ?? ""}:
               </p>
               {!deliveryKnown ? (
@@ -867,10 +938,16 @@ export function CheckoutForm({
               {error}
             </p>
           ) : null}
-          <button disabled={busy} className={buttonClasses("primary", "h-12 w-full text-base")}>
+          <button
+            disabled={busy}
+            className={buttonClasses(
+              "primary",
+              "min-h-12 h-auto w-full px-4 py-2.5 text-center text-[15px] leading-tight tabular-nums sm:text-base",
+            )}
+          >
             {busy
               ? "Placing order..."
-              : `Place order · ${formatMoney(total, currencySymbol)}${deliveryKnown ? "" : " + delivery"}`}
+              : `Place order · ${formatMoney(total, currencySymbol)} ${totalQualifier}`}
           </button>
           <p className="mt-2 text-center text-xs text-muted-foreground">
             {codEnabled && payment === "cod"

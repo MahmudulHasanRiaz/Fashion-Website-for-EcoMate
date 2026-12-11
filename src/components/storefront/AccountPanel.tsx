@@ -433,28 +433,30 @@ export function AccountPanel() {
   return (
     <div className="mx-auto max-w-5xl py-5 sm:py-8">
       {/* Compact profile header */}
-      <header className={`${cardCls} flex items-center gap-3.5 sm:gap-4`}>
+      <header className={`${cardCls} flex min-w-0 items-center gap-3 sm:gap-4`}>
         {user.image ? (
-          <img src={user.image} alt="" className="h-14 w-14 shrink-0 rounded-lg object-cover sm:h-16 sm:w-16" />
+          <img src={user.image} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover sm:h-16 sm:w-16" />
         ) : (
-          <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-brand text-lg font-bold text-brand-foreground sm:h-16 sm:w-16 sm:text-xl">
+          <span aria-hidden className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-brand text-base font-bold text-brand-foreground sm:h-16 sm:w-16 sm:text-xl">
             {initials(user.name, user.email)}
           </span>
         )}
+        {/* Long name/email wrap (breaking unbroken strings) — never
+            truncated, clipped or overflowing, even at 360px. */}
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold leading-tight tracking-tight sm:text-xl">
+          <h1 className="text-lg font-bold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-xl">
             {user.name || "My account"}
           </h1>
-          <p className="truncate text-sm text-muted-foreground [overflow-wrap:anywhere]">{user.email}</p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {displayPhone ? <span className="tabular-nums">{displayPhone}</span> : null}
+          <p className="mt-0.5 text-sm leading-snug text-muted-foreground [overflow-wrap:anywhere]">{user.email}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {displayPhone ? <span className="min-w-0 tabular-nums [overflow-wrap:anywhere]">{displayPhone}</span> : null}
             {roleLabel(user.role) ? (
-              <span className="rounded-md bg-surface px-1.5 py-0.5 font-semibold text-foreground">
+              <span className="max-w-full rounded-md bg-surface px-1.5 py-0.5 font-semibold text-foreground [overflow-wrap:anywhere]">
                 {roleLabel(user.role)}
               </span>
             ) : null}
             {user.emailVerified ? (
-              <span className="inline-flex items-center gap-1 font-medium text-success">
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium text-success">
                 <ShieldCheck size={13} aria-hidden /> Email verified
               </span>
             ) : null}
@@ -753,7 +755,7 @@ export function AccountPanel() {
               </div>
               <div>
                 <label htmlFor="profile-email" className={labelCls}>Email</label>
-                <input id="profile-email" value={user.email} disabled className={inputCls} />
+                <input id="profile-email" value={user.email} title={user.email} disabled className={inputCls} />
                 <p className="mt-1 text-xs text-muted-foreground">
                   {user.emailVerified ? "Verified. " : ""}To change your email, contact us.
                 </p>
