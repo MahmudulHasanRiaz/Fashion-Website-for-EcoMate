@@ -56,13 +56,15 @@
   --tap-target: 2.75rem;
   --radius-sm: 0.375rem;
   --radius-md: 0.625rem;
-  --radius-lg: 0.875rem;
-  --radius-xl: 1.25rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.625rem;
   --radius-full: 9999px;
   --shadow-sm: 0 1px 2px rgb(19 23 34 / 0.08);
   --shadow-md: 0 8px 24px -8px rgb(19 23 34 / 0.22);
   --shadow-lg: 0 24px 48px -16px rgb(19 23 34 / 0.32);
+  --z-bottomnav: 30;
   --z-sticky: 40;
+  --bottom-nav-h: calc(3.5rem + env(safe-area-inset-bottom));
   --z-dropdown: 60;
   --z-drawer: 70;
   --z-dialog: 80;

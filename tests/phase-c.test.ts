@@ -131,7 +131,7 @@ describe("phase C surface wiring", () => {
   it("bottom nav has a Bag item with badge", () => {
     const nav = read("src/components/storefront/BottomNav.tsx");
     expect(nav).toContain("Bag");
-    expect(nav).toContain("grid-cols-6");
+    expect(nav).toContain("grid-cols-5");
   });
   it("footer has legal links, copyright, no coming-soon", () => {
     const footer = read("src/components/storefront/Footer.tsx");

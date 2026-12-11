@@ -49,7 +49,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   const total = subtotal - discount + (deliveryKnown ? delivery : 0);
   const gateway = gateways.find((g) => g.id === gatewayId);
   const inputCls = (field?: CheckoutField) =>
-    `mt-1 ${sharedInputCls} ${field && errors[field] ? "border-danger ring-2 ring-danger/30" : ""}`;
+    `${sharedInputCls} ${field && errors[field] ? "border-danger ring-2 ring-danger/30" : ""}`;
   const fieldError = (field: CheckoutField) =>
     errors[field] ? <p id={`checkout-${field}-error`} role="alert" className="mt-1 text-sm font-medium text-danger">{errors[field]}</p> : null;
   const cardCls = (selected: boolean) =>
@@ -182,7 +182,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   );
   const thanaOptions = district ? THANAS[district] : undefined;
   return (
-    <form ref={formRef} onSubmit={submit} noValidate className="grid gap-8 pb-24 lg:grid-cols-[1fr_380px] lg:pb-0">
+    <form ref={formRef} onSubmit={submit} noValidate className="grid gap-6 pb-40 md:pb-28 lg:grid-cols-[1fr_380px] lg:gap-8 lg:pb-0">
       <div className="space-y-6">
         <section>
           <h2 className="font-bold">Your details</h2>
@@ -368,7 +368,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
         <p className="mt-2 hidden text-center text-xs text-muted-foreground lg:block">Cash on delivery all over Bangladesh</p>
       </aside>
       {/* Mobile sticky total + CTA — always visible while filling the form. */}
-      <div className="fixed inset-x-0 bottom-0 z-(--z-sticky) border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+      <div className="fixed inset-x-0 bottom-(--bottom-nav-h) z-(--z-sticky) border-t border-border bg-background px-4 py-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
         {error ? <p role="alert" className="mb-2 text-sm font-medium text-danger">{error}</p> : null}
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <p className="min-w-0">

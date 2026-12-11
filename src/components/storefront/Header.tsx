@@ -40,7 +40,7 @@ export function Header({ storeName, categories }: { storeName: string; categorie
   const searchInputCls = "min-h-11 w-full rounded-full border border-border-strong bg-background py-2 pl-9 pr-4 text-base placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/40";
 
   return (
-    <header className="sticky top-0 z-(--z-sticky) border-b border-border bg-background/90 backdrop-blur print:hidden">
+    <header className="sticky top-0 z-(--z-sticky) pt-[env(safe-area-inset-top)] border-b border-border bg-background/90 backdrop-blur print:hidden">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-1 px-3 sm:gap-2 sm:px-4">
         <button aria-label="Open menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}
           className={`${iconButtonCls} lg:hidden`} title="Menu"><Menu size={20} /></button>
@@ -66,9 +66,6 @@ export function Header({ storeName, categories }: { storeName: string; categorie
           </div>
         </form>
         <div className="ml-auto flex items-center md:ml-0">
-          <ThemeToggle />
-          <Link href="/search" aria-label="Search" title="Search" aria-current={pathname === "/search" ? "page" : undefined}
-            className={`${iconCls(pathname === "/search")} md:hidden`}><Search size={20} /></Link>
           <Link href="/wishlist" aria-label="Wishlist" title="Wishlist" aria-current={pathname === "/wishlist" ? "page" : undefined}
             className={`${iconCls(pathname === "/wishlist")} hidden !w-auto grid-flow-col gap-1.5 px-2.5 md:grid`}>
             <Heart size={20} /><span className={labelCls}>Wishlist</span>
@@ -84,13 +81,21 @@ export function Header({ storeName, categories }: { storeName: string; categorie
           </button>
         </div>
       </div>
+      <form method="get" action="/search" role="search" className="px-3 pb-2 md:hidden">
+        <label htmlFor="header-search-mobile" className="sr-only">Search products</label>
+        <div className="relative">
+          <Search size={17} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <input id="header-search-mobile" name="q" type="search" autoComplete="off"
+            placeholder="Search products, brands, SKU" className={searchInputCls} />
+        </div>
+      </form>
 
       {menuOpen && (
         <div className="fixed inset-0 z-(--z-drawer) lg:hidden">
           <button aria-label="Close menu" tabIndex={-1} className="animate-fade absolute inset-0 bg-black/55" onClick={() => setMenuOpen(false)} />
           <div ref={menuRef} role="dialog" aria-modal="true" aria-label="Menu"
             className="animate-fade absolute inset-y-0 left-0 flex w-[min(86vw,22rem)] max-w-full flex-col overflow-x-hidden overflow-y-auto bg-background shadow-lg">
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
               <p className="min-w-0 flex-1 truncate font-bold">{storeName}</p>
               <button data-autofocus aria-label="Close menu" onClick={() => setMenuOpen(false)} className={`${iconButtonCls} shrink-0`}><X size={19} /></button>
             </div>
@@ -131,6 +136,7 @@ export function Header({ storeName, categories }: { storeName: string; categorie
               <Link href="/wishlist" className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 hover:bg-surface"><Heart size={17} aria-hidden /> Wishlist</Link>
               <Link href="/orders" className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 hover:bg-surface"><ShoppingBag size={17} aria-hidden /> Track order</Link>
               <Link href="/contact" className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 hover:bg-surface"><ChevronRight size={17} aria-hidden /> Contact us</Link>
+              <div className="flex min-h-11 items-center gap-2.5 rounded-lg px-3"><ThemeToggle /><span>Appearance</span></div>
             </nav>
           </div>
         </div>

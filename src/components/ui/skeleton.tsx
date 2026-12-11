@@ -1,5 +1,5 @@
 export function Skeleton({ className = "" }: { className?: string }) {
-  return <div aria-hidden className={`animate-pulse rounded-md bg-surface motion-reduce:animate-none ${className}`} />;
+  return <div aria-hidden className={`animate-pulse rounded-md bg-surface-hover motion-reduce:animate-none ${className}`} />;
 }
 export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
   return (
@@ -28,7 +28,7 @@ export function PageSkeleton({ label = "Loading" }: { label?: string }) {
 export function HomeSkeleton() {
   return (
     <div role="status" aria-label="Loading home" className="mx-auto max-w-7xl px-4 py-4">
-      <Skeleton className="min-h-[400px] w-full rounded-2xl sm:min-h-[440px] md:min-h-[62svh]" />
+      <Skeleton className="-mx-4 min-h-[320px] w-[calc(100%+2rem)] rounded-none sm:mx-0 sm:min-h-[400px] sm:w-full sm:rounded-lg md:min-h-[56svh]" />
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}
       </div>

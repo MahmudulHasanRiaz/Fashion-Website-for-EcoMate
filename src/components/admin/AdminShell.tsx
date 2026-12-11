@@ -57,7 +57,7 @@ export function AdminShell({ children, notice, user }: {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-16 shrink-0 flex-col border-r border-border p-2 md:flex lg:w-56 lg:p-4 print:hidden">
+      <aside className="sticky top-0 hidden h-svh w-16 overflow-y-auto shrink-0 flex-col border-r border-border p-2 md:flex lg:w-56 lg:p-4 print:hidden">
         <p className="px-2 text-center text-base font-bold lg:text-left"><span className="lg:hidden" aria-hidden>S</span><span className="hidden lg:inline">Store Admin</span></p>
         <nav className="mt-6 flex flex-col gap-1 text-sm" aria-label="Admin">
           {items.map(({ href, label, Icon }) => (

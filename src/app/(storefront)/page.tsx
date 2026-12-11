@@ -47,33 +47,32 @@ export default async function HomePage() {
 
       {promo ? (
         <Link href={promo.link || "/shop"}
-          className="mt-4 flex min-h-11 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-xl bg-accent px-4 py-3 text-center text-sm font-semibold text-accent-foreground transition-colors duration-(--motion-fast) hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          className="-mx-4 flex min-h-9 flex-wrap items-center justify-center gap-x-3 gap-y-0.5 bg-accent px-4 py-1.5 text-center text-[13px] font-semibold text-accent-foreground sm:mx-0 sm:mt-3 sm:rounded-md transition-colors duration-(--motion-fast) hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <span>{promo.title}</span>
           {promo.body ? <span className="font-normal opacity-90">{promo.body}</span> : null}
         </Link>
       ) : null}
 
-      <section aria-label="Why shop with us" className="mt-4 grid grid-cols-2 gap-2 md:mt-6 md:gap-3 lg:grid-cols-4">
+      <section aria-label="Why shop with us"
+        className="mt-3 grid grid-cols-2 divide-x divide-border border-y border-border md:mt-5 md:grid-cols-4">
         {trust.map(({ Icon, title, body }) => (
-          <div key={title} className="flex items-start gap-2.5 rounded-xl border border-border bg-surface/60 p-3">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-success-surface text-success">
-              <Icon size={18} aria-hidden />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-bold leading-tight">{title}</span>
-              <span className="mt-0.5 block text-xs text-muted-foreground">{body}</span>
+          <div key={title} className="flex items-center gap-2 px-2.5 py-2.5">
+            <Icon size={16} aria-hidden className="shrink-0 text-muted-foreground" />
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-[13px] font-semibold">{title}</span>
+              <span className="block truncate text-[11px] text-muted-foreground">{body}</span>
             </span>
           </div>
         ))}
       </section>
 
       {roots.length > 0 && (
-        <section className="mt-8 md:mt-12">
+        <section className="mt-6 md:mt-10">
           <SectionHeading title="Shop by category" href="/shop" />
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-6">
             {roots.map((c) => (
               <Link key={c.id} href={`/shop?category=${c.slug}`}
-                className="group relative aspect-[4/5] overflow-hidden rounded-xl bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                className="group relative aspect-square overflow-hidden rounded-lg bg-surface sm:aspect-[4/5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 {c.image ? (
                   <img src={c.image} alt="" loading="lazy" decoding="async"
                     className="absolute inset-0 h-full w-full object-cover transition-transform duration-(--motion-slow) group-hover:scale-105 motion-reduce:transform-none" />
@@ -82,7 +81,7 @@ export default async function HomePage() {
                     style={{ background: "linear-gradient(150deg, color-mix(in srgb, var(--brand) 42%, #000000), color-mix(in srgb, var(--accent) 55%, #000000))" }} />
                 )}
                 <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
-                <span className="absolute inset-x-0 bottom-0 p-3 text-white">
+                <span className="absolute inset-x-0 bottom-0 p-2 text-white sm:p-3">
                   <span className="block font-bold leading-tight">{c.name}</span>
                   <span className="block text-xs text-white/85">{c.count} {c.count === 1 ? "product" : "products"}</span>
                 </span>
@@ -93,7 +92,7 @@ export default async function HomePage() {
       )}
 
       {!hasProducts && (
-        <section className="mt-8 md:mt-12">
+        <section className="mt-6 md:mt-10">
           <EmptyState title="No products yet"
             body={`${config.storeName} is getting ready. Message us and we will tell you when the first collection lands.`}
             actionHref="/contact" actionLabel="Contact us" />
@@ -101,7 +100,7 @@ export default async function HomePage() {
       )}
 
       {featured.items.length > 0 && (
-        <section className="mt-8 md:mt-12">
+        <section className="mt-6 md:mt-10">
           <SectionHeading title="Featured" href="/shop?sort=featured" />
           <div className="mt-4"><ProductRail products={featured.items} label="Featured products" /></div>
         </section>
@@ -124,7 +123,7 @@ export default async function HomePage() {
       ))}
 
       {newest.items.length > 0 && (
-        <section className="mt-8 md:mt-12">
+        <section className="mt-6 md:mt-10">
           <SectionHeading title="New in" href="/shop?sort=newest" />
           <div className={`mt-4 ${PRODUCT_GRID}`}>
             {newest.items.map((p) => <ProductCard key={p.id} product={p} />)}
@@ -133,7 +132,7 @@ export default async function HomePage() {
       )}
 
       {bestSellers.items.length > 0 && (
-        <section className="mt-8 md:mt-12">
+        <section className="mt-6 md:mt-10">
           <SectionHeading title="Best sellers" href="/shop?sort=best-selling" />
           <div className="mt-4"><ProductRail products={bestSellers.items} label="Best selling products" /></div>
         </section>

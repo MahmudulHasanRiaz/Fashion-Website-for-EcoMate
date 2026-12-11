@@ -34,7 +34,7 @@ export function HeroCarousel({ slides, storeName, fallbackImages }: {
   }, [effective.length]);
 
   return (
-    <section aria-label="Featured" className="relative mt-4 overflow-hidden rounded-2xl">
+    <section aria-label="Featured" className="relative -mx-4 overflow-hidden sm:mx-0 sm:mt-4 sm:rounded-lg">
       <div ref={trackRef}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -42,7 +42,7 @@ export function HeroCarousel({ slides, storeName, fallbackImages }: {
         }}
         className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {effective.map((slide, i) => (
-          <div key={slide.id} className="relative grid min-h-[400px] w-full shrink-0 snap-center place-items-center overflow-hidden text-center sm:min-h-[440px] md:min-h-[62svh]">
+          <div key={slide.id} className="relative grid min-h-[320px] w-full shrink-0 snap-center place-items-center overflow-hidden text-center sm:min-h-[400px] md:min-h-[56svh]">
             {slide.image ? (
               <>
                 <img src={slide.image} alt="" fetchPriority={i === 0 ? "high" : undefined}
@@ -52,23 +52,16 @@ export function HeroCarousel({ slides, storeName, fallbackImages }: {
               </>
             ) : (
               <div aria-hidden className="absolute inset-0"
-                style={{ background: "linear-gradient(135deg, color-mix(in srgb, var(--brand) 38%, #000000) 0%, color-mix(in srgb, var(--accent) 52%, #000000) 100%)" }}>
-                <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10" />
-                <div className="absolute -bottom-24 -left-10 h-72 w-72 rounded-full bg-black/15" />
-                <div className="absolute right-[18%] top-[22%] h-16 w-16 rounded-full border-2 border-white/25" />
+                style={{ background: "linear-gradient(135deg, #26262b 0%, color-mix(in srgb, var(--accent) 34%, #17171b) 100%)" }}>
               </div>
             )}
-            <div className="relative z-10 max-w-2xl px-5 py-10 text-white md:py-14">
+            <div className="relative z-10 max-w-2xl px-5 py-8 text-white md:py-14">
               {i === 0
                 ? <h1 className="text-display font-bold drop-shadow-sm">{slide.title}</h1>
                 : <p className="text-display font-bold drop-shadow-sm">{slide.title}</p>}
               {slide.body ? <p className="mx-auto mt-3 max-w-md text-base text-white/90">{slide.body}</p> : null}
               <div className="mt-6 flex flex-wrap justify-center gap-3">
                 <Link href={slide.link || "/shop"} className={buttonClasses("accent", "px-7")}>Shop now</Link>
-                <Link href="/shop?sale=1"
-                  className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/60 px-6 text-sm font-semibold text-white backdrop-blur transition-colors duration-(--motion-fast) hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
-                  View sale
-                </Link>
               </div>
             </div>
           </div>

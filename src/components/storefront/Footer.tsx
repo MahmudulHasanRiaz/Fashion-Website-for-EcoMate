@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { normalizePhone } from "@/lib/phone";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
-const linkCls = "flex min-h-10 items-center rounded-md transition-colors duration-(--motion-fast) hover:text-brand hover:underline focus-visible:outline-2 focus-visible:outline-ring";
+const linkCls = "flex min-h-9 items-center rounded-md transition-colors duration-(--motion-fast) hover:text-brand hover:underline focus-visible:outline-2 focus-visible:outline-ring";
 
 async function enabledGatewayNames(): Promise<string[]> {
   try {
@@ -38,9 +38,9 @@ export async function Footer() {
     ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}` : null;
   const year = new Date().getFullYear();
   return (
-    <footer className="mt-10 border-t border-border bg-surface/50 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:mt-16 md:pb-0 print:hidden">
-      <div className="mx-auto grid max-w-7xl gap-x-8 gap-y-6 px-4 py-7 text-sm sm:grid-cols-2 md:gap-y-10 md:py-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
-        <div>
+    <footer className="mt-10 border-t border-border bg-surface/50 pb-(--bottom-nav-h) md:mt-16 md:pb-0 print:hidden">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-6 gap-y-6 px-4 py-7 text-sm md:gap-y-10 md:py-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+        <div className="col-span-2 lg:col-span-1">
           <p className="font-display text-lg font-bold">{config.storeName}</p>
           <p className="mt-2 max-w-xs text-muted-foreground">
             Fashion for everyone, delivered all over Bangladesh{config.codEnabled ? " — cash on delivery" : ""}.
@@ -58,17 +58,17 @@ export async function Footer() {
               </a>
             ) : null}
             {config.storeAddress ? (
-              <p className="flex min-h-11 items-center gap-2"><MapPin size={15} aria-hidden className="shrink-0" /> {config.storeAddress}</p>
+              <p className="flex min-h-9 items-center gap-2"><MapPin size={15} aria-hidden className="shrink-0" /> {config.storeAddress}</p>
             ) : null}
             {config.openingHours ? (
-              <p className="flex min-h-11 items-center gap-2"><Clock size={15} aria-hidden className="shrink-0" /> {config.openingHours}</p>
+              <p className="flex min-h-9 items-center gap-2"><Clock size={15} aria-hidden className="shrink-0" /> {config.openingHours}</p>
             ) : null}
           </div>
           {socials.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {socials.map((s) => (
                 <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`${config.storeName} on ${s.label}`}
-                  className="inline-flex min-h-11 items-center rounded-full border border-border-strong px-4 font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                  className="inline-flex min-h-9 items-center rounded-md border border-border-strong px-3 text-xs font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                   {s.label}
                 </a>
               ))}
@@ -80,14 +80,14 @@ export async function Footer() {
           </div>
         </div>
         <nav aria-label="Shop" className="flex flex-col">
-          <p className="font-semibold">Shop</p>
+          <p className="mb-1 text-xs font-bold uppercase tracking-wider">Shop</p>
           {roots.map((c) => <Link key={c.id} href={`/shop?category=${c.slug}`} className={linkCls}>{c.name}</Link>)}
           <Link href="/shop" className={linkCls}>Shop all</Link>
           <Link href="/shop?sale=1" className={`${linkCls} font-semibold text-accent`}>Sale</Link>
           <Link href="/search" className={linkCls}>Search</Link>
         </nav>
         <nav aria-label="Help" className="flex flex-col">
-          <p className="font-semibold">Help</p>
+          <p className="mb-1 text-xs font-bold uppercase tracking-wider">Help</p>
           <Link href="/orders" className={linkCls}>Track order</Link>
           <Link href="/contact" className={linkCls}>Contact us</Link>
           <Link href="/account" className={linkCls}>My account</Link>
@@ -96,7 +96,7 @@ export async function Footer() {
           {otherPages.map((p) => <Link key={p.id} href={`/pages/${p.slug}`} className={linkCls}>{p.title}</Link>)}
         </nav>
         <nav aria-label="Policies" className="flex flex-col">
-          <p className="font-semibold">Policies</p>
+          <p className="mb-1 text-xs font-bold uppercase tracking-wider">Policies</p>
           {LEGAL_PAGES.map((p) => <Link key={p.slug} href={`/pages/${p.slug}`} className={linkCls}>{p.title}</Link>)}
         </nav>
       </div>

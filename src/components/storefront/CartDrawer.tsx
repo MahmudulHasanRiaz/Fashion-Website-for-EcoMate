@@ -39,13 +39,13 @@ export function CartDrawer() {
   }, [drawerOpen, setDrawerOpen]);
 
   if (!drawerOpen) return null;
-  const qtyBtn = "grid min-h-11 min-w-11 place-items-center rounded-full border border-border-strong transition-colors duration-(--motion-fast) hover:bg-surface active:bg-surface-hover";
+  const qtyBtn = "grid h-10 w-10 place-items-center rounded-md border border-border-strong transition-colors duration-(--motion-fast) hover:bg-surface active:bg-surface-hover";
   return (
     <div className="fixed inset-0 z-(--z-drawer)">
       <button aria-label="Close bag" tabIndex={-1} className="animate-fade absolute inset-0 bg-black/55" onClick={() => setDrawerOpen(false)} />
       <aside ref={panelRef} role="dialog" aria-modal="true" aria-label="Shopping bag"
-        className="animate-drawer absolute right-0 top-0 flex h-full w-full max-w-sm flex-col bg-background shadow-lg">
-        <div className="flex items-center justify-between border-b border-border p-4">
+        className="animate-drawer absolute right-0 top-0 flex h-dvh w-[min(92vw,24rem)] flex-col bg-background shadow-lg">
+        <div className="flex shrink-0 items-center justify-between border-b border-border px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
           <h2 className="text-lg font-bold">Your bag ({items.length})</h2>
           <button data-autofocus aria-label="Close" onClick={() => setDrawerOpen(false)} className={iconButtonCls}><X size={19} /></button>
         </div>
@@ -69,7 +69,7 @@ export function CartDrawer() {
                   <span className="min-w-6 text-center text-sm font-semibold" aria-label={`Quantity ${i.qty}`}>{i.qty}</span>
                   <button aria-label={`Increase quantity of ${i.name}`} onClick={() => updateQty(i.variantId, i.qty + 1)} className={qtyBtn}><Plus size={15} /></button>
                   <button aria-label={`Remove ${i.name} from bag`} onClick={() => remove(i.variantId)}
-                    className="ml-auto grid min-h-11 min-w-11 place-items-center rounded-full text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-danger-surface hover:text-danger"><Trash2 size={17} /></button>
+                    className="ml-auto grid h-10 w-10 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-danger-surface hover:text-danger"><Trash2 size={17} /></button>
                 </div>
               </div>
             </div>

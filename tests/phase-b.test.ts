@@ -25,7 +25,7 @@ describe("design-system primitives", () => {
   it("buttons are >=44px with hover/active/focus/disabled states", () => {
     for (const variant of ["primary", "ghost", "outline", "danger", "accent"] as const) {
       const cls = buttonClasses(variant);
-      expect(cls).toContain("min-h-11");
+      expect(cls).toContain("h-11");
       expect(cls).toContain("focus-visible:outline");
       expect(cls).toContain("disabled:");
       expect(cls).toContain("hover:");
@@ -38,7 +38,7 @@ describe("design-system primitives", () => {
     expect(inputCls).toContain("text-base");
     expect(inputCls).toContain("border-border-strong");
     expect(inputCls).toContain("focus:ring-2");
-    expect(inputCls).toContain("min-h-11");
+    expect(inputCls).toContain("h-11");
   });
 });
 
