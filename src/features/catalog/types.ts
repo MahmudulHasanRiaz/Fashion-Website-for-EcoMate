@@ -10,7 +10,20 @@ export interface ProductSummary {
   defaultVariantColour?: string | null;
   defaultVariantSku?: string | null;
   defaultVariantPrice?: Poisha | null;
+  /** Card decision info — optional because not every surface loads it
+   *  (e.g. the wishlist API). Cards omit each piece when absent, never
+   *  invent it. Populated by the shop/search archive queries. */
+  brand?: string | null;
+  /** Average approved-review rating (1–5) + count; both absent at 0 reviews. */
+  rating?: number | null;
+  ratingCount?: number;
+  /** In-stock sizes, pre-sorted with sortSizes, for the "S–XL" card label. */
+  sizes?: string[];
+  /** Variant price span; card shows a range only when max > min. */
+  priceMin?: Poisha | null;
+  priceMax?: Poisha | null;
 }
 export interface CategorySummary { id: string; slug: string; name: string; image: string; }
-/** Product grid breakpoints everywhere: 2 / 3 / 4 / 5. */
-export const PRODUCT_GRID = "grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";
+/** Product grid breakpoints everywhere: 2 / 3 / 4 / 5. Row gap larger than
+ *  column gap so cards breathe (audit: jungle density overshot). */
+export const PRODUCT_GRID = "grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 xl:grid-cols-5";

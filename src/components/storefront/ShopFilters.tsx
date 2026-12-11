@@ -8,7 +8,7 @@ import { toolbarStickyCls } from "./recipes";
  *  surrounding GET form keeps a <noscript> submit for no-JS. */
 export function AutoSubmitSelect(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select {...props} className={`${inputCls} !w-auto min-w-0 flex-1 sm:flex-none ${props.className ?? ""}`}
+    <select {...props} className={`${inputCls} !h-10 !w-auto min-w-0 flex-1 rounded-md text-sm sm:flex-none ${props.className ?? ""}`}
       onChange={(e) => e.currentTarget.form?.requestSubmit()} />
   );
 }
@@ -34,12 +34,12 @@ export function ShopFilters({ activeCount, toolbar, children }: {
   }, [open ]);
   return (
     <>
-      <div className={`${toolbarStickyCls} flex items-center gap-2 lg:col-start-2 lg:row-start-1`}>
+      <div className={`${toolbarStickyCls} flex min-w-0 items-center gap-2 lg:col-start-2 lg:row-start-1`}>
         <button onClick={() => setOpen(true)} aria-expanded={open}
-          className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-border-strong px-3.5 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring lg:hidden">
+          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md border border-border-strong px-3.5 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring lg:hidden">
           <SlidersHorizontal size={16} aria-hidden /> Filters
           {activeCount > 0 ? (
-            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold tabular-nums text-accent-foreground">{activeCount}</span>
+            <span className="grid h-5 min-w-5 place-items-center rounded bg-accent px-1 text-[11px] font-bold tabular-nums text-accent-foreground">{activeCount}</span>
           ) : null}
         </button>
         {toolbar}

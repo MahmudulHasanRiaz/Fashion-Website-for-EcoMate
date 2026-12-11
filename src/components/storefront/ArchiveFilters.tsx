@@ -1,12 +1,19 @@
 import type { Facet } from "@/server/catalog/queries";
 import { formatMoney } from "@/lib/money";
 import { buttonClasses, inputCls, labelCls } from "@/components/ui/classes";
+import { PRICE_BANDS, effectivePriceRange, priceBandLabel, type VariantFacet } from "@/features/shop/filter-params";
+import { isMultiColour, swatchColour } from "@/features/catalog/colour-swatch";
+import { compareSizes } from "@/features/catalog/size-order";
 
 interface Props {
   categories: (Facet & { id: string; parentId: string | null })[];
   brands: Facet[]; tags: Facet[]; price: { min: number; max: number };
+  /** In-stock variant facets with product counts, category-scoped. */
+  sizes: VariantFacet[]; colours: VariantFacet[];
   current: Record<string, string | string[] | undefined>;
   currencySymbol?: string;
+  /** Clear-all destination that keeps category/sale context. */
+  clearHref: string;
 }
 function has(current: Props["current"], key: string, value: string): boolean {
   const v = current[key];
@@ -14,25 +21,30 @@ function has(current: Props["current"], key: string, value: string): boolean {
 }
 const rowCls = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 transition-colors duration-(--motion-fast) hover:bg-surface";
 const summaryCls = "flex min-h-11 cursor-pointer list-none items-center justify-between font-semibold [&::-webkit-details-marker]:hidden";
+const compactInput = `${inputCls} !h-10 rounded-md text-sm`;
 
 /**
  * Archive filter panel — rendered ONCE. On mobile/tablet it lives in a
  * drawer, on desktop in the sticky sidebar (see ShopFilters shell).
  * Plain GET form (works without JS); facet search is progressive enhancement.
- * Sort/view live in the toolbar above results, not here.
+ * Order follows the fashion task: category → size → colour → brand →
+ * price bands → availability → tags (demoted, collapsed). Sort/view live
+ * in the toolbar above results, not here.
+ * Radius discipline: subtle rounded-md, compact h-10 inputs/chips.
  */
-export function ArchiveFilters({ categories, brands, tags, price, current, currencySymbol }: Props) {
+export function ArchiveFilters({ categories, brands, tags, price, sizes, colours, current, currencySymbol, clearHref }: Props) {
   const roots = categories.filter((c) => !c.parentId);
   const childrenOf = (id: string) => categories.filter((c) => c.parentId === id);
   const activeCategory = typeof current.category === "string" ? current.category : "";
   const rootHasActive = (root: (typeof roots)[number]) =>
     activeCategory === root.slug || childrenOf(root.id).some((ch) => ch.slug === activeCategory);
-  const facetSection = (title: string, name: "brand" | "tag", facets: Facet[]) => (
-    <details open className="border-t border-border pt-4">
+  const { band: activeBand } = effectivePriceRange(current);
+  const facetSection = (title: string, name: "brand" | "tag", facets: Facet[], open = true) => (
+    <details open={open} className="border-t border-border pt-4">
       <summary className={summaryCls}>{title}<span aria-hidden className="text-muted-foreground">▾</span></summary>
       {facets.length > 5 && (
         <input placeholder={`Search ${title.toLowerCase()}`} aria-label={`Search ${title.toLowerCase()}`}
-          className={`${inputCls} mt-2`} data-facet-search={name} />
+          className={`${compactInput} mt-2`} data-facet-search={name} />
       )}
       <ul className="mt-2 max-h-60 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-facet-list={name}>
         {facets.map((f) => (
@@ -50,12 +62,12 @@ export function ArchiveFilters({ categories, brands, tags, price, current, curre
   return (
     // key: inputs are uncontrolled (defaultChecked/defaultValue); remounting
     // on param change prevents stale filter state after category navigation.
-    <form key={JSON.stringify(current)} method="get" action="/shop" className="space-y-5 text-sm">
+    <form key={JSON.stringify(current)} method="get" action="/shop" className="min-w-0 space-y-5 text-sm">
       <div>
         <label className={labelCls} htmlFor="archive-q">Search in results</label>
         <input autoComplete="off" id="archive-q" name="q" type="search"
           defaultValue={typeof current.q === "string" ? current.q : ""}
-          placeholder="Search products" className={inputCls} />
+          placeholder="Search products" className={compactInput} />
       </div>
       <details open>
         <summary className={summaryCls}>Category<span aria-hidden className="text-muted-foreground">▾</span></summary>
@@ -99,34 +111,114 @@ export function ArchiveFilters({ categories, brands, tags, price, current, curre
           })}
         </ul>
       </details>
+
+      {sizes.length > 0 && (
+        <details open className="border-t border-border pt-4">
+          <summary className={summaryCls}>Size<span aria-hidden className="text-muted-foreground">▾</span></summary>
+          <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Filter by size">
+            {[...sizes].sort((a, b) => compareSizes(a.value, b.value)).map((s) => (
+              <li key={s.value}>
+                <label className="cursor-pointer">
+                  <input type="checkbox" name="size" value={s.value}
+                    defaultChecked={has(current, "size", s.value)} className="peer sr-only" />
+                  <span className="inline-flex h-10 min-w-11 items-center justify-center gap-1 rounded-md border border-border-strong px-2.5 font-medium transition-colors duration-(--motion-fast) hover:bg-surface peer-checked:border-brand peer-checked:bg-brand peer-checked:font-semibold peer-checked:text-brand-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
+                    {s.value}
+                    <span className="text-[11px] font-normal tabular-nums opacity-70">{s.count}</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {colours.length > 0 && (
+        <details open className="border-t border-border pt-4">
+          <summary className={summaryCls}>Colour<span aria-hidden className="text-muted-foreground">▾</span></summary>
+          <ul className="mt-2 max-h-60 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {colours.map((c) => {
+              const hex = swatchColour(c.value);
+              return (
+                <li key={c.value}>
+                  <label className={rowCls}>
+                    <input type="checkbox" className="h-5 w-5 shrink-0" name="colour" value={c.value}
+                      defaultChecked={has(current, "colour", c.value)} />
+                    <span aria-hidden
+                      className="grid h-5 w-5 shrink-0 place-items-center rounded border border-border-strong text-[10px] font-semibold text-muted-foreground"
+                      style={isMultiColour(c.value)
+                        ? { background: "linear-gradient(135deg,#dc2626,#facc15,#1e7d46,#2563eb)" }
+                        : hex ? { background: hex } : undefined}>
+                      {!hex && !isMultiColour(c.value) ? c.value.charAt(0).toUpperCase() : null}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{c.value}</span>
+                    <span className="tabular-nums text-muted-foreground">({c.count})</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
+
       {brands.length > 0 && facetSection("Brand", "brand", brands)}
-      {tags.length > 0 && facetSection("Tags", "tag", tags)}
+
       {price.max > 0 && (
         <details open className="border-t border-border pt-4">
           <summary className={summaryCls}>Price<span aria-hidden className="text-muted-foreground">▾</span></summary>
-          <p className="mt-1 text-xs tabular-nums text-muted-foreground">{formatMoney(price.min, currencySymbol)} – {formatMoney(price.max, currencySymbol)}</p>
-          <div className="mt-2 flex items-center gap-2">
+          <ul className="mt-2 space-y-0.5">
+            <li>
+              <label className={rowCls}>
+                <input type="radio" className="h-5 w-5 shrink-0" name="band" value="" defaultChecked={!activeBand} />
+                <span className="min-w-0 flex-1">Any price</span>
+              </label>
+            </li>
+            {PRICE_BANDS.map((b) => (
+              <li key={b.id}>
+                <label className={rowCls}>
+                  <input type="radio" className="h-5 w-5 shrink-0" name="band" value={b.id}
+                    defaultChecked={activeBand?.id === b.id} />
+                  <span className="min-w-0 flex-1 tabular-nums">{priceBandLabel(b, currencySymbol)}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs tabular-nums text-muted-foreground">
+            Or set your own ({formatMoney(price.min, currencySymbol)} – {formatMoney(price.max, currencySymbol)} in store):
+          </p>
+          <div className="mt-1.5 flex items-center gap-2">
             <label className="min-w-0 flex-1">
               <span className="sr-only">Minimum price in taka</span>
-              <input name="min" type="number" min={0} step={1} inputMode="numeric" placeholder="Min ৳" className={inputCls}
+              <input name="min" type="number" min={0} step={1} inputMode="numeric" placeholder={`Min ${currencySymbol ?? "৳"}`} className={compactInput}
                 defaultValue={typeof current.min === "string" ? current.min : ""} />
             </label>
             <span aria-hidden>–</span>
             <label className="min-w-0 flex-1">
               <span className="sr-only">Maximum price in taka</span>
-              <input name="max" type="number" min={0} step={1} inputMode="numeric" placeholder="Max ৳" className={inputCls}
+              <input name="max" type="number" min={0} step={1} inputMode="numeric" placeholder={`Max ${currencySymbol ?? "৳"}`} className={compactInput}
                 defaultValue={typeof current.max === "string" ? current.max : ""} />
             </label>
           </div>
-          <p className="mt-1.5 text-xs text-muted-foreground">Leave a box empty for no limit.</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">A typed range replaces the band above.</p>
         </details>
       )}
+
+      <div className="border-t border-border pt-4">
+        <label className={`${rowCls} font-semibold`}>
+          <input type="checkbox" className="h-5 w-5 shrink-0" name="stock" value="1"
+            defaultChecked={current.stock === "1"} />
+          <span className="min-w-0 flex-1">In stock only</span>
+        </label>
+      </div>
+
+      {/* Tags demoted: collapsed, last — shoppers filter by size/colour. */}
+      {tags.length > 0 && facetSection("Tags", "tag", tags, false)}
+
       {typeof current.sort === "string" && current.sort ? <input type="hidden" name="sort" value={current.sort} /> : null}
       {current.view === "list" ? <input type="hidden" name="view" value="list" /> : null}
       {current.sale ? <input type="hidden" name="sale" value="1" /> : null}
       <div className="sticky bottom-0 flex gap-2 bg-background pb-1 pt-2 lg:static">
-        <button className={buttonClasses("primary", "min-w-0 flex-1")}>Apply filters</button>
-        <a href="/shop" className={buttonClasses("outline", "shrink-0")}>Clear all</a>
+        <button className={buttonClasses("primary", "!h-10 min-w-0 flex-1 rounded-md")}>Apply filters</button>
+        <a href={clearHref} className={buttonClasses("outline", "!h-10 shrink-0 rounded-md")}>Clear all</a>
       </div>
       <script dangerouslySetInnerHTML={{ __html: `
         document.querySelectorAll('[data-facet-search]').forEach(function(inp){
