@@ -4,13 +4,85 @@
 @theme inline {
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-active: var(--brand-active);
   --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-hover: var(--accent-hover);
   --color-background: var(--background);
   --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
   --color-foreground: var(--foreground);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-surface: var(--success-surface);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-surface: var(--warning-surface);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-surface: var(--danger-surface);
+  --color-info: var(--info);
+  --color-info-surface: var(--info-surface);
+  --color-ring: var(--ring);
+  --color-disabled: var(--disabled);
+  --color-disabled-foreground: var(--disabled-foreground);
   --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
 }
-body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); }
+@layer base {
+  html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--background); color: var(--foreground);
+    font-family: var(--font-sans); font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+  h1 { font-family: var(--font-display); font-size: var(--text-h1); line-height: var(--leading-tight); font-weight: 700; letter-spacing: -0.02em; }
+  h2 { font-family: var(--font-display); font-size: var(--text-h2); line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
+  h3 { font-size: var(--text-h3); line-height: 1.35; font-weight: 600; }
+  /* 16px minimum on every text-entry control: stops iOS auto-zoom. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select, textarea { font-size: 1rem; }
+  input[type="checkbox"], input[type="radio"] {
+    width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--brand);
+  }
+  /* Checkbox/radio labels get a 44px hit area. */
+  label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
+    min-height: var(--tap-target); align-items: center;
+  }
+  button, a, [role="button"], summary { touch-action: manipulation; }
+  button:not(:disabled), summary { cursor: pointer; }
+  :focus-visible {
+    outline: 2px solid var(--ring); outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+  ::selection { background: var(--surface-hover); }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
 .product-image { aspect-ratio: var(--product-image-ratio); }
+.text-display { font-family: var(--font-display); font-size: var(--text-display); line-height: var(--leading-tight); letter-spacing: -0.02em; }
+@keyframes drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { transform: translateY(16px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes toast-in { from { transform: translateY(8px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+.animate-drawer { animation: drawer-in var(--motion-slow) var(--ease-out); }
+.animate-fade { animation: fade-in var(--motion-base) var(--ease-out); }
+.animate-sheet { animation: sheet-in var(--motion-base) var(--ease-out); }
+.animate-toast { animation: toast-in var(--motion-base) var(--ease-out); }
+@media print {
+  :focus-visible { outline: none; }
+}

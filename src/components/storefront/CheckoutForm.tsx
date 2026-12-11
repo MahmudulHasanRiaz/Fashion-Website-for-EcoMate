@@ -11,6 +11,7 @@ import { validateCheckout, firstErrorField, type CheckoutErrors, type CheckoutFi
 import { fetchJson } from "@/lib/fetch-json";
 import { SearchableField } from "./SearchableField";
 import { captureAttribution } from "./track";
+import { buttonClasses, inputCls as sharedInputCls, labelCls } from "@/components/ui/classes";
 
 export interface GatewayOption { id: string; name: string; accountNumber: string; accountType: string | null; instructions: string | null; }
 export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: ShippingConfig; codEnabled: boolean; gateways: GatewayOption[] }) {
@@ -40,12 +41,11 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   const total = subtotal - discount + (deliveryKnown ? delivery : 0);
   const gateway = gateways.find((g) => g.id === gatewayId);
   const inputCls = (field?: CheckoutField) =>
-    `mt-1 min-h-11 w-full rounded-md border bg-background px-3 py-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand ${field && errors[field] ? "border-accent" : "border-border"}`;
-  const labelCls = "block text-sm font-medium";
+    `mt-1 ${sharedInputCls} ${field && errors[field] ? "border-danger ring-2 ring-danger/30" : ""}`;
   const fieldError = (field: CheckoutField) =>
-    errors[field] ? <p id={`checkout-${field}-error`} role="alert" className="mt-1 text-sm font-medium text-accent">{errors[field]}</p> : null;
+    errors[field] ? <p id={`checkout-${field}-error`} role="alert" className="mt-1 text-sm font-medium text-danger">{errors[field]}</p> : null;
   const cardCls = (selected: boolean) =>
-    `flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm focus-within:outline-2 focus-within:outline-brand ${selected ? "border-brand bg-surface font-medium" : "border-border"}`;
+    `flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm focus-within:outline-2 transition-colors duration-(--motion-fast) hover:border-ring focus-within:outline-2 focus-within:outline-ring ${selected ? "border-brand bg-surface font-medium ring-1 ring-brand" : "border-border-strong"}`;
 
   const leadSentFor = useRef("");
   /** Incomplete-checkout lead: once name+phone+cart are known, fire-and-forget. */
@@ -120,7 +120,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   if (items.length === 0) return (
     <div className="py-16 text-center">
       <p className="text-muted-foreground">Your bag is empty.</p>
-      <Link href="/shop" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground">Start shopping</Link>
+      <Link href="/shop" className={buttonClasses("primary", "mt-4")}>Start shopping</Link>
     </div>
   );
   const thanaOptions = district ? THANAS[district] : undefined;
@@ -223,14 +223,14 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
               <div className="flex flex-wrap gap-2">
                 {gateways.map((g) => (
                   <button type="button" key={g.id} onClick={() => setGatewayId(g.id)} aria-pressed={gatewayId === g.id}
-                    className={`min-h-11 rounded-full border px-4 py-2 font-medium focus-visible:outline-2 focus-visible:outline-brand ${gatewayId === g.id ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{g.name}</button>
+                    className={`min-h-11 rounded-full border px-4 py-2 font-medium focus-visible:outline-2 focus-visible:outline-ring ${gatewayId === g.id ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{g.name}</button>
                 ))}
               </div>
               <p className="mt-3">Send <span className="font-bold">{formatMoney(total)}</span> to {gateway.name} {gateway.accountType ?? ""} number</p>
               <p className="mt-2 flex flex-wrap items-center gap-2">
                 <span className="text-lg font-bold tracking-wide">{gateway.accountNumber}</span>
                 <button type="button" onClick={copyNumber}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-brand">
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-ring">
                   {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
                   {copied ? "Copied" : "Copy number"}
                 </button>
@@ -276,14 +276,14 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
         </ul>
         <div className="mt-4 flex gap-2">
           <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon code" aria-label="Coupon code"
-            autoComplete="off" className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-base uppercase outline-none focus-visible:outline-2 focus-visible:outline-brand" />
+            autoComplete="off" className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-base uppercase outline-none focus-visible:outline-2 focus-visible:outline-ring" />
           <button type="button" onClick={applyCoupon} disabled={couponBusy || !coupon.trim()}
-            className="min-h-11 rounded-full border border-border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
+            className="min-h-11 rounded-full border border-border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
             {couponBusy ? "Applying..." : "Apply"}
           </button>
         </div>
         {couponMsg ? (
-          <p role="status" className={`mt-2 text-sm font-medium ${couponMsg.kind === "success" ? "text-green-700 dark:text-green-400" : "text-accent"}`}>
+          <p role="status" className={`mt-2 text-sm font-medium ${couponMsg.kind === "success" ? "text-success" : "text-danger"}`}>
             {couponMsg.kind === "success" ? "✓ " : ""}{couponMsg.text}
           </p>
         ) : null}
@@ -295,21 +295,21 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           <div className="flex justify-between border-t border-border pt-2 text-base font-bold">
             <dt>Total{deliveryKnown ? "" : " (before delivery)"}</dt><dd>{formatMoney(total)}</dd></div>
         </dl>
-        {error ? <p role="alert" className="mt-3 font-medium text-accent">{error}</p> : null}
-        <button disabled={busy} className="mt-4 hidden min-h-11 w-full rounded-full bg-brand py-3.5 font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60 lg:block">
+        {error ? <p role="alert" className="mt-3 font-medium text-danger">{error}</p> : null}
+        <button disabled={busy} className={buttonClasses("primary", "mt-4 hidden w-full lg:block")}>
           {busy ? "Placing order..." : "Place order"}
         </button>
         <p className="mt-2 hidden text-center text-xs text-muted-foreground lg:block">Cash on delivery all over Bangladesh</p>
       </aside>
       {/* Mobile sticky total + CTA — always visible while filling the form. */}
-      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-        {error ? <p role="alert" className="mb-2 text-sm font-medium text-accent">{error}</p> : null}
+      <div className="fixed inset-x-0 bottom-0 z-(--z-sticky) border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+        {error ? <p role="alert" className="mb-2 text-sm font-medium text-danger">{error}</p> : null}
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <p className="min-w-0">
             <span className="block text-xs text-muted-foreground">Total{deliveryKnown ? "" : " (before delivery)"}</span>
             <span className="block text-lg font-bold leading-tight">{formatMoney(total)}</span>
           </p>
-          <button disabled={busy} className="min-h-11 flex-1 rounded-full bg-brand py-3.5 font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60">
+          <button disabled={busy} className={buttonClasses("primary", "flex-1")}>
             {busy ? "Placing order..." : "Place order"}
           </button>
         </div>

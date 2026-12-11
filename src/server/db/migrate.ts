@@ -113,6 +113,9 @@ export async function getSetupState(): Promise<{ state: SetupState; error?: stri
   }
 }
 
+/** Called by the setup claim once the owner row exists. */
+export function markSetupReady(): void { setupReady = true; }
+
 /** Test hook: forget cached state. */
 export function resetMigrationStateForTests(): void {
   migrated = null;

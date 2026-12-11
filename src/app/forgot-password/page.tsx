@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { authClient } from "@/server/auth/client";
 import { NETWORK_ERROR } from "@/lib/fetch-json";
+import { buttonClasses } from "@/components/ui/classes";
 
 function ForgotPasswordForm() {
   const params = useSearchParams();
@@ -37,7 +38,7 @@ function ForgotPasswordForm() {
   return (
     <main className="grid min-h-screen place-items-center px-4">
       <div className="w-full max-w-sm rounded-2xl border border-border p-6">
-        <h1 className="text-xl font-bold">Forgot password</h1>
+        <h1 className="font-bold">Forgot password</h1>
         {sent ? (
           <div className="mt-3 space-y-3 text-sm text-muted-foreground">
             <p role="status">
@@ -63,11 +64,11 @@ function ForgotPasswordForm() {
                 <label htmlFor="forgot-email" className="block text-sm font-medium">Email</label>
                 <input id="forgot-email" type="email" required autoComplete="email" value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 py-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand" />
+                  className="mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 py-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-ring" />
               </div>
-              {error ? <p role="alert" className="text-sm font-medium text-accent">{error}</p> : null}
+              {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
               <button disabled={busy}
-                className="min-h-11 w-full rounded-full bg-brand py-3 text-sm font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60">
+                className={buttonClasses("primary", "w-full")}>
                 {busy ? "Sending..." : "Send reset link"}
               </button>
             </form>

@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import { useCart } from "@/features/cart/CartProvider";
 import type { ProductSummary } from "@/features/catalog/types";
+import { EmptyState } from "@/components/ui/empty-state";
 export default function WishlistPage() {
   const { wishlist } = useCart();
   const [items, setItems] = useState<ProductSummary[]>([]);
@@ -13,9 +13,9 @@ export default function WishlistPage() {
   }, [wishlist]);
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
-      <h1 className="text-2xl font-bold">Wishlist</h1>
+      <h1 className="font-bold">Wishlist</h1>
       {items.length === 0
-        ? <p className="py-16 text-center text-muted-foreground">Nothing saved yet. <Link href="/shop" className="font-medium underline">Browse products</Link></p>
+        ? <div className="mt-6"><EmptyState title="Nothing saved yet" body="Tap the heart on any product to keep it here." actionHref="/shop" actionLabel="Browse products" /></div>
         : <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">{items.map((p) => <ProductCard key={p.id} product={p} />)}</div>}
     </div>
   );

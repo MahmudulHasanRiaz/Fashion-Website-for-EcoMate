@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { fetchJson } from "@/lib/fetch-json";
 import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
+import { buttonClasses, inputCls as sharedInputCls } from "@/components/ui/classes";
 
 /** Contact form — sends to the store email via admin SMTP settings.
  *  If email is not set up, the API says so plainly and the page's phone /
@@ -14,7 +15,7 @@ export function ContactForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
-  const inputCls = "mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 py-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand";
+  const inputCls = `mt-1 ${sharedInputCls}`;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -64,9 +65,9 @@ export function ContactForm() {
         <textarea id="contact-message" rows={4} value={message} onChange={(e) => setMessage(e.target.value)}
           className={inputCls} placeholder="How can we help? Include your order number if you have one." />
       </div>
-      {error ? <p role="alert" className="text-sm font-medium text-accent">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
       <button disabled={busy}
-        className="min-h-11 rounded-full bg-brand px-7 py-3 text-sm font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60">
+        className={buttonClasses("primary")}>
         {busy ? "Sending..." : "Send message"}
       </button>
     </form>

@@ -1,6 +1,7 @@
 "use server";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { getDb } from "@/server/db";
 import { reviews } from "@/server/db/schema";
 /** Anyone may review (Boss decision); moderation queue approves before display. */
@@ -18,5 +19,8 @@ export async function submitReview(f: FormData) {
   // EcoMate-connected: review.created webhook (phone never leaves the store).
   const { enqueueReviewCreated } = await import("@/bridge/outbound");
   await enqueueReviewCreated(id).catch(() => false);
-  revalidatePath(String(f.get("returnTo") ?? "/"));
+  const returnTo = String(f.get("returnTo") ?? "/");
+  const safe = returnTo.startsWith("/product/") ? returnTo : "/";
+  revalidatePath(safe);
+  redirect(`${safe}?review=submitted`);
 }

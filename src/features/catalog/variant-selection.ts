@@ -9,8 +9,20 @@ export interface VariantLike {
   stockStatus: string;
 }
 
+/**
+ * Sellable = in-stock status. Quantity is NOT checked: EcoMate-synced
+ * products arrive with stock_qty 0 and an in-stock status (Boss 2026-12-11),
+ * and standalone admin saves derive status from quantity, so status is the
+ * single source of truth in both modes.
+ */
 export function variantInStock(v: VariantLike): boolean {
-  return v.stockStatus === "in_stock" && v.stockQty > 0;
+  return v.stockStatus === "in_stock";
+}
+/** Quantity cap for the PDP stepper: tracked stock caps, untracked/synced
+ *  (qty 0 + in stock) allows up to the order limit. */
+export function maxBuyQty(v: VariantLike): number {
+  if (!variantInStock(v)) return 1;
+  return v.stockQty > 0 ? v.stockQty : 99;
 }
 
 /** Exact match only — returns null for a non-existent combination. */

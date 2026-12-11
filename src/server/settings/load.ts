@@ -3,8 +3,9 @@ import { getDb, isDbConfigured } from "@/server/db";
 import { settings as settingsTable } from "@/server/db/schema";
 import { DEFAULT_SETTINGS } from "./defaults";
 import { DEFAULT_SHIPPING, type ShippingConfig } from "@/commerce/shipping";
+import { normalizeFont, type FontId } from "@/theme/fonts";
 
-export interface ThemeSettings { brandColor: string; accentColor: string; mode: "light" | "dark" | "system"; productImageRatio: string; font: string; logo: string; favicon: string }
+export interface ThemeSettings { brandColor: string; accentColor: string; mode: "light" | "dark" | "system"; productImageRatio: string; font: FontId; logo: string; favicon: string }
 export interface StoreConfig {
   storeName: string; storeEmail: string; storePhone: string; storeAddress: string;
   currency: { code: string; symbol: string };
@@ -18,7 +19,7 @@ export interface StoreConfig {
 const FALLBACK: StoreConfig = {
   storeName: DEFAULT_SETTINGS.storeName, storeEmail: "", storePhone: "", storeAddress: "",
   currency: { ...DEFAULT_SETTINGS.currency },
-  theme: { ...DEFAULT_SETTINGS.theme, font: "Inter, system-ui, sans-serif", logo: "", favicon: "" },
+  theme: { ...DEFAULT_SETTINGS.theme, font: "inter", logo: "", favicon: "" },
   shipping: DEFAULT_SHIPPING, codEnabled: true, ecomateConnected: false,
   seo: { title: "", description: "" }, tracking: { metaPixelId: "", tiktokPixelId: "", ga4Id: "" },
 };
@@ -33,7 +34,7 @@ export async function loadStoreConfig(): Promise<StoreConfig> {
       storeName: get("store_name", FALLBACK.storeName),
       storeEmail: get("store_email", ""), storePhone: get("store_phone", ""), storeAddress: get("store_address", ""),
       currency: get("currency", FALLBACK.currency),
-      theme: { ...FALLBACK.theme, ...get("theme", {}) },
+      theme: (() => { const t = { ...FALLBACK.theme, ...get("theme", {}) }; return { ...t, font: normalizeFont(t.font) }; })(),
       shipping: { ...DEFAULT_SHIPPING, ...get("shipping", {}) },
       codEnabled: get("cod_enabled", true),
       ecomateConnected: get("ecomate_connected", false),

@@ -17,7 +17,7 @@ export default async function CheckoutPage() {
   }
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
-      <h1 className="mb-6 text-2xl font-bold">Checkout</h1>
+      <h1 className="mb-6 font-bold">Checkout</h1>
       <CheckoutForm shipping={config.shipping} codEnabled={config.codEnabled} gateways={gateways} />
     </div>
   );

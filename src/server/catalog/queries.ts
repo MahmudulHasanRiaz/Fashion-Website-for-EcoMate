@@ -113,11 +113,11 @@ export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductS
       c.name AS category_name,
       (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
       (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id) AS variant_count,
-      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_id,
-      (SELECT v.size FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_size,
-      (SELECT v.colour FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_colour,
-      (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_sku,
-      (SELECT v.price FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_price
+      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_id,
+      (SELECT v.size FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_size,
+      (SELECT v.colour FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_colour,
+      (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_sku,
+      (SELECT v.price FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_price
     FROM products p
     LEFT JOIN brands b ON b.id = p.brand_id
     LEFT JOIN categories c ON c.id = p.category_id
@@ -195,11 +195,11 @@ export async function searchProducts(q: string, limit = 24): Promise<ProductSumm
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock, c.name AS category_name,
       (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
       (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id) AS variant_count,
-      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_id,
-      (SELECT v.size FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_size,
-      (SELECT v.colour FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_colour,
-      (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_sku,
-      (SELECT v.price FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_price,
+      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_id,
+      (SELECT v.size FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_size,
+      (SELECT v.colour FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_colour,
+      (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_sku,
+      (SELECT v.price FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_price,
       (p.sku = ${q.trim()}) AS exact_sku,
       MATCH(p.name, p.sku, p.search_text) AGAINST (${booleanQuery} IN BOOLEAN MODE) AS score
     FROM products p LEFT JOIN categories c ON c.id = p.category_id

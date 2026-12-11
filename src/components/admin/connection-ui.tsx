@@ -78,7 +78,7 @@ export function SecretField({ label, kind, hint }: { label: string; kind: Bridge
           {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}
         </button>
       </div>
-      {error && <p className="mt-1 text-xs font-medium text-accent">{error}</p>}
+      {error && <p className="mt-1 text-xs font-medium text-danger">{error}</p>}
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -113,7 +113,7 @@ export function TestConnection() {
           <ul className="mt-2 space-y-2">
             {result.checks.map((c) => (
               <li key={c.id} className="flex gap-2 text-sm">
-                <span aria-hidden className={c.ok ? "text-brand" : "text-accent"}>{c.ok ? <Check size={16} /> : <X size={16} />}</span>
+                <span aria-hidden className={c.ok ? "text-success" : "text-danger"}>{c.ok ? <Check size={16} /> : <X size={16} />}</span>
                 <span><span className="font-medium">{c.label}</span><span className="block text-muted-foreground">{c.detail}</span></span>
               </li>
             ))}

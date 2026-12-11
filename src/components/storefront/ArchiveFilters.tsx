@@ -1,6 +1,7 @@
 import type { Facet } from "@/server/catalog/queries";
 import { SORT_MODES } from "@/server/catalog/queries";
 import { formatMoney } from "@/lib/money";
+import { buttonClasses, inputCls } from "@/components/ui/classes";
 
 interface Props {
   categories: (Facet & { id: string; parentId: string | null })[];
@@ -17,13 +18,12 @@ function has(current: Props["current"], key: string, value: string): boolean {
 export function ArchiveFilters({ categories, brands, tags, price, current, idPrefix = "archive" }: Props) {
   const roots = categories.filter((c) => !c.parentId);
   const childrenOf = (id: string) => categories.filter((c) => c.parentId === id);
-  const inputCls = "min-h-11 w-full rounded-md border border-border bg-background px-3 py-2 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand";
-  const rowCls = "flex min-h-11 cursor-pointer items-center gap-2";
+  const rowCls = "flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 transition-colors duration-(--motion-fast) hover:bg-surface";
   return (
     <form method="get" action="/shop" className="space-y-6 text-sm">
       <div>
         <label className="font-semibold" htmlFor={`${idPrefix}-q`}>Search in results</label>
-        <input id={`${idPrefix}-q`} name="q" defaultValue={typeof current.q === "string" ? current.q : ""} placeholder="Search products" className={`${inputCls} mt-2`} />
+        <input autoComplete="off" id={`${idPrefix}-q`} name="q" defaultValue={typeof current.q === "string" ? current.q : ""} placeholder="Search products" className={`${inputCls} mt-2`} />
       </div>
       <div>
         <p className="font-semibold">Category</p>
@@ -99,7 +99,7 @@ export function ArchiveFilters({ categories, brands, tags, price, current, idPre
         </select>
       </div>
       {current.sale ? <input type="hidden" name="sale" value="1" /> : null}
-      <button className="min-h-11 w-full rounded-full bg-brand py-2.5 font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">Apply filters</button>
+      <button className={buttonClasses("primary", "w-full")}>Apply filters</button>
       <a href="/shop" className="flex min-h-11 items-center justify-center text-center font-medium underline">Clear all</a>
       <script dangerouslySetInnerHTML={{ __html: `
         document.querySelectorAll('[data-facet-search^="'+"PLACEHOLDER"]').forEach(function(inp){

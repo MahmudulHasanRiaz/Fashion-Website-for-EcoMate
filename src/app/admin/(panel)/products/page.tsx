@@ -9,7 +9,7 @@ import { sql } from "drizzle-orm";
 export const metadata = { title: "Products" };
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
-import { ConfirmButton, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
+import { ConfirmButton, PageHeader, SavedBanner, btnCls, inputCls, SubmitButton } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; saved?: string; demo?: string; error?: string }> }) {
@@ -37,7 +37,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       <SavedBanner saved={saved} />
       <DemoBanner demo={demo} />
       {error === "price-needed" && (
-        <p role="alert" className="mb-4 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white">
+        <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">
           Product saved as draft: a published product needs a price above ৳0. Set a price, then publish.
         </p>
       )}
@@ -51,11 +51,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         </section>
       )}
       <form className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={q} placeholder="Search name or SKU" className={`${inputCls} max-w-xs`} />
+        <input aria-label="Search name or SKU" autoComplete="off" name="q" defaultValue={q} placeholder="Search name or SKU" className={`${inputCls} max-w-xs`} />
         <select name="status" defaultValue={status} className={`${inputCls} max-w-40`}>
           <option value="">All status</option><option value="published">Published</option><option value="draft">Draft</option>
         </select>
-        <button className={btnGhost}>Filter</button>
+        <SubmitButton admin variant="outline">Filter</SubmitButton>
       </form>
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full min-w-[640px] text-sm">

@@ -1,6 +1,7 @@
 "use client";
 import { useId, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { inputCls, labelCls } from "@/components/ui/classes";
 
 /** Searchable select for lists with more than 5 options (Boss rule).
  *  Controlled, keyboard usable (arrows / Enter / Escape), 16px input. */
@@ -52,7 +53,7 @@ export function SearchableField({
   }
   return (
     <div className="relative">
-      <label htmlFor={id} className="block text-sm font-medium">{label}</label>
+      <label htmlFor={id} className={labelCls}>{label}</label>
       <div className="relative mt-1">
         <input
           ref={inputRef}
@@ -60,6 +61,8 @@ export function SearchableField({
           role="combobox"
           aria-expanded={open}
           aria-controls={listId}
+          aria-activedescendant={open && filtered[highlight] ? `${id}-opt-${highlight}` : undefined}
+          aria-autocomplete="list"
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-error` : undefined}
           autoComplete={autoComplete ?? "off"}
@@ -69,18 +72,18 @@ export function SearchableField({
           onChange={(e) => { setQuery(e.target.value); setOpen(true); setHighlight(0); if (!e.target.value) onChange(""); }}
           onKeyDown={onKeyDown}
           onBlur={() => { setTimeout(() => { setOpen(false); setQuery(""); }, 150); onBlur?.(); }}
-          className={`min-h-11 w-full rounded-md border bg-background px-3 py-2.5 pr-10 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand ${error ? "border-accent" : "border-border"}`}
+          className={`${inputCls} pr-10 ${error ? "border-danger ring-2 ring-danger/30" : ""}`}
         />
         <ChevronDown size={18} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
       </div>
       {open && (
         <ul id={listId} role="listbox" aria-label={label}
-          className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-md border border-border bg-background shadow-lg">
+          className="animate-fade absolute z-(--z-dropdown) mt-1 max-h-64 w-full overflow-auto rounded-xl border border-border bg-background py-1 shadow-lg">
           {filtered.length === 0 && (
             <li className="px-3 py-3 text-sm text-muted-foreground">No match found</li>
           )}
           {filtered.map((option, i) => (
-            <li key={option} role="option" aria-selected={option === value}>
+            <li key={option} id={`${id}-opt-${i}`} role="option" aria-selected={option === value}>
               <button
                 type="button"
                 onMouseDown={(e) => { e.preventDefault(); choose(option); }}
@@ -94,7 +97,7 @@ export function SearchableField({
           ))}
         </ul>
       )}
-      {error ? <p id={`${id}-error`} role="alert" className="mt-1 text-sm font-medium text-accent">{error}</p> : null}
+      {error ? <p id={`${id}-error`} role="alert" className="mt-1 text-sm font-medium text-danger">{error}</p> : null}
     </div>
   );
 }

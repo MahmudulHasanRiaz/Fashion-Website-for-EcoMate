@@ -9,7 +9,8 @@ import {
 import { loadRawSetting, loadStoreConfig } from "@/server/settings/load";
 import { loadStorageConfig } from "@/server/storage";
 import { maskSecret } from "@/lib/crypto";
-import { Card, ConfirmButton, Field, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
+import { Card, ConfirmButton, FeedbackBanner, Field, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
+import { FONT_OPTIONS } from "@/theme/fonts";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; storage?: string; smtp?: string; msg?: string }> }) {
@@ -21,16 +22,16 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   ]);
   const districtText = Object.entries(config.shipping.districtCharges).map(([d, c]) => `${d}=${c / 100}`).join("\n");
   return <div><PageHeader title="Settings" /><SavedBanner saved={sp.saved} />
-    {sp.msg && <p className="mb-4 rounded-md bg-surface px-3 py-2 text-sm font-medium">{sp.msg}</p>}
+    {sp.msg && <FeedbackBanner show={sp.msg} message={sp.msg} tone="info" />}
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="Store">
         <form action={saveStoreSettings} className="grid gap-3">
-          <Field label="Store name"><input name="storeName" defaultValue={config.storeName} className={inputCls} /></Field>
+          <Field label="Store name"><input autoComplete="organization" name="storeName" defaultValue={config.storeName} className={inputCls} /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Email"><input name="storeEmail" defaultValue={config.storeEmail} className={inputCls} /></Field>
-            <Field label="Phone"><input name="storePhone" defaultValue={config.storePhone} className={inputCls} /></Field>
+            <Field label="Email"><input autoComplete="email" name="storeEmail" defaultValue={config.storeEmail} className={inputCls} /></Field>
+            <Field label="Phone"><input autoComplete="tel" name="storePhone" defaultValue={config.storePhone} className={inputCls} /></Field>
           </div>
-          <Field label="Address"><input name="storeAddress" defaultValue={config.storeAddress} className={inputCls} /></Field>
+          <Field label="Address"><input autoComplete="street-address" name="storeAddress" defaultValue={config.storeAddress} className={inputCls} /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Currency code"><input name="currencyCode" defaultValue={config.currency.code} className={inputCls} /></Field>
             <Field label="Currency symbol"><input name="currencySymbol" defaultValue={config.currency.symbol} className={inputCls} /></Field>
@@ -44,14 +45,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <Field label="GA4 ID"><input name="ga4Id" defaultValue={config.tracking.ga4Id} className={inputCls} /></Field>
           </div>
           <p className="text-xs text-muted-foreground">Tracking IDs apply in standalone mode. When EcoMate is connected, tracking follows EcoMate settings.</p>
-          <button className={btnCls}>Save store settings</button>
+          <SubmitButton admin>Save store settings</SubmitButton>
         </form>
       </Card>
       <Card title="Theme">
         <form action={saveThemeSettings} encType="multipart/form-data" className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Brand colour"><input name="brandColor" type="color" defaultValue={config.theme.brandColor} className="h-10 w-full rounded-md border border-border bg-background" /></Field>
-            <Field label="Accent colour"><input name="accentColor" type="color" defaultValue={config.theme.accentColor} className="h-10 w-full rounded-md border border-border bg-background" /></Field>
+            <Field label="Brand colour"><input name="brandColor" type="color" defaultValue={config.theme.brandColor} className="min-h-11 w-full rounded-md border border-border-strong bg-background p-1" /></Field>
+            <Field label="Accent colour"><input name="accentColor" type="color" defaultValue={config.theme.accentColor} className="min-h-11 w-full rounded-md border border-border-strong bg-background p-1" /></Field>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Colour mode">
@@ -63,14 +64,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 <option value="3 / 4">3:4 portrait</option><option value="1 / 1">1:1 square</option><option value="4 / 5">4:5</option><option value="2 / 3">2:3</option>
               </select></Field>
           </div>
-          <Field label="Font"><input name="font" defaultValue={config.theme.font} className={inputCls} /></Field>
+          <Field label="Font" hint="Curated fonts, loaded automatically. Editorial options use a serif for headings."><SearchableSelect name="font" options={[...FONT_OPTIONS]} defaultValue={config.theme.font} placeholder="Select font" /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Logo upload"><input name="logoFile" type="file" accept="image/*" className="text-sm" /></Field>
             <Field label="Favicon upload"><input name="faviconFile" type="file" accept="image/*" className="text-sm" /></Field>
-            <Field label="Logo URL"><input name="logo" defaultValue={config.theme.logo} className={inputCls} /></Field>
-            <Field label="Favicon URL"><input name="favicon" defaultValue={config.theme.favicon} className={inputCls} /></Field>
+            <Field label="Logo URL"><input autoComplete="url" name="logo" defaultValue={config.theme.logo} className={inputCls} /></Field>
+            <Field label="Favicon URL"><input autoComplete="url" name="favicon" defaultValue={config.theme.favicon} className={inputCls} /></Field>
           </div>
-          <button className={btnCls}>Save theme</button>
+          <SubmitButton admin>Save theme</SubmitButton>
         </form>
       </Card>
       <Card title="Delivery">
@@ -92,22 +93,22 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <label className="flex gap-2"><input type="checkbox" name="thanaEnabled" defaultChecked={config.shipping.thanaEnabled} /> Thana enabled</label>
             <label className="flex gap-2"><input type="checkbox" name="thanaRequired" defaultChecked={config.shipping.thanaRequired} /> Thana required</label>
           </div>
-          <button className={btnCls}>Save delivery</button>
+          <SubmitButton admin>Save delivery</SubmitButton>
         </form>
         <div className="mt-4 border-t border-border pt-3">
           <p className="mb-2 text-sm font-bold">Delivery zones (options mode)</p>
           <div className="grid gap-2">
             {zones.map((z) => <form key={z.id} action={saveDeliveryZone} className="flex flex-wrap gap-2">
               <input type="hidden" name="id" value={z.id} />
-              <input name="name" defaultValue={z.name} className={`${inputCls} max-w-48`} />
+              <input autoComplete="name" name="name" defaultValue={z.name} className={`${inputCls} max-w-48`} />
               <input name="charge" type="number" step="0.01" defaultValue={z.charge / 100} className={`${inputCls} max-w-28`} />
-              <button className={btnGhost}>Save</button></form>)}
+              <SubmitButton admin variant="outline">Save</SubmitButton></form>)}
             {zones.map((z) => <form key={`d${z.id}`} action={deleteDeliveryZone} className="flex items-center gap-2 text-sm">
               <input type="hidden" name="id" value={z.id} /><span className="min-w-40">{z.name}</span><ConfirmButton /></form>)}
             <form action={saveDeliveryZone} className="flex flex-wrap gap-2">
-              <input name="name" required placeholder="Zone name" className={`${inputCls} max-w-48`} />
-              <input name="charge" type="number" step="0.01" required placeholder="Charge ৳" className={`${inputCls} max-w-28`} />
-              <button className={btnCls}>Add zone</button></form>
+              <input aria-label="Zone name" autoComplete="off" name="name" required placeholder="Zone name" className={`${inputCls} max-w-48`} />
+              <input aria-label="Charge ৳" name="charge" type="number" step="0.01" required placeholder="Charge ৳" className={`${inputCls} max-w-28`} />
+              <SubmitButton admin>Add zone</SubmitButton></form>
           </div>
         </div>
       </Card>
@@ -116,24 +117,24 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           {gateways.map((g) => <form key={g.id} action={saveManualGateway} className="grid gap-2 border-b border-border pb-3">
             <input type="hidden" name="id" value={g.id} />
             <div className="flex flex-wrap gap-2">
-              <input name="name" defaultValue={g.name} className={`${inputCls} max-w-36`} />
-              <input name="accountNumber" defaultValue={g.accountNumber} className={`${inputCls} max-w-44`} />
-              <input name="accountType" defaultValue={g.accountType ?? ""} placeholder="Personal/Agent" className={`${inputCls} max-w-36`} />
+              <input autoComplete="name" name="name" defaultValue={g.name} className={`${inputCls} max-w-36`} />
+              <input aria-label="Account number" autoComplete="off" name="accountNumber" defaultValue={g.accountNumber} className={`${inputCls} max-w-44`} />
+              <input aria-label="Personal/Agent" name="accountType" defaultValue={g.accountType ?? ""} placeholder="Personal/Agent" className={`${inputCls} max-w-36`} />
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="enabled" defaultChecked={g.enabled} /> On</label>
             </div>
-            <input name="instructions" defaultValue={g.instructions ?? ""} placeholder="Instructions for customer" className={inputCls} />
-            <div><button className={btnGhost}>Save</button></div></form>)}
+            <input aria-label="Instructions for customer" name="instructions" defaultValue={g.instructions ?? ""} placeholder="Instructions for customer" className={inputCls} />
+            <div><SubmitButton admin variant="outline">Save</SubmitButton></div></form>)}
           {gateways.map((g) => <form key={`d${g.id}`} action={deleteManualGateway} className="flex items-center gap-2 text-sm">
             <input type="hidden" name="id" value={g.id} /><span className="min-w-40">{g.name}</span><ConfirmButton /></form>)}
           <form action={saveManualGateway} className="grid gap-2 border-t border-border pt-3">
             <div className="flex flex-wrap gap-2">
-              <input name="name" required placeholder="bKash" className={`${inputCls} max-w-36`} />
-              <input name="accountNumber" required placeholder="01XXXXXXXXX" className={`${inputCls} max-w-44`} />
-              <input name="accountType" placeholder="Personal" className={`${inputCls} max-w-36`} />
+              <input aria-label="Gateway name" autoComplete="off" name="name" required placeholder="bKash" className={`${inputCls} max-w-36`} />
+              <input aria-label="Account number" autoComplete="off" name="accountNumber" required placeholder="01XXXXXXXXX" className={`${inputCls} max-w-44`} />
+              <input aria-label="Personal" name="accountType" placeholder="Personal" className={`${inputCls} max-w-36`} />
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="enabled" defaultChecked /> On</label>
             </div>
-            <input name="instructions" placeholder="Send money, then enter transaction ID" className={inputCls} />
-            <button className={btnCls}>Add gateway</button>
+            <input aria-label="Send money, then enter transaction ID" name="instructions" placeholder="Send money, then enter transaction ID" className={inputCls} />
+            <SubmitButton admin>Add gateway</SubmitButton>
           </form>
         </div>
       </Card>
@@ -144,15 +145,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <option value="local">Local storage (default)</option>
               <option value="r2">Cloudflare R2 / S3 compatible</option>
             </select></Field>
-          <Field label="Endpoint"><input name="endpoint" defaultValue={storage.endpoint ?? ""} placeholder="https://<account>.r2.cloudflarestorage.com" className={inputCls} /></Field>
+          <Field label="Endpoint"><input autoComplete="url" name="endpoint" defaultValue={storage.endpoint ?? ""} placeholder="https://<account>.r2.cloudflarestorage.com" className={inputCls} /></Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Bucket"><input name="bucket" defaultValue={storage.bucket ?? ""} className={inputCls} /></Field>
-            <Field label="Public URL"><input name="publicUrl" defaultValue={storage.publicUrl ?? ""} placeholder="https://cdn.example.com" className={inputCls} /></Field>
+            <Field label="Public URL"><input autoComplete="url" name="publicUrl" defaultValue={storage.publicUrl ?? ""} placeholder="https://cdn.example.com" className={inputCls} /></Field>
             <Field label="Access key ID"><input name="accessKeyId" defaultValue={storage.accessKeyId ?? ""} className={inputCls} /></Field>
-            <Field label="Secret access key"><input name="secretAccessKey" type="password" placeholder={maskSecret(storage.secretAccessKeyEnc) || "Enter secret"} className={inputCls} /></Field>
+            <Field label="Secret access key"><input autoComplete="current-password" name="secretAccessKey" type="password" placeholder={maskSecret(storage.secretAccessKeyEnc) || "Enter secret"} className={inputCls} /></Field>
           </div>
           <p className="text-xs text-muted-foreground">Secrets are encrypted at rest and never shown again. On Cloudflare Workers local storage is not persistent — use R2 there.</p>
-          <button className={btnCls}>Save & test storage</button>
+          <SubmitButton admin>Save & test storage</SubmitButton>
         </form>
       </Card>
       <Card title="SMTP (account emails only)">
@@ -162,15 +163,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <Field label="Host"><input name="host" defaultValue={smtp?.host ?? ""} className={inputCls} /></Field>
             <Field label="Port"><input name="port" type="number" defaultValue={smtp?.port ?? 587} className={inputCls} /></Field>
             <Field label="Username"><input name="user" defaultValue={smtp?.user ?? ""} className={inputCls} /></Field>
-            <Field label="Password"><input name="password" type="password" placeholder={maskSecret(smtp?.passEnc) || "Enter password"} className={inputCls} /></Field>
+            <Field label="Password"><input autoComplete="current-password" name="password" type="password" placeholder={maskSecret(smtp?.passEnc) || "Enter password"} className={inputCls} /></Field>
           </div>
           <Field label="From"><input name="from" defaultValue={smtp?.from ?? ""} placeholder="Store <no-reply@example.com>" className={inputCls} /></Field>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="secure" defaultChecked={smtp?.secure ?? false} /> Secure (SSL)</label>
-          <button className={btnCls}>Save SMTP</button>
+          <SubmitButton admin>Save SMTP</SubmitButton>
         </form>
         <form action={sendTestEmail} className="mt-3 flex gap-2">
-          <input name="to" type="email" placeholder="Send test to…" className={inputCls} />
-          <button className={btnGhost}>Send test</button>
+          <input aria-label="Send test to…" autoComplete="email" name="to" type="email" placeholder="Send test to…" className={inputCls} />
+          <SubmitButton admin variant="outline">Send test</SubmitButton>
         </form>
       </Card>
     </div></div>;

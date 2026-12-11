@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PasswordField, PASSWORD_HINT } from "@/components/PasswordField";
 import { fetchJson } from "@/lib/fetch-json";
+import { buttonClasses, inputCls as sharedInputCls } from "@/components/ui/classes";
 export default function SetupPage() {
   const router = useRouter();
   const [state, setState] = useState<"loading" | "ready" | "done" | "nodb" | "error">("loading");
@@ -12,7 +13,7 @@ export default function SetupPage() {
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetchJson<{ configured: boolean; needsSetup: boolean; error?: string }>("/api/setup").then((res) => {
+    fetchJson<{ configured: boolean; needsSetup: boolean; setupAllowed?: boolean; error?: string }>("/api/setup").then((res) => {
       if (cancelled) return;
       if (!res.ok) {
         // 503 with a setup error message, or a network failure.
@@ -21,11 +22,11 @@ export default function SetupPage() {
         return;
       }
       if (!res.data.configured) setState("nodb");
-      else setState(res.data.needsSetup ? "ready" : "done");
+      else setState(res.data.setupAllowed ? "ready" : "done");
     });
     return () => { cancelled = true; };
   }, []);
-  const inputCls = "mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 py-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand";
+  const inputCls = `mt-1 ${sharedInputCls}`;
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError("");
     try {
@@ -42,11 +43,11 @@ export default function SetupPage() {
   return (
     <main className="grid min-h-screen place-items-center px-4">
       <div className="w-full max-w-md rounded-2xl border border-border p-6">
-        <h1 className="text-xl font-bold">Set up your store</h1>
+        <h1 className="font-bold">Set up your store</h1>
         {state === "loading" && <p className="mt-3 text-sm text-muted-foreground">Checking...</p>}
         {state === "nodb" && <p className="mt-3 text-sm text-muted-foreground">Database is not configured yet. Set DATABASE_URL in your hosting panel, redeploy, then reload this page — tables are created automatically. See docs/getting-started.md.</p>}
         {state === "error" && <p className="mt-3 text-sm text-muted-foreground">{error || "Database setup failed."} Fix the database settings, redeploy if needed, then reload this page.</p>}
-        {state === "done" && <p className="mt-3 text-sm text-muted-foreground">Setup is already complete. <a href="/admin/login" className="font-medium underline">Sign in to admin</a></p>}
+        {state === "done" && <p className="mt-3 text-sm text-muted-foreground">Setup is complete and permanently closed. <a href="/admin/login" className="inline-flex min-h-11 items-center font-medium underline">Sign in to admin</a></p>}
         {state === "ready" && (
           <form onSubmit={submit} className="mt-5 space-y-4">
             <div>
@@ -70,8 +71,8 @@ export default function SetupPage() {
                 <span className="block text-muted-foreground">Sample categories, products and pages so you can see the store working. You can remove all demo data in one click from admin later.</span>
               </span>
             </label>
-            {error ? <p role="alert" className="text-sm font-medium text-accent">{error}</p> : null}
-            <button disabled={busy} className="min-h-11 w-full rounded-full bg-brand py-3 text-sm font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60">
+            {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+            <button disabled={busy} className={buttonClasses("primary", "w-full")}>
               {busy ? "Creating..." : "Create store"}
             </button>
           </form>

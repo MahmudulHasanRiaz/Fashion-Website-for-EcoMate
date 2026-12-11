@@ -21,11 +21,12 @@ function load<T>(key: string, fallback: T): T {
 }
 /** Flying-cart animation: a dot flies from the button to the header bag. */
 function flyToBag(fromEl?: HTMLElement | null) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const bag = document.querySelector<HTMLElement>("[data-cart-bag]");
   if (!fromEl || !bag) return;
   const a = fromEl.getBoundingClientRect(); const b = bag.getBoundingClientRect();
   const dot = document.createElement("div");
-  dot.style.cssText = `position:fixed;z-index:80;width:18px;height:18px;border-radius:9999px;background:var(--accent);pointer-events:none;left:${a.left + a.width / 2 - 9}px;top:${a.top + a.height / 2 - 9}px;transition:all .65s cubic-bezier(.2,.7,.3,1)`;
+  dot.style.cssText = `position:fixed;z-index:90;width:18px;height:18px;border-radius:9999px;background:var(--accent);pointer-events:none;left:${a.left + a.width / 2 - 9}px;top:${a.top + a.height / 2 - 9}px;transition:all .65s cubic-bezier(.2,.7,.3,1)`;
   document.body.appendChild(dot);
   requestAnimationFrame(() => {
     dot.style.left = `${b.left + b.width / 2 - 9}px`;

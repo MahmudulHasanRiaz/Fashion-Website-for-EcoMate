@@ -5,6 +5,7 @@ import Link from "next/link";
 import { formatMoney } from "@/lib/money";
 import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
 import { requireStaff } from "@/server/auth/session";
+import { buttonClasses } from "@/components/ui/classes";
 export const metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
 export default async function AdminDashboard({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
@@ -37,7 +38,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const isOwner = (staff as { role?: string } | null)?.role === "owner";
   return (
     <div>
-      <h1 className="text-2xl font-bold">Dashboard</h1>
+      <h1 className="font-bold">Dashboard</h1>
       <div className="mt-4"><DemoBanner demo={demo} /></div>
       {totalProducts === 0 && (
         <section className="mb-5 rounded-xl border border-border bg-surface p-5">
@@ -48,7 +49,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
             removed in one click.
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <Link href="/admin/products/new" className="inline-flex min-h-11 items-center rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+            <Link href="/admin/products/new" className={buttonClasses("primary")}>
               Add a product
             </Link>
             {isOwner && <DemoDataButton returnTo="/admin" />}

@@ -5,10 +5,10 @@ import Link from "next/link";
 import { authClient } from "@/server/auth/client";
 import { PasswordField } from "@/components/PasswordField";
 import { NETWORK_ERROR } from "@/lib/fetch-json";
+import { buttonClasses, inputCls as sharedInputCls } from "@/components/ui/classes";
 
-const inputCls = "mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 py-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand";
-const btnCls =
-  "mt-6 w-full rounded-full bg-brand py-3 text-sm font-semibold text-brand-foreground disabled:opacity-60";
+const inputCls = `mt-1 ${sharedInputCls}`;
+const btnCls = buttonClasses("primary", "mt-6 w-full");
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -73,7 +73,7 @@ export default function AdminLoginPage() {
     return (
       <main className="grid min-h-screen place-items-center px-4">
         <form onSubmit={verify} className="w-full max-w-sm rounded-2xl border border-border p-6">
-          <h1 className="text-xl font-bold">Two-factor authentication</h1>
+          <h1 className="font-bold">Two-factor authentication</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {useBackupCode
               ? "Enter one of your backup codes. Each code works once."
@@ -91,7 +91,7 @@ export default function AdminLoginPage() {
               className={inputCls}
             />
           </label>
-          {error ? <p className="mt-3 text-sm font-medium text-accent">{error}</p> : null}
+          {error ? <p className="mt-3 text-sm font-medium text-danger">{error}</p> : null}
           <button disabled={busy} className={btnCls}>
             {busy ? "Verifying..." : "Verify"}
           </button>
@@ -114,7 +114,7 @@ export default function AdminLoginPage() {
   return (
     <main className="grid min-h-screen place-items-center px-4">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border border-border p-6">
-        <h1 className="text-xl font-bold">Store Admin</h1>
+        <h1 className="font-bold">Store Admin</h1>
         <p className="mt-1 text-sm text-muted-foreground">Sign in to manage your store.</p>
         <label className="mt-5 block text-sm font-medium">
           Email
@@ -123,7 +123,7 @@ export default function AdminLoginPage() {
         <div className="mt-4">
           <PasswordField id="admin-password" value={password} onChange={setPassword} />
         </div>
-        {error ? <p className="mt-3 text-sm font-medium text-accent">{error}</p> : null}
+        {error ? <p className="mt-3 text-sm font-medium text-danger">{error}</p> : null}
         <button disabled={busy} className={btnCls}>
           {busy ? "Signing in..." : "Sign in"}
         </button>

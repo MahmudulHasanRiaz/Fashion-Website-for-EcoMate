@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { getDb, isDbConfigured } from "@/server/db";
 import { loadStoreConfig } from "@/server/settings/load";
 import { loadBridgeConfig, manifest, type BridgeConfig } from "@/bridge/config";
-import { Card, ConfirmButton, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
+import { Card, ConfirmButton, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
 import { CopyField, SecretField, TestConnection, WaitingRefresh } from "@/components/admin/connection-ui";
 import { disconnectBridge, generateBridgeKeys, retryOutbox, saveBridgeConnection } from "@/server/admin/bridge-actions";
 export const dynamic = "force-dynamic";
@@ -53,7 +53,7 @@ function Step({ n, title, state, children }: { n: number; title: string; state: 
   return (
     <section className={`rounded-xl border bg-background p-4 ${state === "current" ? "border-brand" : "border-border"} ${state === "pending" ? "opacity-60" : ""}`}>
       <div className="flex items-center gap-2.5">
-        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${state === "done" ? "bg-brand text-brand-foreground" : state === "current" ? "bg-accent text-white" : "bg-surface text-muted-foreground"}`}>
+        <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${state === "done" ? "bg-brand text-brand-foreground" : state === "current" ? "bg-accent text-accent-foreground" : "bg-surface text-muted-foreground"}`}>
           {state === "done" ? <Check size={14} /> : n}
         </span>
         <h2 className="text-sm font-bold">{title}</h2>
@@ -83,7 +83,7 @@ function ConnectFlow({ bridge, origin, logs }: { bridge: BridgeConfig | null; or
           ? <p className="text-sm text-muted-foreground">Bridge key and webhook secret are generated and stored encrypted.</p>
           : <>
               <p className="mb-3 text-sm text-muted-foreground">Creates the bridge key and the webhook secret. The secret is mandatory — without it EcoMate rejects order webhooks.</p>
-              <form action={generateBridgeKeys}><button className={btnCls}>Generate keys</button></form>
+              <form action={generateBridgeKeys}><SubmitButton admin>Generate keys</SubmitButton></form>
             </>}
       </Step>
 
@@ -117,10 +117,10 @@ function ConnectFlow({ bridge, origin, logs }: { bridge: BridgeConfig | null; or
         </p>
         <form action={saveBridgeConnection} className="space-y-3">
           <label className="block text-sm"><span className="mb-1 block font-medium">EcoMate API base URL</span>
-            <input name="ecomateApiBase" defaultValue={bridge?.ecomateApiBase ?? ""} placeholder="https://api.staging.ecomate.bd" className={inputCls} disabled={!hasKeys} /></label>
+            <input autoComplete="url" name="ecomateApiBase" defaultValue={bridge?.ecomateApiBase ?? ""} placeholder="https://api.staging.ecomate.bd" className={inputCls} disabled={!hasKeys} /></label>
           <label className="block text-sm"><span className="mb-1 block font-medium">Store key (EcoMate Store ID)</span>
             <input name="storeKey" defaultValue={bridge?.storeKey ?? ""} className={inputCls} disabled={!hasKeys} /></label>
-          <button className={btnCls} disabled={!hasKeys}>Save</button>
+          <SubmitButton admin disabled={!hasKeys}>Save</SubmitButton>
         </form>
       </Step>
 
@@ -167,17 +167,17 @@ function ManageView({ bridge, config, origin, logs, outbox, lastOk }: {
           <div className="mt-4 border-t border-border pt-3 text-sm">
             <p className="font-medium">Webhook outbox</p>
             <p className="text-muted-foreground">{outbox.length ? outbox.map((o) => `${o.status}: ${o.c}`).join(" · ") : "No deliveries yet."}</p>
-            <form action={retryOutbox} className="mt-2"><button className={btnGhost}>Retry failed now</button></form>
+            <form action={retryOutbox} className="mt-2"><SubmitButton admin variant="outline">Retry failed now</SubmitButton></form>
           </div>
         </Card>
 
         <Card title="EcoMate API (contact-check)">
           <form action={saveBridgeConnection} className="space-y-3">
             <label className="block text-sm"><span className="mb-1 block font-medium">EcoMate API base URL</span>
-              <input name="ecomateApiBase" defaultValue={bridge.ecomateApiBase} placeholder="https://api.staging.ecomate.bd" className={inputCls} /></label>
+              <input autoComplete="url" name="ecomateApiBase" defaultValue={bridge.ecomateApiBase} placeholder="https://api.staging.ecomate.bd" className={inputCls} /></label>
             <label className="block text-sm"><span className="mb-1 block font-medium">Store key (EcoMate Store ID)</span>
               <input name="storeKey" defaultValue={bridge.storeKey} className={inputCls} /></label>
-            <button className={btnCls}>Save</button>
+            <SubmitButton admin>Save</SubmitButton>
           </form>
         </Card>
 
@@ -221,7 +221,7 @@ function LogCard({ logs }: { logs: Row[] }) {
           {logs.map((l) => (
             <li key={String(l.id)} className="flex flex-wrap gap-x-3 py-1.5">
               <span className="font-medium">{String(l.direction)}</span><span>{String(l.topic)}</span>
-              <span className={l.status === "ok" ? "" : "text-accent"}>{String(l.status)}</span>
+              <span className={l.status === "ok" ? "text-success" : "text-danger"}>{String(l.status)}</span>
               <span className="text-muted-foreground">{String(l.detail ?? "")}</span>
               <span className="ml-auto text-xs text-muted-foreground">{fmt(l.created_at)}</span>
             </li>

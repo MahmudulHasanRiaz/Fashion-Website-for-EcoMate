@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { authClient } from "@/server/auth/client";
 import { PasswordField, PASSWORD_HINT } from "@/components/PasswordField";
 import { NETWORK_ERROR } from "@/lib/fetch-json";
+import { buttonClasses } from "@/components/ui/classes";
 
 function ResetPasswordForm() {
   const params = useSearchParams();
@@ -40,12 +41,12 @@ function ResetPasswordForm() {
   return (
     <main className="grid min-h-screen place-items-center px-4">
       <div className="w-full max-w-sm rounded-2xl border border-border p-6">
-        <h1 className="text-xl font-bold">Choose a new password</h1>
+        <h1 className="font-bold">Choose a new password</h1>
         {done ? (
           <div className="mt-3 space-y-3 text-sm text-muted-foreground">
             <p role="status">Your password has been reset. You can now sign in with the new password.</p>
             <Link href={signInHref}
-              className="inline-flex min-h-11 items-center rounded-full bg-brand px-6 py-3 font-semibold text-brand-foreground">
+              className={buttonClasses("primary")}>
               Sign in
             </Link>
           </div>
@@ -53,7 +54,7 @@ function ResetPasswordForm() {
           <div className="mt-3 space-y-3 text-sm text-muted-foreground">
             <p role="alert">This reset link is invalid or has expired.</p>
             <Link href={`/forgot-password${isAdmin ? "?for=admin" : ""}`}
-              className="inline-flex min-h-11 items-center rounded-full bg-brand px-6 py-3 font-semibold text-brand-foreground">
+              className={buttonClasses("primary")}>
               Request a new link
             </Link>
           </div>
@@ -63,9 +64,9 @@ function ResetPasswordForm() {
               autoComplete="new-password" minLength={8} hint={PASSWORD_HINT} />
             <PasswordField id="reset-confirm" label="Confirm new password" value={confirm} onChange={setConfirm}
               autoComplete="new-password" minLength={8} />
-            {error ? <p role="alert" className="text-sm font-medium text-accent">{error}</p> : null}
+            {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
             <button disabled={busy}
-              className="min-h-11 w-full rounded-full bg-brand py-3 text-sm font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60">
+              className={buttonClasses("primary", "w-full")}>
               {busy ? "Resetting..." : "Reset password"}
             </button>
           </form>

@@ -70,7 +70,10 @@ export async function placeOrder(input: CheckoutInput, ip: string | null, userId
     const v = variants.get(item.variantId);
     if (!v) return { ok: false, error: "An item in your bag is no longer available", status: 409 };
     const qty = Math.max(1, Math.min(99, Math.floor(item.qty)));
-    if (String(v.stock_status) !== "in_stock" || Number(v.stock_qty) < qty)
+    // In-stock status = sellable (EcoMate-synced variants carry qty 0).
+    // Tracked stock (qty > 0) must still cover the order quantity.
+    const trackedQty = Number(v.stock_qty);
+    if (String(v.stock_status) !== "in_stock" || (trackedQty > 0 && trackedQty < qty))
       return { ok: false, error: `${String(v.name)} is out of stock`, status: 409 };
     subtotal += Number(v.price) * qty;
     lines.push({ v, qty });
@@ -128,10 +131,14 @@ export async function placeOrder(input: CheckoutInput, ip: string | null, userId
       await tx.execute(sql`INSERT INTO order_items (order_id,product_id,variant_id,name,sku,size,colour,price,qty)
         VALUES (${orderId},${String(v.product_id)},${String(v.id)},${String(v.name)},${String(v.sku)},
         ${v.size ? String(v.size) : null},${v.colour ? String(v.colour) : null},${Number(v.price)},${qty})`);
+      // Atomic claim: tracked stock decrements (and flips out of stock at
+      // zero); untracked/synced stock (qty 0, in stock) sells without a
+      // quantity check and is left untouched for EcoMate to reconcile.
       const [dec] = await tx.execute(sql`UPDATE variants
-        SET stock_status = IF(stock_qty - ${qty} <= 0, 'out_of_stock', stock_status),
-            stock_qty = stock_qty - ${qty}
-        WHERE id = ${String(v.id)} AND stock_qty >= ${qty} AND stock_status = 'in_stock'`);
+        SET stock_status = IF(stock_qty > 0 AND stock_qty - ${qty} <= 0, 'out_of_stock', stock_status),
+            stock_qty = IF(stock_qty > 0, stock_qty - ${qty}, stock_qty)
+        WHERE id = ${String(v.id)} AND stock_status = 'in_stock'
+          AND (stock_qty = 0 OR stock_qty >= ${qty})`);
       if ((dec as unknown as { affectedRows: number }).affectedRows === 0)
         throw new Error(`OUT_OF_STOCK:${String(v.name)}`);
       await tx.execute(sql`UPDATE products SET sold_count = sold_count + ${qty} WHERE id = ${String(v.product_id)}`);

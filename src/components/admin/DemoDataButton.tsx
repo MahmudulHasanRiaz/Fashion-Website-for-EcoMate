@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { addDemoData } from "@/server/admin/actions";
-import { btnCls, btnGhost } from "./ui";
+import { btnGhost } from "./ui";
+import { SubmitButton } from "@/components/ui/button";
 
 /** Owner one-click demo data with inline confirm (no browser dialogs). */
 export function DemoDataButton({ returnTo }: { returnTo: "/admin" | "/admin/products" }) {
@@ -20,7 +21,7 @@ export function DemoDataButton({ returnTo }: { returnTo: "/admin" | "/admin/prod
       </span>
       <form action={addDemoData}>
         <input type="hidden" name="returnTo" value={returnTo} />
-        <button type="submit" className={btnCls}>Yes, add demo data</button>
+        <SubmitButton admin>Yes, add demo data</SubmitButton>
       </form>
       <button type="button" onClick={() => setArmed(false)} className={btnGhost}>Cancel</button>
     </span>
@@ -37,7 +38,7 @@ export function DemoBanner({ demo }: { demo?: string }) {
   const m = messages[demo];
   if (!m) return null;
   return (
-    <p role="status" className={`mb-4 rounded-md px-3 py-2 text-sm font-medium ${m.ok ? "bg-surface" : "bg-accent text-white"}`}>
+    <p role="status" className={`mb-4 rounded-md px-3 py-2 text-sm font-medium ${m.ok ? "border border-success bg-success-surface" : "border border-danger bg-danger-surface"}`}>
       {m.text}
     </p>
   );

@@ -16,7 +16,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ number
   return <div className="mx-auto max-w-[210mm] bg-white p-8 text-black print:p-0">
     <div className="mb-6 flex items-start justify-between">
       <div>{config.theme.logo ? <img src={config.theme.logo} alt="" className="mb-2 h-10 object-contain" /> : null}
-        <h1 className="text-2xl font-bold">{config.storeName}</h1>
+        <h1 className="font-bold">{config.storeName}</h1>
         {config.storeAddress && <p className="text-sm">{config.storeAddress}</p>}
         {config.storePhone && <p className="text-sm">{config.storePhone}</p>}</div>
       <div className="text-right"><p className="text-xl font-bold">Invoice</p><p className="text-sm">Order #{o.number}</p>

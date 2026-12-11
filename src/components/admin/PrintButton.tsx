@@ -1,4 +1,5 @@
 "use client";
+import { adminButtonClasses } from "@/components/ui/classes";
 export function PrintButton() {
-  return <button onClick={() => window.print()} className="mt-2 rounded-md bg-black px-4 py-2 text-sm font-semibold text-white print:hidden">Print</button>;
+  return <button type="button" onClick={() => window.print()} className={`${adminButtonClasses("primary")} mt-2 print:hidden`}>Print</button>;
 }

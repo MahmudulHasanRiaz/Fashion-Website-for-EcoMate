@@ -7,7 +7,7 @@ import { ORDER_STATUSES, ORDER_STATUS_LABELS } from "@/commerce/order-status";
 import { updateOrderStatus, verifyManualPayment } from "@/server/admin/actions";
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
-import { Card, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
+import { Card, PageHeader, SavedBanner, btnGhost, inputCls, SubmitButton } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Order" };
 export default async function OrderDetailPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ saved?: string }> }) {
@@ -41,7 +41,7 @@ export default async function OrderDetailPage({ params, searchParams }: { params
             <select name="status" defaultValue={o.status} className={inputCls}>
               {ORDER_STATUSES.map((s) => <option key={s} value={s}>{ORDER_STATUS_LABELS[s]}</option>)}
             </select>
-            <button className={btnCls}>Update status</button>
+            <SubmitButton admin>Update status</SubmitButton>
           </form>
           <p className="mt-3 text-xs text-muted-foreground">EcoMate sync: {o.syncState}</p>
         </Card>
@@ -55,8 +55,8 @@ export default async function OrderDetailPage({ params, searchParams }: { params
           {o.paymentMethod === "manual" && o.paymentStatus === "pending_verification" && (
             <form action={verifyManualPayment} className="mt-3 flex gap-2">
               <input type="hidden" name="number" value={o.number} />
-              <button name="decision" value="approve" className={btnCls}>Approve payment</button>
-              <button name="decision" value="reject" className={btnGhost}>Reject</button>
+              <SubmitButton admin name="decision" value="approve">Approve payment</SubmitButton>
+              <SubmitButton admin variant="outline" name="decision" value="reject">Reject</SubmitButton>
             </form>
           )}
           {config.ecomateConnected && <p className="mt-2 text-xs text-muted-foreground">Connected mode: verification happens in EcoMate; status syncs back here.</p>}

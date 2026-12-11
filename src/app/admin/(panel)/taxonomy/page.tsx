@@ -1,7 +1,7 @@
 import { getDb } from "@/server/db";
 import { brands, categories, tags } from "@/server/db/schema";
 import { deleteTaxonomy, saveTaxonomy } from "@/server/admin/actions";
-import { Card, ConfirmButton, PageHeader, SavedBanner, SearchableSelect, btnCls, inputCls } from "@/components/admin/ui";
+import { Card, ConfirmButton, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Categories" };
 function Section({ title, kind, rows, parents }: { title: string; kind: string; rows: { id: string; name: string; slug: string }[]; parents?: { value: string; label: string }[] }) {
@@ -10,10 +10,10 @@ function Section({ title, kind, rows, parents }: { title: string; kind: string; 
       {rows.map((r) => (
         <form key={r.id} action={saveTaxonomy} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="kind" value={kind} /><input type="hidden" name="id" value={r.id} />
-          <input name="name" defaultValue={r.name} className={`${inputCls} max-w-52`} />
+          <input autoComplete="name" name="name" defaultValue={r.name} className={`${inputCls} max-w-52`} />
           <input name="slug" defaultValue={r.slug} className={`${inputCls} max-w-44`} />
           {parents && <div className="w-44"><SearchableSelect name="parentId" options={parents.filter((p) => p.value !== r.id)} placeholder="Parent" /></div>}
-          <button className="rounded-md border border-border px-3 py-1.5 text-sm font-medium">Save</button>
+          <SubmitButton admin variant="outline">Save</SubmitButton>
         </form>
       ))}
       {rows.map((r) => (
@@ -24,9 +24,9 @@ function Section({ title, kind, rows, parents }: { title: string; kind: string; 
       ))}
       <form action={saveTaxonomy} className="mt-2 flex flex-wrap gap-2 border-t border-border pt-3">
         <input type="hidden" name="kind" value={kind} />
-        <input name="name" required placeholder={`New ${title.slice(0, -1).toLowerCase()}`} className={`${inputCls} max-w-52`} />
+        <input autoComplete="name" name="name" required placeholder={`New ${title.slice(0, -1).toLowerCase()}`} className={`${inputCls} max-w-52`} />
         {parents && <div className="w-44"><SearchableSelect name="parentId" options={parents} placeholder="Parent" /></div>}
-        <button className={btnCls}>Add</button>
+        <SubmitButton admin>Add</SubmitButton>
       </form>
     </div>
   </Card>;

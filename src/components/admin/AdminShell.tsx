@@ -7,6 +7,7 @@ import {
   Megaphone, MoreHorizontal, PlugZap, Settings, ShieldCheck, ShoppingCart, Users, X,
 } from "lucide-react";
 import { authClient } from "@/server/auth/client";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 const items = [
   { href: "/admin", label: "Dashboard", Icon: LayoutDashboard },
@@ -60,36 +61,39 @@ export function AdminShell({ children, notice, user }: {
         <nav className="mt-6 flex flex-col gap-1 text-sm" aria-label="Admin">
           {items.map(({ href, label, Icon }) => (
             <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined}
-              className={`flex min-h-11 items-center gap-2.5 rounded-md px-2 py-2 font-medium focus-visible:outline-2 focus-visible:outline-brand ${isActive(href) ? "bg-surface font-semibold" : "hover:bg-surface"}`}>
+              className={`flex min-h-11 items-center gap-2.5 rounded-md px-2 py-2 font-medium focus-visible:outline-2 focus-visible:outline-ring ${isActive(href) ? "bg-surface font-semibold" : "hover:bg-surface"}`}>
               <Icon size={17} />{label}
             </Link>
           ))}
         </nav>
         <div className="mt-auto space-y-1 border-t border-border pt-3">
           {identity}
-          <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand">
+          <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
             <ExternalLink size={17} />View store
           </Link>
+          <div className="flex min-h-11 items-center gap-1 px-1 text-sm font-medium">
+            <ThemeToggle /><span>Appearance</span>
+          </div>
           <button type="button" onClick={signOut} disabled={signingOut}
-            className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60">
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60">
             <LogOut size={17} />{signingOut ? "Signing out..." : "Sign out"}
           </button>
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        {notice ? <p className="bg-accent px-4 py-2 text-center text-sm font-medium text-white print:hidden">{notice}</p> : null}
+        {notice ? <p className="bg-warning-surface px-4 py-2 text-center text-sm font-medium print:hidden">{notice}</p> : null}
         <main className="mx-auto max-w-6xl p-4 pb-24 md:p-6 md:pb-6 print:max-w-none print:p-0">{children}</main>
       </div>
       {/* Mobile: 4 primary sections + More sheet with the remaining 7,
           view-store, identity and sign-out — every section reachable. */}
       {moreOpen && (
-        <div className="fixed inset-0 z-50 md:hidden print:hidden" role="dialog" aria-modal="true" aria-label="More admin sections">
+        <div className="fixed inset-0 z-(--z-drawer) md:hidden print:hidden" role="dialog" aria-modal="true" aria-label="More admin sections">
           <button aria-label="Close menu" className="absolute inset-0 bg-black/50" onClick={() => setMoreOpen(false)} />
           <div className="absolute inset-x-0 bottom-0 max-h-[85svh] overflow-y-auto rounded-t-2xl bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between gap-3">
               {identity ?? <p className="font-bold">Store Admin</p>}
               <button aria-label="Close" onClick={() => setMoreOpen(false)}
-                className="grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand">
+                className="grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                 <X size={19} />
               </button>
             </div>
@@ -97,32 +101,32 @@ export function AdminShell({ children, notice, user }: {
               {more.map(({ href, label, Icon }) => (
                 <Link key={href} href={href} onClick={() => setMoreOpen(false)}
                   aria-current={isActive(href) ? "page" : undefined}
-                  className={`flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium focus-visible:outline-2 focus-visible:outline-brand ${isActive(href) ? "bg-surface font-semibold" : "hover:bg-surface"}`}>
+                  className={`flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium focus-visible:outline-2 focus-visible:outline-ring ${isActive(href) ? "bg-surface font-semibold" : "hover:bg-surface"}`}>
                   <Icon size={17} />{label}
                 </Link>
               ))}
               <Link href="/" onClick={() => setMoreOpen(false)}
-                className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand">
+                className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                 <ExternalLink size={17} />View store
               </Link>
               <button type="button" onClick={signOut} disabled={signingOut}
-                className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 text-left font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60">
+                className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 text-left font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-60">
                 <LogOut size={17} />{signingOut ? "Signing out..." : "Sign out"}
               </button>
             </nav>
           </div>
         </div>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden print:hidden" aria-label="Admin">
+      <nav className="fixed inset-x-0 bottom-0 z-(--z-sticky) border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden print:hidden" aria-label="Admin">
         <div className="grid grid-cols-5">
           {primary.map(({ href, label, Icon }) => (
             <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined}
-              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 text-[11px] focus-visible:outline-2 focus-visible:outline-brand ${isActive(href) ? "font-bold" : "font-medium text-muted-foreground"}`}>
+              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 text-[11px] focus-visible:outline-2 focus-visible:outline-ring ${isActive(href) ? "font-bold" : "font-medium text-muted-foreground"}`}>
               <Icon size={19} />{label}
             </Link>
           ))}
           <button type="button" onClick={() => setMoreOpen(true)} aria-expanded={moreOpen}
-            className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 text-[11px] focus-visible:outline-2 focus-visible:outline-brand ${moreActive ? "font-bold" : "font-medium text-muted-foreground"}`}>
+            className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 text-[11px] focus-visible:outline-2 focus-visible:outline-ring ${moreActive ? "font-bold" : "font-medium text-muted-foreground"}`}>
             <MoreHorizontal size={19} />More
           </button>
         </div>

@@ -5,8 +5,9 @@ import type { ProductDetail } from "@/server/catalog/queries";
 import { formatMoney, discountPercent } from "@/lib/money";
 import { useCart } from "@/features/cart/CartProvider";
 import {
-  findVariant, firstInStockVariant, optionState, variantInStock,
+  findVariant, firstInStockVariant, maxBuyQty, optionState, variantInStock,
 } from "@/features/catalog/variant-selection";
+import { buttonClasses } from "@/components/ui/classes";
 
 export function ProductPurchase({ product }: { product: ProductDetail }) {
   const { add, wishlist, toggleWishlist } = useCart();
@@ -21,11 +22,11 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
   const variant = findVariant(product.variants, size, colour);
   const comboMissing = product.variants.length > 0 && !variant;
   const inStock = variant ? variantInStock(variant) : false;
-  const maxQty = variant && inStock ? Math.max(1, variant.stockQty) : 1;
+  const maxQty = variant ? maxBuyQty(variant) : 1;
   const off = variant ? discountPercent(variant.price, variant.compareAtPrice) : null;
   const wished = wishlist.includes(product.id);
   const optionCls = (selected: boolean, state: string) =>
-    `min-h-11 min-w-11 rounded-md border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
+    `min-h-11 min-w-11 rounded-md border px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
       selected ? "border-brand bg-brand text-brand-foreground" : "border-border"
     } ${state === "out-of-stock" ? "text-muted-foreground line-through opacity-60" : ""} disabled:cursor-not-allowed`;
   return (
@@ -40,7 +41,7 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
           <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="Product images">
             {product.images.map((src, i) => (
               <button key={src} onClick={() => setImg(i)} aria-label={`Image ${i + 1}`} aria-pressed={i === img}
-                className={`h-16 w-12 shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${i === img ? "border-brand" : "border-transparent"}`}>
+                className={`h-16 w-12 shrink-0 overflow-hidden rounded-md border-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${i === img ? "border-brand" : "border-transparent"}`}>
                 <img src={src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               </button>
             ))}
@@ -49,14 +50,14 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
       </div>
       <div>
         {product.brand ? <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{product.brand}</p> : null}
-        <h1 className="mt-1 text-2xl font-bold">{product.name}</h1>
+        <h1 className="mt-1 font-bold">{product.name}</h1>
         <p className="mt-1 text-sm text-muted-foreground">SKU: {variant?.sku ?? product.sku}</p>
         <p className="mt-3 flex items-baseline gap-2">
           <span className="text-2xl font-bold">{formatMoney(variant?.price ?? product.price)}</span>
           {variant?.compareAtPrice ? <span className="text-muted-foreground line-through">{formatMoney(variant.compareAtPrice)}</span> : null}
-          {off ? <span className="rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-white">-{off}%</span> : null}
+          {off ? <span className="rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-accent-foreground">-{off}%</span> : null}
         </p>
-        <p role="status" className={`mt-2 text-sm font-medium ${inStock ? "text-green-700 dark:text-green-400" : "text-accent"}`}>
+        <p role="status" className={`mt-2 text-sm font-medium ${inStock ? "text-success" : "text-danger"}`}>
           {comboMissing
             ? "This size and colour combination is not available. Please choose another size or colour."
             : inStock
@@ -98,10 +99,10 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
         <div className="mt-6 flex items-center gap-3">
           <div className="flex items-center rounded-full border border-border">
             <button aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQty(Math.max(1, qty - 1))}
-              className="grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40">−</button>
+              className="grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">−</button>
             <span className="min-w-6 text-center text-sm font-semibold" aria-live="polite">{qty}</span>
             <button aria-label="Increase quantity" disabled={qty >= maxQty} onClick={() => setQty(Math.min(maxQty, qty + 1))}
-              className="grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40">+</button>
+              className="grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">+</button>
           </div>
           <button disabled={!inStock || !variant}
             onClick={(e) => variant && inStock && add({
@@ -109,11 +110,11 @@ export function ProductPurchase({ product }: { product: ProductDetail }) {
               sku: variant.sku, size: variant.size, colour: variant.colour, price: variant.price,
               image: product.images[0] ?? "", qty: Math.min(qty, maxQty),
             }, e.currentTarget)}
-            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-brand py-3 text-sm font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50">
+            className={buttonClasses("primary", "flex-1")}>
             <ShoppingBag size={17} /> {comboMissing ? "Combination unavailable" : inStock ? "Add to bag" : "Out of stock"}
           </button>
           <button aria-label="Add to wishlist" aria-pressed={wished} onClick={() => toggleWishlist(product.id)}
-            className="grid min-h-11 min-w-11 place-items-center rounded-full border border-border focus-visible:outline-2 focus-visible:outline-brand">
+            className="grid min-h-11 min-w-11 place-items-center rounded-full border border-border focus-visible:outline-2 focus-visible:outline-ring">
             <Heart size={17} className={wished ? "fill-accent text-accent" : ""} />
           </button>
         </div>

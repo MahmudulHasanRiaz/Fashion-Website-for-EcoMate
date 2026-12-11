@@ -4,6 +4,7 @@ import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
 import { formatMoney } from "@/lib/money";
 import { loadStoreConfig } from "@/server/settings/load";
 import { PurchaseTrack } from "@/components/storefront/PurchaseTrack";
+import { buttonClasses } from "@/components/ui/classes";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ number: string }> }) {
   const { number } = await params;
@@ -17,9 +18,9 @@ export default async function OrderPage({ params, searchParams }: {
   const order = phone ? await getOrder(number, phone) : null;
   if (!order) return (
     <div className="mx-auto max-w-xl px-4 py-16 text-center">
-      <h1 className="text-xl font-bold">Order not found</h1>
+      <h1 className="font-bold">Order not found</h1>
       <p className="mt-2 text-sm text-muted-foreground">Check the order number and mobile number, then try again.</p>
-      <Link href="/orders" className="mt-4 inline-block rounded-full bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground">Track order</Link>
+      <Link href="/orders" className={buttonClasses("primary", "mt-4")}>Track order</Link>
     </div>
   );
   const label = ORDER_STATUS_LABELS[order.status as OrderStatus] ?? order.status;
@@ -29,7 +30,7 @@ export default async function OrderPage({ params, searchParams }: {
       <PurchaseTrack items={order.items.map((i) => ({ sku: i.sku, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
       <div className="rounded-2xl bg-surface p-6 text-center">
         <p className="text-sm font-semibold uppercase tracking-widest text-accent">{label}</p>
-        <h1 className="mt-2 text-2xl font-bold">
+        <h1 className="mt-2 font-bold">
           {order.status === "delivered" || order.status === "completed"
             ? "Delivered — thank you!"
             : order.status === "cancelled"
@@ -59,7 +60,7 @@ export default async function OrderPage({ params, searchParams }: {
           {order.statusNote && <p className="mt-1 text-muted-foreground">{order.statusNote}</p>}
           {order.courierTrackingUrl && (
             <a href={order.courierTrackingUrl} target="_blank" rel="noopener noreferrer"
-              className="mt-3 inline-block rounded-full bg-brand px-5 py-2 font-semibold text-brand-foreground">Track parcel</a>
+              className={buttonClasses("primary", "mt-3")}>Track parcel</a>
           )}
         </div>
       )}
@@ -78,7 +79,7 @@ export default async function OrderPage({ params, searchParams }: {
         <div className="flex justify-between border-t border-border pt-2 font-bold"><dt>Total</dt><dd>{formatMoney(order.total)}</dd></div>
       </dl>
       <p className="mt-4 text-sm text-muted-foreground">Deliver to: {order.addressLine}{order.thana ? `, ${order.thana}` : ""}{order.district ? `, ${order.district}` : ""} · {order.phone}</p>
-      <Link href="/shop" className="mt-6 block rounded-full bg-brand py-3 text-center text-sm font-semibold text-brand-foreground">Continue shopping</Link>
+      <Link href="/shop" className={buttonClasses("primary", "mt-6 w-full")}>Continue shopping</Link>
     </div>
   );
 }

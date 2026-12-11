@@ -8,6 +8,7 @@ import { getDb } from "@/server/db";
 import * as t from "@/server/db/schema";
 import { requireStaff } from "@/server/auth/session";
 import { saveSetting, loadRawSetting } from "@/server/settings/load";
+import { normalizeFont } from "@/theme/fonts";
 import { encryptSecret } from "@/lib/crypto";
 import { storeUpload, testStorage, type StorageConfig } from "@/server/storage";
 import { sendStoreEmail, type SmtpConfig } from "@/server/mail";
@@ -285,7 +286,7 @@ export async function saveThemeSettings(f: FormData) {
   await saveSetting("theme", {
     brandColor: str(f, "brandColor") || "#111111", accentColor: str(f, "accentColor") || "#b91c1c",
     mode: str(f, "mode") || "system", productImageRatio: str(f, "productImageRatio") || "3 / 4",
-    font: str(f, "font") || "Inter, system-ui, sans-serif", logo, favicon,
+    font: normalizeFont(str(f, "font")), logo, favicon,
   });
   done("/admin/settings");
 }

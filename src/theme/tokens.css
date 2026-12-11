@@ -1,38 +1,151 @@
 /*
  * Design tokens — the ONLY place raw colours live.
- * Brand accent is a CSS variable so admin settings can override it at runtime
- * (Phase 2: settings -> inline style on <html>). Light + dark both supported;
- * theme is settings-configured (light | dark | system), no prominent switcher.
+ * Neutral black/white brand base + fresher vibrant rose accent (Boss
+ * 2026-12-11), distinct
+ * semantic colours (success / warning / danger are NOT the accent).
+ * Admin custom colours arrive as --brand-custom / --accent-custom inline on
+ * <html> (app/layout.tsx) so dark derivations still apply; inlining
+ * --brand/--accent directly would override the dark tokens.
  */
 :root {
-  --brand: #111111;
-  --brand-foreground: #ffffff;
-  --accent: #b91c1c;
+  color-scheme: light;
+  --brand: var(--brand-custom, #111111);
+  --brand-foreground: var(--brand-foreground-custom, #ffffff);
+  --brand-hover: color-mix(in srgb, var(--brand) 86%, #000000);
+  --brand-active: color-mix(in srgb, var(--brand) 74%, #000000);
+  --accent: var(--accent-custom, #e11d48);
+  --accent-foreground: var(--accent-foreground-custom, #ffffff);
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, #000000);
+  --accent-active: color-mix(in srgb, var(--accent) 74%, #000000);
   --background: #ffffff;
-  --surface: #f7f7f7;
-  --foreground: #111111;
-  --muted-foreground: #5f5f5f;
-  --border: #e5e5e5;
+  --surface: #f4f4f5;
+  --surface-raised: #ffffff;
+  --surface-hover: #e4e4e7;
+  --foreground: #111113;
+  --muted-foreground: #52525b;
+  --border: #d4d4d8;
+  --border-strong: #a1a1aa;
+  --success: #15803d;
+  --success-foreground: #ffffff;
+  --success-surface: #dcfce7;
+  --warning: #b45309;
+  --warning-foreground: #ffffff;
+  --warning-surface: #fef3c7;
+  --danger: #dc2626;
+  --danger-foreground: #ffffff;
+  --danger-hover: #b91c1c;
+  --danger-surface: #fee2e2;
+  --info: #0369a1;
+  --info-surface: #e0f2fe;
+  --ring: #e11d48;
+  --disabled: #e4e4e7;
+  --disabled-foreground: #71717a;
+  --text-display: clamp(2rem, 6vw, 3.5rem);
+  --text-h1: clamp(1.625rem, 4vw, 2.25rem);
+  --text-h2: clamp(1.25rem, 3vw, 1.625rem);
+  --text-h3: 1.125rem;
+  --text-body: 1rem;
+  --text-small: 0.875rem;
+  --text-caption: 0.75rem;
+  --leading-tight: 1.15;
+  --leading-body: 1.55;
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+  --space-5: 1.25rem; --space-6: 1.5rem; --space-8: 2rem; --space-10: 2.5rem;
+  --space-12: 3rem; --space-16: 4rem;
+  --container: 80rem;
+  --tap-target: 2.75rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.25rem;
+  --radius-full: 9999px;
+  --shadow-sm: 0 1px 2px rgb(19 23 34 / 0.08);
+  --shadow-md: 0 8px 24px -8px rgb(19 23 34 / 0.22);
+  --shadow-lg: 0 24px 48px -16px rgb(19 23 34 / 0.32);
+  --z-sticky: 40;
+  --z-dropdown: 60;
+  --z-drawer: 70;
+  --z-dialog: 80;
+  --z-toast: 90;
+  --motion-fast: 140ms;
+  --motion-base: 220ms;
+  --motion-slow: 360ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --product-image-ratio: 3 / 4;
-  --font-sans: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Faces loaded via next/font (app/layout.tsx); admin font setting picks
+     one curated stack via data-font — never free text. */
+  --font-sans: var(--font-inter), ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-sans);
 }
+:root[data-font="manrope"] { --font-sans: var(--font-manrope), ui-sans-system, system-ui, sans-serif; }
+:root[data-font="dm-sans"] { --font-sans: var(--font-dm-sans), ui-sans-system, system-ui, sans-serif; }
+:root[data-font="fraunces"] { --font-display: var(--font-fraunces), Georgia, serif; }
+:root[data-font="playfair"] { --font-display: var(--font-playfair), Georgia, serif; }
+:root[data-font="system"] { --font-sans: ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+
+/* Dark tokens. Pre-paint script in app/layout.tsx always resolves data-theme
+   to light|dark (settings mode + OS + user toggle); media block = no-JS fallback. */
 [data-theme="dark"] {
-  --brand: #f5f5f5;
-  --brand-foreground: #111111;
-  --background: #0a0a0a;
-  --surface: #171717;
-  --foreground: #f5f5f5;
-  --muted-foreground: #a3a3a3;
-  --border: #262626;
+  color-scheme: dark;
+  --brand: color-mix(in srgb, var(--brand-custom, #d4d4d8) 62%, #ffffff);
+  --brand-foreground: #111113;
+  --brand-hover: color-mix(in srgb, var(--brand) 88%, #ffffff);
+  --brand-active: color-mix(in srgb, var(--brand) 80%, #000000);
+  /* Lightened accent: sale/error text AA on near-black (was 3.06:1). */
+  --accent: color-mix(in srgb, var(--accent-custom, #fb7185) 58%, #ffffff);
+  --accent-foreground: #2a0a12;
+  --accent-hover: color-mix(in srgb, var(--accent) 88%, #ffffff);
+  --accent-active: color-mix(in srgb, var(--accent) 82%, #000000);
+  --background: #0a0a0b;
+  --surface: #1c1c1f;
+  --surface-raised: #232327;
+  --surface-hover: #2e2e33;
+  --foreground: #fafafa;
+  --muted-foreground: #c4c4cc;
+  --border: #3f3f46;
+  --border-strong: #71717a;
+  --success: #4ade80;
+  --success-foreground: #052e16;
+  --success-surface: #123524;
+  --warning: #fbbf24;
+  --warning-foreground: #451a03;
+  --warning-surface: #3d2c07;
+  --danger: #f87171;
+  --danger-foreground: #450a0a;
+  --danger-hover: #fca5a5;
+  --danger-surface: #451a1a;
+  --info: #38bdf8;
+  --info-surface: #0c2d42;
+  --ring: #fda4af;
+  --disabled: #27272a;
+  --disabled-foreground: #a1a1aa;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.5);
+  --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.65);
+  --shadow-lg: 0 24px 48px -16px rgb(0 0 0 / 0.75);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --brand: #f5f5f5;
-    --brand-foreground: #111111;
-    --background: #0a0a0a;
-    --surface: #171717;
-    --foreground: #f5f5f5;
-    --muted-foreground: #a3a3a3;
-    --border: #262626;
+    color-scheme: dark;
+    --brand: color-mix(in srgb, var(--brand-custom, #d4d4d8) 62%, #ffffff);
+    --brand-foreground: #111113;
+    --accent: color-mix(in srgb, var(--accent-custom, #fb7185) 58%, #ffffff);
+    --accent-foreground: #2a0a12;
+    --background: #0a0a0b;
+    --surface: #1c1c1f;
+    --surface-raised: #232327;
+    --surface-hover: #2e2e33;
+    --foreground: #fafafa;
+    --muted-foreground: #c4c4cc;
+    --border: #3f3f46;
+    --border-strong: #71717a;
+    --success: #4ade80; --success-foreground: #052e16; --success-surface: #123524;
+    --warning: #fbbf24; --warning-foreground: #451a03; --warning-surface: #3d2c07;
+    --danger: #f87171; --danger-foreground: #450a0a; --danger-hover: #fca5a5; --danger-surface: #451a1a;
+    --info: #38bdf8; --info-surface: #0c2d42;
+    --ring: #fda4af; --disabled: #27272a; --disabled-foreground: #a1a1aa;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; }
 }

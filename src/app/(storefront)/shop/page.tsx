@@ -3,6 +3,8 @@ import { ArchiveFilters } from "@/components/storefront/ArchiveFilters";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import type { Metadata } from "next";
 import { brandFacets, categoryTree, listProducts, priceRange, publishedProductCount, tagFacets, type SortMode } from "@/server/catalog/queries";
+import { buttonClasses } from "@/components/ui/classes";
+import { EmptyState } from "@/components/ui/empty-state";
 
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
@@ -75,7 +77,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
           <span aria-current="page" className="font-medium text-foreground">{heading}</span>
         )}
       </nav>
-      <h1 className="mt-2 text-2xl font-bold">{heading}</h1>
+      <h1 className="mt-2 font-bold">{heading}</h1>
       <p className="mt-1 text-sm text-muted-foreground">
         {storeEmpty ? "No products yet" : `${result.total} ${result.total === 1 ? "product" : "products"}`}
       </p>
@@ -91,20 +93,12 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
         )}
         <section>
           {result.items.length === 0 ? (
-            <div className="py-16 text-center">
-              <p className="text-muted-foreground">
-                {storeEmpty
-                  ? "This store has no products yet. Please check back soon."
-                  : activeCategory
-                    ? `No products in ${activeCategory.name} match your filters.`
-                    : "No products match your filters."}
-              </p>
-              {!storeEmpty && hasFilters && (
-                <Link href="/shop" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-                  Clear all filters
-                </Link>
-              )}
-            </div>
+            <EmptyState
+              title={storeEmpty ? "No products yet" : "No products match"}
+              body={storeEmpty ? "This store has no products yet. Please check back soon."
+                : activeCategory ? `No products in ${activeCategory.name} match your filters.` : "No products match your filters."}
+              actionHref={!storeEmpty && hasFilters ? "/shop" : undefined}
+              actionLabel={!storeEmpty && hasFilters ? "Clear all filters" : undefined} />
           ) : view === "grid" ? (
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               {result.items.map((p) => <ProductCard key={p.id} product={p} />)}
@@ -124,9 +118,9 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
           )}
           {result.pages > 1 && (
             <nav className="mt-10 flex items-center justify-center gap-2 text-sm font-medium" aria-label="Pagination">
-              {result.page > 1 && <Link className="inline-flex min-h-11 items-center rounded-full border border-border px-4 py-2" href={pageHref(result.page - 1)}>Previous</Link>}
+              {result.page > 1 && <Link className={buttonClasses("outline")} href={pageHref(result.page - 1)}>Previous</Link>}
               <span>Page {result.page} of {result.pages}</span>
-              {result.page < result.pages && <Link className="inline-flex min-h-11 items-center rounded-full border border-border px-4 py-2" href={pageHref(result.page + 1)}>Next</Link>}
+              {result.page < result.pages && <Link className={buttonClasses("outline")} href={pageHref(result.page + 1)}>Next</Link>}
             </nav>
           )}
         </section>
