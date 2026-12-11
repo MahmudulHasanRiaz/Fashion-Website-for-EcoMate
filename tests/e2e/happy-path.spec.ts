@@ -14,7 +14,7 @@ test("browse -> PDP -> cart -> checkout COD -> confirmation -> tracking", async 
   await page.getByLabel(/Full address/).fill("House 5, Road 3, Uttara");
   await page.getByRole("button", { name: "Place order" }).click();
   await expect(page.getByRole("heading", { name: /Thank you/ })).toBeVisible({ timeout: 15000 });
-  const number = (await page.locator("text=/FS-[A-Z0-9-]+/").first().textContent())?.match(/FS-[A-Z0-9-]+/)?.[0];
+  const number = (await page.locator("text=/[0-9]{6}-[0-9]{4,}/").first().textContent())?.match(/[0-9]{6}-[0-9]{4,}/)?.[0];
   expect(number).toBeTruthy();
   await page.goto("/orders");
   await page.getByLabel("Order number").fill(number!);

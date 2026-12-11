@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { loadStoreConfig } from "@/server/settings/load";
@@ -10,6 +10,7 @@ import { pickAttribution } from "@/bridge/tracking";
 import { DISTRICTS, canonicalThana } from "@/features/checkout/districts";
 import { refreshProductDenorm } from "@/server/catalog/denorm";
 import { isManualOrderSource, manualOrderTotals, type ManualOrderSource } from "@/commerce/manual-order";
+import { formatOrderNumber, orderDayKey } from "@/commerce/order-number";
 
 export { normalizePhone };
 
@@ -201,12 +202,19 @@ export async function placeOrder(
   let finalTotal = 0;
   let manualDiscountApplied = 0;
   let number = "";
-  // Retry only on order-number collision. Suffix is 64-bit crypto-random
-  // (audit M1: guest lookup must not be brute-forceable from order time).
+  // Human number 261212-0001: daily sequence allocated atomically inside
+  // the transaction (counter row lock serialises concurrent orders, and a
+  // rolled-back order rolls its sequence back too). Guest lookup still
+  // requires the phone + rate limits, so a predictable number is safe.
+  const dayKey = orderDayKey(now);
   for (let attempt = 0; attempt < 4; attempt++) {
-    number = `FS-${Date.now().toString(36).toUpperCase()}-${randomBytes(8).toString("hex").toUpperCase()}`;
     try {
       await db.transaction(async (tx) => {
+        await tx.execute(sql`INSERT INTO order_number_counters (day, seq) VALUES (${dayKey}, 1)
+          ON DUPLICATE KEY UPDATE seq = seq + 1`);
+        const counter = rowsOf(await tx.execute(
+          sql`SELECT seq FROM order_number_counters WHERE day = ${dayKey} LIMIT 1 FOR UPDATE`))[0];
+        number = formatOrderNumber(config.orderPrefix, dayKey, Number(counter?.seq ?? 1));
         // Coupon re-validation under row lock: expiry/active/min/usage and
         // the discount itself are recomputed at claim time.
         let discount = 0;

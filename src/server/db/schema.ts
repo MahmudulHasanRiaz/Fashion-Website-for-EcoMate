@@ -375,6 +375,13 @@ export const orders = mysqlTable("orders", {
   index("orders_created_idx").on(t.createdAt, t.id),
 ]);
 
+/** Daily order-number sequence: one row per Asia/Dhaka day, incremented
+ *  atomically inside the order transaction (row lock = no duplicates). */
+export const orderNumberCounters = mysqlTable("order_number_counters", {
+  day: varchar("day", { length: 6 }).primaryKey(), // YYMMDD
+  seq: int("seq").notNull().default(0),
+});
+
 export const orderItems = mysqlTable("order_items", {
   id: bigint("id", { mode: "number" }).primaryKey().autoincrement(),
   orderId: bigint("order_id", { mode: "number" }).notNull().references(() => orders.id, { onDelete: "cascade" }),

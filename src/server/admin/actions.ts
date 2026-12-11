@@ -591,6 +591,7 @@ export async function saveStoreSettings(f: FormData) {
     facebook: socialUrl(str(f, "facebookUrl")), instagram: socialUrl(str(f, "instagramUrl")),
     tiktok: socialUrl(str(f, "tiktokUrl")), youtube: socialUrl(str(f, "youtubeUrl")),
   });
+  await saveSetting("order_prefix", str(f, "orderPrefix").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4));
   await saveSetting("opening_hours", str(f, "openingHours").slice(0, 200));
   await saveSetting("tracking", { metaPixelId: str(f, "metaPixelId"), tiktokPixelId: str(f, "tiktokPixelId"), ga4Id: str(f, "ga4Id") });
   await auditLog(actorOf(actor), "settings.store", undefined, "store/tracking settings saved");

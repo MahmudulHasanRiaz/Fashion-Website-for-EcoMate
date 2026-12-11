@@ -117,7 +117,7 @@ describe("utf8mb4 migration (D1)", () => {
     // Tables created after 0006 pin utf8mb4 in their own migration
     // (admin_audit_log in 0008, media_assets in 0009) instead of the 0006 CONVERT list.
     const tables = [...schema.matchAll(/mysqlTable\("([a-z_]+)"/g)].map((m) => m[1])
-      .filter((t) => t !== "admin_audit_log" && t !== "media_assets");
+      .filter((t) => t !== "admin_audit_log" && t !== "media_assets" && t !== "order_number_counters");
     expect(tables.length).toBeGreaterThan(25);
     for (const t of tables)
       expect(sql, t).toContain(
@@ -126,7 +126,7 @@ describe("utf8mb4 migration (D1)", () => {
       path.join(process.cwd(), "src/server/db/migrations/meta/_journal.json"), "utf8"));
     expect(journal.entries.map((e: { tag: string }) => e.tag)).toContain("0006_utf8mb4");
     // New tables after 0006 must pin utf8mb4 in their own CREATE TABLE.
-    for (const f of ["0008_phase3-audit.sql", "0009_media-library.sql"]) {
+    for (const f of ["0008_phase3-audit.sql", "0009_media-library.sql", "0016_order-number-counters.sql"]) {
       const own = readFileSync(path.join(process.cwd(), "src/server/db/migrations", f), "utf8");
       expect(own, f).toContain("DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     }

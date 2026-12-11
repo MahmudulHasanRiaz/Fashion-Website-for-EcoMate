@@ -24,6 +24,8 @@ export interface StoreConfig {
   /** Admin-editable merchant copy (Admin → Content → Site copy). */
   content: SiteContent;
   checkoutFieldOrder: CheckoutFieldKey[];
+  /** Optional order-number prefix; empty = plain 261212-0001. */
+  orderPrefix: string;
   /** Merchant-enabled trust claims; never assumed. */
   trust: { exchange: boolean; inspect: boolean };
 }
@@ -37,7 +39,7 @@ const FALLBACK: StoreConfig = {
   tracking: { metaPixelId: "", tiktokPixelId: "", ga4Id: "" },
   content: { ...DEFAULT_SITE_CONTENT },
   checkoutFieldOrder: [...DEFAULT_CHECKOUT_FIELD_ORDER],
-  trust: { exchange: false, inspect: false },
+  trust: { exchange: false, inspect: false }, orderPrefix: "",
 };
 /* Config is read on nearly every request (root layout, storefront layout,
  * page, metadata). Memoise per request with React cache() and keep a short
@@ -81,6 +83,8 @@ async function loadStoreConfigUncached(): Promise<StoreConfig> {
       // only seed fields the merchant has never saved.
       content: mergeSiteContent(map.get("site_content")),
       checkoutFieldOrder: normalizeCheckoutFieldOrder(map.get("checkout_field_order")),
+      orderPrefix: (() => { const v = get<unknown>("order_prefix", "");
+        return typeof v === "string" ? v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) : ""; })(),
       trust: (() => { const t = get<Record<string, unknown>>("trust_claims", {});
         return { exchange: t.exchange === true, inspect: t.inspect === true }; })(),
     };

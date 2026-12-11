@@ -24,7 +24,7 @@ export default async function TrackOrderPage({ searchParams }: { searchParams: P
         </p>
       ) : null}
       <form method="post" action="/api/order-access" className="mt-6 space-y-4">
-        <div><label htmlFor="track-number" className={labelCls}>Order number</label><input id="track-number" name="number" required autoComplete="off" placeholder="FS-XXXXXX" className={inputCls} /></div>
+        <div><label htmlFor="track-number" className={labelCls}>Order number</label><input id="track-number" name="number" required autoComplete="off" placeholder="261212-0001" className={inputCls} /></div>
         <div><label htmlFor="track-phone" className={labelCls}>Mobile number</label><input id="track-phone" name="phone" required type="tel" autoComplete="tel" placeholder="01XXXXXXXXX" inputMode="tel" className={inputCls} /></div>
         <SubmitButton pendingLabel="Working...">Track order</SubmitButton>
       </form>

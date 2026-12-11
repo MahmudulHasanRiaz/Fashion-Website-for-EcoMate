@@ -61,6 +61,8 @@ export default async function SettingsPage({ searchParams }: {
                 <Field label="Email"><input autoComplete="email" type="email" name="storeEmail" defaultValue={config.storeEmail} className={inputCls} /></Field>
                 <Field label="Phone"><input autoComplete="tel" type="tel" name="storePhone" defaultValue={config.storePhone} className={inputCls} /></Field>
               </div>
+              <Field label="Order number prefix (optional)" hint="Empty = 261212-0001. With a prefix, e.g. EF, orders look like EF-261212-0001.">
+                <input autoComplete="off" name="orderPrefix" maxLength={4} defaultValue={config.orderPrefix} placeholder="None" className={`${inputCls} uppercase`} /></Field>
               <Field label="Address"><input autoComplete="street-address" name="storeAddress" defaultValue={config.storeAddress} className={inputCls} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Currency code"><input name="currencyCode" defaultValue={config.currency.code} className={inputCls} /></Field>
