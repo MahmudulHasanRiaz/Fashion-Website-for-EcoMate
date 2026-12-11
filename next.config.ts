@@ -44,9 +44,13 @@ const nextConfig: NextConfig = {
   // Auto-migration reads these at runtime; make sure the standalone output
   // carries them (shared hosting has no terminal for db:migrate:prod).
   outputFileTracingIncludes: {
-    "/api/setup": ["./src/server/db/migrations/**/*"],
+    "/api/setup": ["./src/server/db/migrations/**/*", "./public/demo/**/*"],
     "/setup": ["./src/server/db/migrations/**/*"],
     "/": ["./src/server/db/migrations/**/*"],
+    // Demo placeholder images must ship inside the standalone output so the
+    // one-click "Add demo data" never points at missing files.
+    "/admin": ["./public/demo/**/*"],
+    "/admin/products": ["./public/demo/**/*"],
   },
   poweredByHeader: false,
   compress: true,

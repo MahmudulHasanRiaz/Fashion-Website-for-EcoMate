@@ -3,13 +3,17 @@ import { desc, eq, like, or } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { products, categories } from "@/server/db/schema";
 import { deleteProduct, removeDemoData } from "@/server/admin/actions";
+import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
+import { requireStaff } from "@/server/auth/session";
+import { sql } from "drizzle-orm";
+export const metadata = { title: "Products" };
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { ConfirmButton, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
 
 export const dynamic = "force-dynamic";
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; saved?: string }> }) {
-  const { q = "", status = "", saved } = await searchParams;
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; saved?: string; demo?: string; error?: string }> }) {
+  const { q = "", status = "", saved, demo, error } = await searchParams;
   const db = getDb();
   const [rows, cats, config] = await Promise.all([
     db.select().from(products)
@@ -18,14 +22,34 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     db.select().from(categories), loadStoreConfig(),
   ]);
   const catName = new Map(cats.map((c) => [c.id, c.name]));
-  const hasDemo = rows.some((r) => r.isDemo);
+  const [demoRows] = await db.execute(sql`SELECT COUNT(*) AS c FROM products WHERE is_demo = 1`);
+  const hasDemo = Number((demoRows as unknown as Record<string, unknown>[])[0]?.c ?? 0) > 0;
+  const staff = await requireStaff().catch(() => null);
+  const isOwner = (staff as { role?: string } | null)?.role === "owner";
   return (
     <div>
       <PageHeader title="Products">
-        {hasDemo && <form action={removeDemoData}><ConfirmButton label="Remove demo data" confirmLabel="Remove all demo data" /></form>}
+        {hasDemo
+          ? <form action={removeDemoData}><ConfirmButton label="Remove demo data" confirmLabel="Remove all demo data" /></form>
+          : isOwner ? <DemoDataButton returnTo="/admin/products" /> : null}
         <Link href="/admin/products/new" className={btnCls}>New product</Link>
       </PageHeader>
       <SavedBanner saved={saved} />
+      <DemoBanner demo={demo} />
+      {error === "price-needed" && (
+        <p role="alert" className="mb-4 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white">
+          Product saved as draft: a published product needs a price above ৳0. Set a price, then publish.
+        </p>
+      )}
+      {rows.length === 0 && !q && !status && (
+        <section className="mb-4 rounded-xl border border-border bg-surface p-5">
+          <h2 className="font-bold">No products yet</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Create your first product{isOwner ? ", or add demo data to preview the store with sample products" : ""}.
+          </p>
+          {isOwner && !hasDemo && <div className="mt-3"><DemoDataButton returnTo="/admin/products" /></div>}
+        </section>
+      )}
       <form className="mb-4 flex flex-wrap gap-2">
         <input name="q" defaultValue={q} placeholder="Search name or SKU" className={`${inputCls} max-w-xs`} />
         <select name="status" defaultValue={status} className={`${inputCls} max-w-40`}>

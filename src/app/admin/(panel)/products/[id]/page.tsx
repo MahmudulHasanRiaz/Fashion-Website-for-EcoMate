@@ -5,6 +5,7 @@ import { brands, categories, productTags, products, tags, variants } from "@/ser
 import { PageHeader } from "@/components/admin/ui";
 import { ProductForm } from "@/components/admin/ProductForm";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Edit product" };
 export default async function EditProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const db = getDb();
   const [rows, cats, brs, tgs, vars, pts] = await Promise.all([

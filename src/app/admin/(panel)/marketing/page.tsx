@@ -4,6 +4,7 @@ import { categories, coupons, products, reviews, sizeCharts } from "@/server/db/
 import { deleteCoupon, deleteSizeChart, moderateReview, saveCoupon, saveSizeChart } from "@/server/admin/actions";
 import { Card, ConfirmButton, PageHeader, SavedBanner, SearchableSelect, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Marketing" };
 export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const { saved } = await searchParams; const db = getDb();
   const [cps, revs, charts, cats, prods] = await Promise.all([

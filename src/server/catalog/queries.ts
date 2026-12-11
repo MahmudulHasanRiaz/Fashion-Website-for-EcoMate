@@ -29,6 +29,12 @@ function toSummary(r: Row): ProductSummary {
     image: r.image ? String(r.image) : "", category: r.category_name ? String(r.category_name) : "",
     inStock: Boolean(r.in_stock),
     defaultVariantId: r.default_variant_id ? String(r.default_variant_id) : null,
+    variantCount: r.variant_count === undefined ? undefined : Number(r.variant_count),
+    defaultVariantSize: r.default_variant_size ? String(r.default_variant_size) : null,
+    defaultVariantColour: r.default_variant_colour ? String(r.default_variant_colour) : null,
+    defaultVariantSku: r.default_variant_sku ? String(r.default_variant_sku) : null,
+    defaultVariantPrice: r.default_variant_price === null || r.default_variant_price === undefined
+      ? null : Number(r.default_variant_price),
   };
 }
 const SORT_SQL: Record<SortMode, string> = {
@@ -106,7 +112,12 @@ export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductS
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock,
       c.name AS category_name,
       (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
-      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_id
+      (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id) AS variant_count,
+      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_id,
+      (SELECT v.size FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_size,
+      (SELECT v.colour FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_colour,
+      (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_sku,
+      (SELECT v.price FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_price
     FROM products p
     LEFT JOIN brands b ON b.id = p.brand_id
     LEFT JOIN categories c ON c.id = p.category_id
@@ -130,17 +141,45 @@ export async function categoryTree(): Promise<(Facet & { id: string; parentId: s
     count: subtreeIds(cats, c.id).reduce((sum, id) => sum + (direct.get(id) ?? 0), 0),
   }));
 }
-export async function brandFacets(): Promise<Facet[]> {
+async function categoryScopeIds(categorySlug?: string): Promise<string[] | null> {
+  if (!categorySlug) return null;
+  const cats = await allCategories();
+  const root = cats.find((c) => c.slug === categorySlug);
+  return root ? subtreeIds(cats, root.id) : [];
+}
+/** Brand facets, scoped to the category subtree when one is selected so the
+ *  filter options reflect the archive the customer is actually browsing. */
+export async function brandFacets(categorySlug?: string): Promise<Facet[]> {
   if (!isDbConfigured()) return [];
+  const scope = await categoryScopeIds(categorySlug);
+  if (scope && scope.length === 0) return [];
+  const scopeCond = scope
+    ? sql` AND p.category_id IN (${sql.join(scope.map((i) => sql`${i}`), sql`, `)})`
+    : sql``;
   const r = await rows(sql`SELECT b.slug, b.name, COUNT(p.id) AS count FROM brands b
-    LEFT JOIN products p ON p.brand_id = b.id AND p.status='published' GROUP BY b.id, b.slug, b.name ORDER BY b.name`);
+    LEFT JOIN products p ON p.brand_id = b.id AND p.status='published'${scopeCond}
+    GROUP BY b.id, b.slug, b.name ORDER BY b.name`);
+  return r.map((x) => ({ slug: String(x.slug), name: String(x.name), count: Number(x.count) }))
+    .filter((f) => !scope || f.count > 0);
+}
+export async function tagFacets(categorySlug?: string): Promise<Facet[]> {
+  if (!isDbConfigured()) return [];
+  const scope = await categoryScopeIds(categorySlug);
+  if (scope && scope.length === 0) return [];
+  const r = scope
+    ? await rows(sql`SELECT t.slug, t.name, COUNT(DISTINCT p.id) AS count FROM tags t
+        JOIN product_tags pt ON pt.tag_id = t.id
+        JOIN products p ON p.id = pt.product_id AND p.status='published'
+          AND p.category_id IN (${sql.join(scope.map((i) => sql`${i}`), sql`, `)})
+        GROUP BY t.id, t.slug, t.name ORDER BY t.name`)
+    : await rows(sql`SELECT t.slug, t.name, COUNT(pt.product_id) AS count FROM tags t
+        LEFT JOIN product_tags pt ON pt.tag_id = t.id GROUP BY t.id, t.slug, t.name ORDER BY t.name`);
   return r.map((x) => ({ slug: String(x.slug), name: String(x.name), count: Number(x.count) }));
 }
-export async function tagFacets(): Promise<Facet[]> {
-  if (!isDbConfigured()) return [];
-  const r = await rows(sql`SELECT t.slug, t.name, COUNT(pt.product_id) AS count FROM tags t
-    LEFT JOIN product_tags pt ON pt.tag_id = t.id GROUP BY t.id, t.slug, t.name ORDER BY t.name`);
-  return r.map((x) => ({ slug: String(x.slug), name: String(x.name), count: Number(x.count) }));
+export async function publishedProductCount(): Promise<number> {
+  if (!isDbConfigured()) return 0;
+  const [r] = await rows(sql`SELECT COUNT(*) AS total FROM products WHERE status='published'`);
+  return Number(r?.total ?? 0);
 }
 export async function priceRange(): Promise<{ min: number; max: number }> {
   if (!isDbConfigured()) return { min: 0, max: 0 };
@@ -155,7 +194,12 @@ export async function searchProducts(q: string, limit = 24): Promise<ProductSumm
   const r = await rows(sql`
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock, c.name AS category_name,
       (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
-      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' ORDER BY v.price LIMIT 1) AS default_variant_id,
+      (SELECT COUNT(*) FROM variants v WHERE v.product_id = p.id) AS variant_count,
+      (SELECT v.id FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_id,
+      (SELECT v.size FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_size,
+      (SELECT v.colour FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_colour,
+      (SELECT v.sku FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_sku,
+      (SELECT v.price FROM variants v WHERE v.product_id = p.id AND v.stock_status='in_stock' AND v.stock_qty > 0 ORDER BY v.price LIMIT 1) AS default_variant_price,
       (p.sku = ${q.trim()}) AS exact_sku,
       MATCH(p.name, p.sku, p.search_text) AGAINST (${booleanQuery} IN BOOLEAN MODE) AS score
     FROM products p LEFT JOIN categories c ON c.id = p.category_id

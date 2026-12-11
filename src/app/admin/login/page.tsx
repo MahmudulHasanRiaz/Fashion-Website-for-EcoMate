@@ -1,9 +1,12 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { authClient } from "@/server/auth/client";
+import { PasswordField } from "@/components/PasswordField";
+import { NETWORK_ERROR } from "@/lib/fetch-json";
 
-const inputCls = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2.5";
+const inputCls = "mt-1 min-h-11 w-full rounded-md border border-border bg-background px-3 py-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand";
 const btnCls =
   "mt-6 w-full rounded-full bg-brand py-3 text-sm font-semibold text-brand-foreground disabled:opacity-60";
 
@@ -27,17 +30,22 @@ export default function AdminLoginPage() {
     e.preventDefault();
     setBusy(true);
     setError("");
-    const { data, error } = await authClient.signIn.email({ email, password });
-    setBusy(false);
-    if (error) {
-      setError(error.message ?? "Sign-in failed");
-      return;
+    try {
+      const { data, error } = await authClient.signIn.email({ email: email.trim(), password });
+      if (error) {
+        setError(error.message ?? "Sign-in failed");
+        return;
+      }
+      if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
+        setChallenge(true);
+        return;
+      }
+      enterAdmin();
+    } catch {
+      setError(NETWORK_ERROR);
+    } finally {
+      setBusy(false);
     }
-    if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
-      setChallenge(true);
-      return;
-    }
-    enterAdmin();
   }
 
   async function verify(e: React.FormEvent) {
@@ -45,15 +53,20 @@ export default function AdminLoginPage() {
     setBusy(true);
     setError("");
     const trimmed = code.trim();
-    const { error } = useBackupCode
-      ? await authClient.twoFactor.verifyBackupCode({ code: trimmed })
-      : await authClient.twoFactor.verifyTotp({ code: trimmed });
-    setBusy(false);
-    if (error) {
-      setError(error.message ?? "Invalid code. Try again.");
-      return;
+    try {
+      const { error } = useBackupCode
+        ? await authClient.twoFactor.verifyBackupCode({ code: trimmed })
+        : await authClient.twoFactor.verifyTotp({ code: trimmed });
+      if (error) {
+        setError(error.message ?? "Invalid code. Try again.");
+        return;
+      }
+      enterAdmin();
+    } catch {
+      setError(NETWORK_ERROR);
+    } finally {
+      setBusy(false);
     }
-    enterAdmin();
   }
 
   if (challenge) {
@@ -89,7 +102,7 @@ export default function AdminLoginPage() {
               setCode("");
               setError("");
             }}
-            className="mt-4 w-full text-center text-sm font-medium text-muted-foreground underline"
+            className="mt-4 flex min-h-11 w-full items-center justify-center text-center text-sm font-medium text-muted-foreground underline"
           >
             {useBackupCode ? "Use authenticator app code instead" : "Lost your phone? Use a backup code"}
           </button>
@@ -105,22 +118,19 @@ export default function AdminLoginPage() {
         <p className="mt-1 text-sm text-muted-foreground">Sign in to manage your store.</p>
         <label className="mt-5 block text-sm font-medium">
           Email
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
+          <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
         </label>
-        <label className="mt-4 block text-sm font-medium">
-          Password
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className={inputCls}
-          />
-        </label>
+        <div className="mt-4">
+          <PasswordField id="admin-password" value={password} onChange={setPassword} />
+        </div>
         {error ? <p className="mt-3 text-sm font-medium text-accent">{error}</p> : null}
         <button disabled={busy} className={btnCls}>
           {busy ? "Signing in..." : "Sign in"}
         </button>
+        <Link href="/forgot-password?for=admin"
+          className="mt-2 inline-flex min-h-11 items-center text-sm font-medium underline">
+          Forgot password?
+        </Link>
       </form>
     </main>
   );

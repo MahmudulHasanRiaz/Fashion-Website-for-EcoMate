@@ -7,6 +7,7 @@ import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { Card, PageHeader, btnGhost } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Reports" };
 export default async function ReportsPage() {
   await requireStaffPage("manager");
   const db = getDb(); const w = reportWindows();

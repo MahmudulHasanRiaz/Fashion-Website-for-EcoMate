@@ -3,6 +3,7 @@ import { brands, categories, tags } from "@/server/db/schema";
 import { deleteTaxonomy, saveTaxonomy } from "@/server/admin/actions";
 import { Card, ConfirmButton, PageHeader, SavedBanner, SearchableSelect, btnCls, inputCls } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Categories" };
 function Section({ title, kind, rows, parents }: { title: string; kind: string; rows: { id: string; name: string; slug: string }[]; parents?: { value: string; label: string }[] }) {
   return <Card title={title}>
     <div className="grid gap-2">

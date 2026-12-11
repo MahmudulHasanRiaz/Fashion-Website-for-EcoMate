@@ -1,6 +1,5 @@
 "use server";
 import { normalizePhone } from "@/server/orders/place-order";
-import { assertPublicHost } from "@/server/ssrf";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -9,8 +8,11 @@ import { getDb } from "@/server/db";
 import * as t from "@/server/db/schema";
 import { requireStaff } from "@/server/auth/session";
 import { saveSetting, loadRawSetting } from "@/server/settings/load";
-import { encryptSecret, decryptSecret } from "@/lib/crypto";
+import { encryptSecret } from "@/lib/crypto";
 import { storeUpload, testStorage, type StorageConfig } from "@/server/storage";
+import { sendStoreEmail, type SmtpConfig } from "@/server/mail";
+
+export type { SmtpConfig };
 
 const now = () => new Date();
 const slugify = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || randomUUID().slice(0, 8);
@@ -37,11 +39,15 @@ export async function saveProduct(f: FormData) {
     name, slug: str(f, "slug") || slugify(name), sku: str(f, "sku") || slugify(name).toUpperCase(),
     description: str(f, "description") || null,
     categoryId: str(f, "categoryId") || null, brandId: str(f, "brandId") || null,
-    status: str(f, "status") || "published", price, compareAtPrice: compare,
+    status: str(f, "status") === "published" ? "published" : "draft", price, compareAtPrice: compare,
     inStock: stock > 0, isFeatured: f.get("isFeatured") === "on",
     seoTitle: str(f, "seoTitle") || null, seoDescription: str(f, "seoDescription") || null,
     searchText: [name, str(f, "sku")].join(" "), updatedAt: now(),
   };
+  // A published product with no price would sell for free — keep it a draft
+  // and tell the admin why instead of publishing a ৳0 product.
+  const priceBlocked = values.status === "published" && price <= 0;
+  if (priceBlocked) values.status = "draft";
   const existing = await db.select().from(t.products).where(eq(t.products.id, id)).limit(1);
   if (existing.length && existing[0]!.source === "ecomate") redirect("/admin/products?error=synced-readonly");
   if (existing.length) await db.update(t.products).set(values).where(eq(t.products.id, id));
@@ -75,10 +81,29 @@ export async function saveProduct(f: FormData) {
   } else if (str(f, "imageUrl")) {
     await db.insert(t.media).values({ id: randomUUID(), productId: id, url: str(f, "imageUrl"), alt: name, sortOrder: 0, createdAt: now(), updatedAt: now() });
   }
+  if (priceBlocked) {
+    revalidatePath("/admin/products"); revalidatePath("/", "layout");
+    redirect("/admin/products?error=price-needed");
+  }
   done("/admin/products");
 }
 export async function deleteProduct(f: FormData) {
   await guard(); await getDb().delete(t.products).where(eq(t.products.id, str(f, "id"))); done("/admin/products");
+}
+export async function addDemoData(f: FormData) {
+  await guard("owner");
+  const returnTo = str(f, "returnTo") === "/admin" ? "/admin" : "/admin/products";
+  let demo = "added";
+  try {
+    const { seedDemoData } = await import("@/server/demo/seed-demo");
+    const result = await seedDemoData();
+    demo = result.status === "already-present" ? "exists" : "added";
+  } catch {
+    demo = "failed";
+  }
+  revalidatePath(returnTo);
+  revalidatePath("/", "layout");
+  redirect(`${returnTo}?demo=${demo}`);
 }
 export async function removeDemoData() {
   await guard("owner"); const db = getDb();
@@ -89,6 +114,8 @@ export async function removeDemoData() {
   await db.delete(t.coupons).where(eq(t.coupons.isDemo, true));
   await db.delete(t.contentBlocks).where(eq(t.contentBlocks.isDemo, true));
   await db.delete(t.cmsPages).where(eq(t.cmsPages.isDemo, true));
+  await db.delete(t.manualGateways).where(eq(t.manualGateways.isDemo, true));
+  await db.delete(t.deliveryZones).where(eq(t.deliveryZones.isDemo, true));
   done("/admin/products");
 }
 
@@ -294,7 +321,6 @@ export async function saveStorageSettings(f: FormData) {
   revalidatePath("/admin/settings");
   redirect(`/admin/settings?storage=${result.ok ? "ok" : "fail"}&msg=${encodeURIComponent(result.message)}`);
 }
-export interface SmtpConfig { host: string; port: number; user: string; passEnc?: string; from: string; secure: boolean }
 export async function saveSmtpSettings(f: FormData) {
   await guard("owner");
   const prev = (await loadRawSetting<SmtpConfig>("smtp")) ?? { host: "", port: 587, user: "", from: "", secure: false };
@@ -308,19 +334,17 @@ export async function saveSmtpSettings(f: FormData) {
 export async function sendTestEmail(f: FormData) {
   await guard("owner");
   const cfg = await loadRawSetting<SmtpConfig>("smtp");
-  let ok = false; let msg = "SMTP is not configured.";
-  if (cfg?.host && cfg.user && cfg.passEnc) {
-    try {
-      await assertPublicHost(cfg.host);
-      const nodemailer = (await import("nodemailer")).default;
-      const transport = nodemailer.createTransport({
-        host: cfg.host, port: cfg.port, secure: cfg.secure,
-        auth: { user: cfg.user, pass: decryptSecret(cfg.passEnc) },
-      });
-      await transport.sendMail({ from: cfg.from || cfg.user, to: str(f, "to") || cfg.user, subject: "SMTP test", text: "Your store SMTP settings work." });
-      ok = true; msg = "Test email sent.";
-    } catch { msg = "Test email failed. Check host, port and credentials."; }
-  }
+  const result = await sendStoreEmail({
+    to: str(f, "to") || cfg?.user || "",
+    subject: "SMTP test",
+    text: "Your store SMTP settings work.",
+  });
+  const ok = result.sent;
+  const msg = result.sent
+    ? "Test email sent."
+    : result.reason === "unconfigured"
+      ? "SMTP is not configured."
+      : "Test email failed. Check host, port and credentials.";
   redirect(`/admin/settings?smtp=${ok ? "ok" : "fail"}&msg=${encodeURIComponent(msg)}`);
 }
 

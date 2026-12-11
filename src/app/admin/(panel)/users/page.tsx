@@ -7,6 +7,7 @@ import { requireStaff } from "@/server/auth/session";
 import { Card, ConfirmButton, Field, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
 import { TwoFactorPanel } from "@/components/admin/TwoFactorPanel";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Users" };
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   await requireStaffPage("owner");
   const { saved } = await searchParams; const db = getDb();

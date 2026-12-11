@@ -3,6 +3,9 @@ import { getDb } from "@/server/db";
 import { loadStoreConfig } from "@/server/settings/load";
 import { shippingCharge } from "@/commerce/shipping";
 import { couponDiscount, type CouponRule } from "@/commerce/coupon";
+import { isValidBdPhone, normalizePhone } from "@/lib/phone";
+
+export { normalizePhone };
 
 export interface CheckoutInput {
   name: string; phone: string; email?: string;
@@ -18,20 +21,13 @@ export type PlaceOrderResult =
   | { ok: true; number: string; total: number }
   | { ok: false; error: string; status: number };
 
-const PHONE_RE = /^(\+880|880|0)1[3-9]\d{8}$/;
-export function normalizePhone(phone: string): string {
-  const digits = phone.replace(/[^\d]/g, "");
-  if (digits.startsWith("880")) return "+" + digits;
-  if (digits.startsWith("0")) return "+880" + digits.slice(1);
-  return "+" + digits;
-}
 
 export async function placeOrder(input: CheckoutInput, ip: string | null, userId: string | null): Promise<PlaceOrderResult> {
   const db = getDb();
   const config = await loadStoreConfig();
   const phone = normalizePhone(input.phone ?? "");
   if (!input.name?.trim()) return { ok: false, error: "Please enter your name", status: 400 };
-  if (!PHONE_RE.test(phone.replace("+", "")) && !PHONE_RE.test(input.phone)) return { ok: false, error: "Please enter a valid mobile number", status: 400 };
+  if (!isValidBdPhone(input.phone ?? "")) return { ok: false, error: "Please enter a valid mobile number", status: 400 };
   if (!input.addressLine?.trim()) return { ok: false, error: "Please enter your address", status: 400 };
   if (!input.items?.length) return { ok: false, error: "Your bag is empty", status: 400 };
   if (input.paymentMethod !== "cod" && input.paymentMethod !== "manual")

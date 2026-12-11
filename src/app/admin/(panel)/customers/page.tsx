@@ -7,6 +7,7 @@ import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { Card, ConfirmButton, Field, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Customers" };
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string; saved?: string }> }) {
   await requireStaffPage("manager");
   const { q = "", saved } = await searchParams; const db = getDb();

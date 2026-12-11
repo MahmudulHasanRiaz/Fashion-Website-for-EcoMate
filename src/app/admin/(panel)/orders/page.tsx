@@ -7,6 +7,7 @@ import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { PageHeader, btnGhost, inputCls } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Orders" };
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; from?: string }> }) {
   const { q = "", status = "", from = "" } = await searchParams;
   const conds = [

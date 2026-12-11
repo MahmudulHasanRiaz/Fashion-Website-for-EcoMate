@@ -6,6 +6,7 @@ import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { PrintButton } from "@/components/admin/PrintButton";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Invoice" };
 export default async function InvoicePage({ params }: { params: Promise<{ number: string }> }) {
   const { number } = await params; const db = getDb();
   const rows = await db.select().from(orders).where(eq(orders.number, number)).limit(1);

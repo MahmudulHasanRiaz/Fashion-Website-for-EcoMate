@@ -9,6 +9,7 @@ import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { Card, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Order" };
 export default async function OrderDetailPage({ params, searchParams }: { params: Promise<{ number: string }>; searchParams: Promise<{ saved?: string }> }) {
   const { number } = await params; const { saved } = await searchParams; const db = getDb();
   const rows = await db.select().from(orders).where(eq(orders.number, number)).limit(1);

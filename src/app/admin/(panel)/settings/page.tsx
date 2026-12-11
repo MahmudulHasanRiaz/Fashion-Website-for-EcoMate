@@ -11,6 +11,7 @@ import { loadStorageConfig } from "@/server/storage";
 import { maskSecret } from "@/lib/crypto";
 import { Card, ConfirmButton, Field, PageHeader, SavedBanner, btnCls, btnGhost, inputCls } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Settings" };
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ saved?: string; storage?: string; smtp?: string; msg?: string }> }) {
   await requireStaffPage("owner");
   const sp = await searchParams; const db = getDb();

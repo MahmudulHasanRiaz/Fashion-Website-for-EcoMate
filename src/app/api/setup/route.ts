@@ -29,12 +29,23 @@ export async function POST(req: Request) {
   const setupToken = process.env.SETUP_TOKEN;
   if (setupToken && req.headers.get("x-setup-token") !== setupToken)
     return Response.json({ error: "Setup token required" }, { status: 401 });
-  const { storeName, name, email, password } = await req.json().catch(() => ({}));
+  const { storeName, name, email, password, includeDemo } = await req.json().catch(() => ({}));
   if (!storeName?.trim() || !name?.trim() || !email?.trim() || !password || password.length < 8)
     return Response.json({ error: "Please fill in all fields (password at least 8 characters)" }, { status: 400 });
   const res = await getAuth().api.signUpEmail({ body: { name: name.trim(), email: email.trim(), password } });
   if (!res?.user?.id) return Response.json({ error: "Could not create the owner account" }, { status: 400 });
   await getDb().execute(sql`UPDATE user SET role = 'owner' WHERE id = ${res.user.id}`);
   await saveSetting("store_name", storeName.trim());
-  return Response.json({ ok: true });
+  // Optional demo catalogue (setup wizard checkbox). A seed failure must not
+  // fail setup itself — the owner can add demo data later from admin.
+  let demo: string | undefined;
+  if (includeDemo) {
+    try {
+      const { seedDemoData } = await import("@/server/demo/seed-demo");
+      demo = (await seedDemoData()).status;
+    } catch {
+      demo = "failed";
+    }
+  }
+  return Response.json({ ok: true, demo });
 }

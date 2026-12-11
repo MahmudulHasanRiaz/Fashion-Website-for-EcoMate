@@ -5,6 +5,10 @@ import { formatMoney } from "@/lib/money";
 import { loadStoreConfig } from "@/server/settings/load";
 import { PurchaseTrack } from "@/components/storefront/PurchaseTrack";
 export const dynamic = "force-dynamic";
+export async function generateMetadata({ params }: { params: Promise<{ number: string }> }) {
+  const { number } = await params;
+  return { title: `Order ${number}` };
+}
 export default async function OrderPage({ params, searchParams }: {
   params: Promise<{ number: string }>; searchParams: Promise<{ phone?: string }>;
 }) {
@@ -24,11 +28,27 @@ export default async function OrderPage({ params, searchParams }: {
     <div className="mx-auto max-w-xl px-4 py-8">
       <PurchaseTrack items={order.items.map((i) => ({ sku: i.sku, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
       <div className="rounded-2xl bg-surface p-6 text-center">
-        <p className="text-sm font-semibold uppercase tracking-widest text-accent">Order placed</p>
-        <h1 className="mt-2 text-2xl font-bold">Thank you, {order.customerName.split(" ")[0]}!</h1>
+        <p className="text-sm font-semibold uppercase tracking-widest text-accent">{label}</p>
+        <h1 className="mt-2 text-2xl font-bold">
+          {order.status === "delivered" || order.status === "completed"
+            ? "Delivered — thank you!"
+            : order.status === "cancelled"
+              ? "This order was cancelled"
+              : order.status === "returned"
+                ? "This order was returned"
+                : order.status === "refunded"
+                  ? "This order was refunded"
+                  : order.status === "shipped"
+                    ? "Your order is on its way"
+                    : `Thank you, ${order.customerName.split(" ")[0]}!`}
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">Order <span className="font-bold text-foreground">{order.number}</span> · {label}</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          {order.paymentMethod === "cod" ? `Please keep ${formatMoney(order.total)} ready for cash on delivery.` : "Your payment is being verified."}
+          {["delivered", "completed", "cancelled", "returned", "refunded"].includes(order.status)
+            ? "Need help with this order? Contact the store with your order number."
+            : order.paymentMethod === "cod"
+              ? `Please keep ${formatMoney(order.total)} ready for cash on delivery.`
+              : "Your payment is being verified."}
         </p>
       </div>
       {(order.courierName || order.courierTrackingId || order.statusNote) && (

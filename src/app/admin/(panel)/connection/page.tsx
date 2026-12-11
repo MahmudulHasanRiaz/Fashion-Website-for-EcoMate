@@ -9,6 +9,7 @@ import { Card, ConfirmButton, PageHeader, SavedBanner, btnCls, btnGhost, inputCl
 import { CopyField, SecretField, TestConnection, WaitingRefresh } from "@/components/admin/connection-ui";
 import { disconnectBridge, generateBridgeKeys, retryOutbox, saveBridgeConnection } from "@/server/admin/bridge-actions";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "EcoMate connection" };
 
 type Row = Record<string, unknown>;
 async function query(q: ReturnType<typeof sql>): Promise<Row[]> {

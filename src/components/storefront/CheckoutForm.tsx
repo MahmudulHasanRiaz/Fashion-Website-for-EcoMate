@@ -2,10 +2,14 @@
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Check, Copy } from "lucide-react";
 import { useCart } from "@/features/cart/CartProvider";
 import { formatMoney } from "@/lib/money";
 import { shippingCharge, type ShippingConfig } from "@/commerce/shipping";
 import { DISTRICTS, THANAS } from "@/features/checkout/districts";
+import { validateCheckout, firstErrorField, type CheckoutErrors, type CheckoutField } from "@/features/checkout/validation";
+import { fetchJson } from "@/lib/fetch-json";
+import { SearchableField } from "./SearchableField";
 import { captureAttribution } from "./track";
 
 export interface GatewayOption { id: string; name: string; accountNumber: string; accountType: string | null; instructions: string | null; }
@@ -20,15 +24,28 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   const [gatewayId, setGatewayId] = useState(gateways[0]?.id ?? "");
   const [txn, setTxn] = useState(""); const [sender, setSender] = useState("");
   const [coupon, setCoupon] = useState(""); const [discount, setDiscount] = useState(0);
-  const [couponMsg, setCouponMsg] = useState("");
+  const [couponMsg, setCouponMsg] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [errors, setErrors] = useState<CheckoutErrors>({});
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
   const delivery = useMemo(
     () => shippingCharge(shipping, { subtotal: subtotal - discount, optionId, district }),
     [shipping, subtotal, discount, optionId, district]);
-  const total = subtotal - discount + delivery;
+  // "Free" is only honest once we know where it is going (or a free-delivery
+  // threshold is met). Before a district is chosen, show it as to-be-calculated.
+  const freeByThreshold = shipping.freeDeliveryMin > 0 && subtotal - discount >= shipping.freeDeliveryMin;
+  const deliveryKnown = freeByThreshold || shipping.mode === "options" || !shipping.districtEnabled || Boolean(district);
+  const total = subtotal - discount + (deliveryKnown ? delivery : 0);
   const gateway = gateways.find((g) => g.id === gatewayId);
-  const inputCls = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm";
+  const inputCls = (field?: CheckoutField) =>
+    `mt-1 min-h-11 w-full rounded-md border bg-background px-3 py-2.5 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand ${field && errors[field] ? "border-accent" : "border-border"}`;
   const labelCls = "block text-sm font-medium";
+  const fieldError = (field: CheckoutField) =>
+    errors[field] ? <p id={`checkout-${field}-error`} role="alert" className="mt-1 text-sm font-medium text-accent">{errors[field]}</p> : null;
+  const cardCls = (selected: boolean) =>
+    `flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm focus-within:outline-2 focus-within:outline-brand ${selected ? "border-brand bg-surface font-medium" : "border-border"}`;
 
   const leadSentFor = useRef("");
   /** Incomplete-checkout lead: once name+phone+cart are known, fire-and-forget. */
@@ -41,45 +58,93 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
       .catch(() => {});
   }
   async function applyCoupon() {
-    setCouponMsg("");
-    const res = await fetch("/api/coupon", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: coupon, subtotal }) });
-    const data = await res.json();
-    if (!res.ok) { setDiscount(0); setCouponMsg(data.error ?? "Coupon not valid"); return; }
-    setDiscount(data.discount); setCouponMsg(`Coupon applied — you save ${formatMoney(data.discount)}`);
+    if (!coupon.trim() || couponBusy) return;
+    setCouponBusy(true); setCouponMsg(null);
+    try {
+      const res = await fetchJson<{ discount: number }>("/api/coupon", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: coupon, subtotal }),
+      });
+      if (!res.ok) { setDiscount(0); setCouponMsg({ kind: "error", text: res.error }); return; }
+      setDiscount(res.data.discount);
+      setCouponMsg({ kind: "success", text: `Coupon applied — you save ${formatMoney(res.data.discount)}` });
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+  async function copyNumber() {
+    if (!gateway) return;
+    try {
+      await navigator.clipboard.writeText(gateway.accountNumber);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* clipboard unavailable — number stays visible to copy manually */ }
+  }
+  function scrollToField(field: CheckoutField) {
+    const el = formRef.current?.querySelector<HTMLElement>(`#checkout-${field}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.focus({ preventScroll: true });
   }
   async function submit(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true); setError("");
-    const attribution = captureAttribution();
-    const res = await fetch("/api/checkout", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        name, phone, district: district || undefined, thana: thana || undefined, addressLine: address,
-        shippingOptionId: shipping.mode === "options" ? optionId : undefined,
-        paymentMethod: payment, manualGatewayId: payment === "manual" ? gatewayId : undefined,
-        transactionId: payment === "manual" ? txn : undefined, senderNumber: payment === "manual" ? sender : undefined,
-        couponCode: discount > 0 ? coupon : undefined,
-        items: items.map((i) => ({ variantId: i.variantId, qty: i.qty })), attribution,
-      }) });
-    const data = await res.json();
-    setBusy(false);
-    if (!res.ok) { setError(data.error ?? "Order failed. Please try again."); return; }
-    clear();
-    router.push(`/order/${data.number}?phone=${encodeURIComponent(phone)}`);
+    e.preventDefault();
+    const fieldErrors = validateCheckout({
+      name, phone, district, thana, address,
+      districtRequired: shipping.districtEnabled && shipping.districtRequired,
+      thanaRequired: shipping.thanaEnabled && shipping.thanaRequired,
+      payment, hasGateway: Boolean(gateway), transactionId: txn, senderNumber: sender,
+    });
+    setErrors(fieldErrors);
+    const first = firstErrorField(fieldErrors);
+    if (first) { scrollToField(first); return; }
+    setBusy(true); setError("");
+    try {
+      const res = await fetchJson<{ number: string }>("/api/checkout", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name, phone, district: district || undefined, thana: thana || undefined, addressLine: address,
+          shippingOptionId: shipping.mode === "options" ? optionId : undefined,
+          paymentMethod: payment, manualGatewayId: payment === "manual" ? gatewayId : undefined,
+          transactionId: payment === "manual" ? txn : undefined, senderNumber: payment === "manual" ? sender : undefined,
+          couponCode: discount > 0 ? coupon : undefined,
+          items: items.map((i) => ({ variantId: i.variantId, qty: i.qty })), attribution: captureAttribution(),
+        }),
+      });
+      if (!res.ok) { setError(res.error); return; }
+      clear();
+      router.push(`/order/${res.data.number}?phone=${encodeURIComponent(phone)}`);
+    } finally {
+      setBusy(false);
+    }
   }
   if (items.length === 0) return (
     <div className="py-16 text-center">
       <p className="text-muted-foreground">Your bag is empty.</p>
-      <Link href="/shop" className="mt-4 inline-block rounded-full bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground">Start shopping</Link>
+      <Link href="/shop" className="mt-4 inline-flex min-h-11 items-center rounded-full bg-brand px-6 py-3 text-sm font-semibold text-brand-foreground">Start shopping</Link>
     </div>
   );
+  const thanaOptions = district ? THANAS[district] : undefined;
   return (
-    <form onSubmit={submit} className="grid gap-8 lg:grid-cols-[1fr_380px]">
+    <form ref={formRef} onSubmit={submit} noValidate className="grid gap-8 pb-24 lg:grid-cols-[1fr_380px] lg:pb-0">
       <div className="space-y-6">
         <section>
           <h2 className="font-bold">Your details</h2>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
-            <label className={labelCls}>Name<input required value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="Your full name" /></label>
-            <label className={labelCls}>Mobile number<input required value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={captureLead} className={inputCls} placeholder="01XXXXXXXXX" inputMode="tel" /></label>
+            <div>
+              <label htmlFor="checkout-name" className={labelCls}>Name</label>
+              <input id="checkout-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)}
+                aria-invalid={Boolean(errors.name)} aria-describedby={errors.name ? "checkout-name-error" : undefined}
+                className={inputCls("name")} placeholder="Your full name" />
+              {fieldError("name")}
+            </div>
+            <div>
+              <label htmlFor="checkout-phone" className={labelCls}>Mobile number</label>
+              <input id="checkout-phone" autoComplete="tel" type="tel" value={phone}
+                onChange={(e) => setPhone(e.target.value)} onBlur={captureLead}
+                aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "checkout-phone-error" : undefined}
+                className={inputCls("phone")} placeholder="01XXXXXXXXX" inputMode="tel" />
+              {fieldError("phone")}
+            </div>
           </div>
         </section>
         <section>
@@ -87,68 +152,105 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           {shipping.mode === "options" && (
             <div className="mt-3 space-y-2">
               {shipping.options.map((o) => (
-                <label key={o.id} className="flex items-center gap-3 rounded-lg border border-border px-4 py-3 text-sm">
-                  <input type="radio" name="shipping-option" checked={optionId === o.id} onChange={() => setOptionId(o.id)} />
-                  <span className="flex-1 font-medium">{o.label}</span><span className="font-bold">{formatMoney(o.charge)}</span>
+                <label key={o.id} className={cardCls(optionId === o.id)}>
+                  <input type="radio" name="shipping-option" checked={optionId === o.id} onChange={() => setOptionId(o.id)} className="h-5 w-5 shrink-0" />
+                  <span className="flex-1">{o.label}</span>
+                  {optionId === o.id ? <Check size={17} aria-hidden /> : null}
+                  <span className="font-bold">{o.charge === 0 ? "Free" : formatMoney(o.charge)}</span>
                 </label>
               ))}
             </div>
           )}
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             {shipping.districtEnabled && (
-              <label className={labelCls}>District{shipping.districtRequired ? " *" : ""}
-                <select value={district} required={shipping.districtRequired}
-                  onChange={(e) => { setDistrict(e.target.value); setThana(""); }} className={inputCls}>
-                  <option value="">Select district</option>
-                  {DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
-                </select></label>
+              <SearchableField id="checkout-district" label={`District${shipping.districtRequired ? " *" : ""}`}
+                value={district} options={[...DISTRICTS]} placeholder="Select district"
+                error={errors.district} autoComplete="address-level1"
+                onChange={(v) => { setDistrict(v); setThana(""); }} />
             )}
-            {shipping.thanaEnabled && (
-              <label className={labelCls}>Thana / Upazila{shipping.thanaRequired ? " *" : ""}
-                {district && THANAS[district] ? (
-                  <select value={thana} required={shipping.thanaRequired} onChange={(e) => setThana(e.target.value)} className={inputCls}>
+            {shipping.thanaEnabled && (thanaOptions && thanaOptions.length > 5 ? (
+              <SearchableField id="checkout-thana" label={`Thana / Upazila${shipping.thanaRequired ? " *" : ""}`}
+                value={thana} options={thanaOptions} placeholder="Select thana"
+                error={errors.thana} autoComplete="address-level2" onChange={setThana} />
+            ) : (
+              <div>
+                <label htmlFor="checkout-thana" className={labelCls}>Thana / Upazila{shipping.thanaRequired ? " *" : ""}</label>
+                {thanaOptions ? (
+                  <select id="checkout-thana" value={thana} autoComplete="address-level2"
+                    aria-invalid={Boolean(errors.thana)} onChange={(e) => setThana(e.target.value)} className={inputCls("thana")}>
                     <option value="">Select thana</option>
-                    {THANAS[district].map((t) => <option key={t} value={t}>{t}</option>)}
+                    {thanaOptions.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 ) : (
-                  <input value={thana} required={shipping.thanaRequired} onChange={(e) => setThana(e.target.value)} className={inputCls} placeholder="Thana / Upazila" />
-                )}</label>
-            )}
+                  <input id="checkout-thana" value={thana} autoComplete="address-level2"
+                    aria-invalid={Boolean(errors.thana)} onChange={(e) => setThana(e.target.value)}
+                    className={inputCls("thana")} placeholder="Thana / Upazila" />
+                )}
+                {fieldError("thana")}
+              </div>
+            ))}
           </div>
-          <label className={`${labelCls} mt-4`}>Full address
-            <textarea required value={address} onChange={(e) => setAddress(e.target.value)} rows={2} className={inputCls}
-              placeholder="House, road, area" /></label>
+          <div className="mt-4">
+            <label htmlFor="checkout-address" className={labelCls}>Full address</label>
+            <textarea id="checkout-address" autoComplete="street-address" value={address}
+              onChange={(e) => setAddress(e.target.value)} rows={2}
+              aria-invalid={Boolean(errors.address)} aria-describedby={errors.address ? "checkout-address-error" : undefined}
+              className={inputCls("address")} placeholder="House, road, area" />
+            {fieldError("address")}
+          </div>
         </section>
         <section>
           <h2 className="font-bold">Payment</h2>
           <div className="mt-3 space-y-2">
             {codEnabled && (
-              <label className="flex items-center gap-3 rounded-lg border border-border px-4 py-3 text-sm">
-                <input type="radio" name="payment" checked={payment === "cod"} onChange={() => setPayment("cod")} />
-                <span className="font-medium">Cash on delivery</span>
+              <label className={cardCls(payment === "cod")}>
+                <input type="radio" name="payment" checked={payment === "cod"} onChange={() => setPayment("cod")} className="h-5 w-5 shrink-0" />
+                <span className="flex-1">Cash on delivery</span>
+                {payment === "cod" ? <Check size={17} aria-hidden /> : null}
               </label>
             )}
             {gateways.length > 0 && (
-              <label className="flex items-center gap-3 rounded-lg border border-border px-4 py-3 text-sm">
-                <input type="radio" name="payment" checked={payment === "manual"} onChange={() => setPayment("manual")} />
-                <span className="font-medium">Mobile banking (bKash / Nagad)</span>
+              <label className={cardCls(payment === "manual")}>
+                <input type="radio" name="payment" checked={payment === "manual"} onChange={() => setPayment("manual")} className="h-5 w-5 shrink-0" />
+                <span className="flex-1">Mobile banking (bKash / Nagad)</span>
+                {payment === "manual" ? <Check size={17} aria-hidden /> : null}
               </label>
             )}
           </div>
+          {fieldError("payment")}
           {payment === "manual" && gateway && (
             <div className="mt-3 rounded-lg bg-surface p-4 text-sm">
               <div className="flex flex-wrap gap-2">
                 {gateways.map((g) => (
-                  <button type="button" key={g.id} onClick={() => setGatewayId(g.id)}
-                    className={`rounded-full border px-4 py-1.5 font-medium ${gatewayId === g.id ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{g.name}</button>
+                  <button type="button" key={g.id} onClick={() => setGatewayId(g.id)} aria-pressed={gatewayId === g.id}
+                    className={`min-h-11 rounded-full border px-4 py-2 font-medium focus-visible:outline-2 focus-visible:outline-brand ${gatewayId === g.id ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{g.name}</button>
                 ))}
               </div>
-              <p className="mt-3">Send <span className="font-bold">{formatMoney(total)}</span> to {gateway.name} {gateway.accountType ?? ""} number
-                <span className="font-bold"> {gateway.accountNumber}</span>, then enter the transaction ID below.</p>
+              <p className="mt-3">Send <span className="font-bold">{formatMoney(total)}</span> to {gateway.name} {gateway.accountType ?? ""} number</p>
+              <p className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-lg font-bold tracking-wide">{gateway.accountNumber}</span>
+                <button type="button" onClick={copyNumber}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-brand">
+                  {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+                  {copied ? "Copied" : "Copy number"}
+                </button>
+              </p>
+              <p className="mt-2 text-muted-foreground">Then enter the transaction ID below.</p>
               {gateway.instructions ? <p className="mt-1 text-muted-foreground">{gateway.instructions}</p> : null}
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className={labelCls}>Transaction ID<input required value={txn} onChange={(e) => setTxn(e.target.value)} className={inputCls} placeholder="e.g. 9HX7K2LMNP" /></label>
-                <label className={labelCls}>Your {gateway.name} number<input value={sender} onChange={(e) => setSender(e.target.value)} className={inputCls} placeholder="01XXXXXXXXX" inputMode="tel" /></label>
+                <div>
+                  <label htmlFor="checkout-transactionId" className={labelCls}>Transaction ID</label>
+                  <input id="checkout-transactionId" autoComplete="off" value={txn} onChange={(e) => setTxn(e.target.value)}
+                    aria-invalid={Boolean(errors.transactionId)} className={inputCls("transactionId")} placeholder="e.g. 9HX7K2LMNP" />
+                  {fieldError("transactionId")}
+                </div>
+                <div>
+                  <label htmlFor="checkout-senderNumber" className={labelCls}>Your {gateway.name} number</label>
+                  <input id="checkout-senderNumber" autoComplete="tel" type="tel" value={sender}
+                    onChange={(e) => setSender(e.target.value)}
+                    aria-invalid={Boolean(errors.senderNumber)} className={inputCls("senderNumber")} placeholder="01XXXXXXXXX" inputMode="tel" />
+                  {fieldError("senderNumber")}
+                </div>
               </div>
             </div>
           )}
@@ -156,32 +258,62 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
       </div>
       <aside className="h-fit rounded-xl bg-surface p-5 text-sm lg:sticky lg:top-20">
         <h2 className="font-bold">Order summary</h2>
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-3 space-y-3">
           {items.map((i) => (
-            <li key={i.variantId} className="flex justify-between gap-3">
-              <span className="min-w-0 truncate">{i.name} <span className="text-muted-foreground">× {i.qty}</span></span>
+            <li key={i.variantId} className="flex items-center gap-3">
+              {i.image
+                ? <img src={i.image} alt="" className="h-14 w-11 shrink-0 rounded-md object-cover" />
+                : <span className="h-14 w-11 shrink-0 rounded-md bg-background" aria-hidden />}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{i.name}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" · ") || i.sku} × {i.qty}
+                </span>
+              </span>
               <span className="font-medium">{formatMoney(i.price * i.qty)}</span>
             </li>
           ))}
         </ul>
         <div className="mt-4 flex gap-2">
-          <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon code"
-            className="min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 uppercase" />
-          <button type="button" onClick={applyCoupon} className="rounded-full border border-border px-4 font-semibold">Apply</button>
+          <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon code" aria-label="Coupon code"
+            autoComplete="off" className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-base uppercase outline-none focus-visible:outline-2 focus-visible:outline-brand" />
+          <button type="button" onClick={applyCoupon} disabled={couponBusy || !coupon.trim()}
+            className="min-h-11 rounded-full border border-border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50">
+            {couponBusy ? "Applying..." : "Apply"}
+          </button>
         </div>
-        {couponMsg ? <p className="mt-2 text-xs font-medium">{couponMsg}</p> : null}
+        {couponMsg ? (
+          <p role="status" className={`mt-2 text-sm font-medium ${couponMsg.kind === "success" ? "text-green-700 dark:text-green-400" : "text-accent"}`}>
+            {couponMsg.kind === "success" ? "✓ " : ""}{couponMsg.text}
+          </p>
+        ) : null}
         <dl className="mt-4 space-y-1.5 border-t border-border pt-4">
           <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-medium">{formatMoney(subtotal)}</dd></div>
           {discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd className="font-medium">−{formatMoney(discount)}</dd></div>}
-          <div className="flex justify-between"><dt>Delivery</dt><dd className="font-medium">{delivery === 0 ? "Free" : formatMoney(delivery)}</dd></div>
-          <div className="flex justify-between border-t border-border pt-2 text-base font-bold"><dt>Total</dt><dd>{formatMoney(total)}</dd></div>
+          <div className="flex justify-between"><dt>Delivery</dt>
+            <dd className="font-medium">{!deliveryKnown ? "Calculated after district" : delivery === 0 ? "Free" : formatMoney(delivery)}</dd></div>
+          <div className="flex justify-between border-t border-border pt-2 text-base font-bold">
+            <dt>Total{deliveryKnown ? "" : " (before delivery)"}</dt><dd>{formatMoney(total)}</dd></div>
         </dl>
-        {error ? <p className="mt-3 font-medium text-accent">{error}</p> : null}
-        <button disabled={busy} className="mt-4 w-full rounded-full bg-brand py-3.5 font-semibold text-brand-foreground disabled:opacity-60">
+        {error ? <p role="alert" className="mt-3 font-medium text-accent">{error}</p> : null}
+        <button disabled={busy} className="mt-4 hidden min-h-11 w-full rounded-full bg-brand py-3.5 font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60 lg:block">
           {busy ? "Placing order..." : "Place order"}
         </button>
-        <p className="mt-2 text-center text-xs text-muted-foreground">Cash on delivery all over Bangladesh</p>
+        <p className="mt-2 hidden text-center text-xs text-muted-foreground lg:block">Cash on delivery all over Bangladesh</p>
       </aside>
+      {/* Mobile sticky total + CTA — always visible while filling the form. */}
+      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+        {error ? <p role="alert" className="mb-2 text-sm font-medium text-accent">{error}</p> : null}
+        <div className="mx-auto flex max-w-6xl items-center gap-3">
+          <p className="min-w-0">
+            <span className="block text-xs text-muted-foreground">Total{deliveryKnown ? "" : " (before delivery)"}</span>
+            <span className="block text-lg font-bold leading-tight">{formatMoney(total)}</span>
+          </p>
+          <button disabled={busy} className="min-h-11 flex-1 rounded-full bg-brand py-3.5 font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60">
+            {busy ? "Placing order..." : "Place order"}
+          </button>
+        </div>
+      </div>
     </form>
   );
 }

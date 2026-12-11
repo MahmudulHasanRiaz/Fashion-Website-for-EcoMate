@@ -3,6 +3,7 @@ import { CheckoutForm, type GatewayOption } from "@/components/storefront/Checko
 import { loadStoreConfig } from "@/server/settings/load";
 import { getDb, isDbConfigured } from "@/server/db";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Checkout" };
 export default async function CheckoutPage() {
   const config = await loadStoreConfig();
   let gateways: GatewayOption[] = [];

@@ -1,0 +1,46 @@
+import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
+
+export type CheckoutField =
+  | "name" | "phone" | "district" | "thana" | "address"
+  | "shippingOption" | "payment" | "transactionId" | "senderNumber";
+
+export interface CheckoutFieldInput {
+  name: string;
+  phone: string;
+  district: string;
+  thana: string;
+  address: string;
+  districtRequired: boolean;
+  thanaRequired: boolean;
+  payment: "cod" | "manual";
+  hasGateway: boolean;
+  transactionId: string;
+  senderNumber: string;
+}
+
+export type CheckoutErrors = Partial<Record<CheckoutField, string>>;
+
+/** Field order on the page — used to scroll to the first error. */
+export const CHECKOUT_FIELD_ORDER: CheckoutField[] = [
+  "name", "phone", "district", "thana", "address", "transactionId", "senderNumber",
+];
+
+export function validateCheckout(input: CheckoutFieldInput): CheckoutErrors {
+  const errors: CheckoutErrors = {};
+  if (!input.name.trim()) errors.name = "Please enter your name";
+  if (!isValidBdPhone(input.phone)) errors.phone = BD_PHONE_HINT;
+  if (input.districtRequired && !input.district) errors.district = "Please select your district";
+  if (input.thanaRequired && !input.thana.trim()) errors.thana = "Please select your thana / upazila";
+  if (!input.address.trim()) errors.address = "Please enter your full address";
+  if (input.payment === "manual") {
+    if (!input.hasGateway) errors.payment = "Mobile banking is not available right now";
+    if (!input.transactionId.trim()) errors.transactionId = "Please enter the transaction ID";
+    if (input.senderNumber.trim() && !isValidBdPhone(input.senderNumber))
+      errors.senderNumber = BD_PHONE_HINT;
+  }
+  return errors;
+}
+
+export function firstErrorField(errors: CheckoutErrors): CheckoutField | null {
+  return CHECKOUT_FIELD_ORDER.find((f) => errors[f]) ?? null;
+}

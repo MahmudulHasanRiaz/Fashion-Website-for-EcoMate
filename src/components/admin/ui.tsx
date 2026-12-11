@@ -1,9 +1,9 @@
 "use client";
 import { useState } from "react";
 
-export const inputCls = "w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-brand";
-export const btnCls = "rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground disabled:opacity-50";
-export const btnGhost = "rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-surface";
+export const inputCls = "min-h-11 w-full rounded-md border border-border bg-background px-3 py-2 text-base outline-none focus-visible:outline-2 focus-visible:outline-brand";
+export const btnCls = "inline-flex min-h-11 items-center justify-center rounded-md bg-brand px-4 py-2 text-sm font-semibold text-brand-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50";
+export const btnGhost = "inline-flex min-h-11 items-center justify-center rounded-md border border-border px-3 py-1.5 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand";
 export function PageHeader({ title, children }: { title: string; children?: React.ReactNode }) {
   return <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><h1 className="text-xl font-bold">{title}</h1><div className="flex gap-2">{children}</div></div>;
 }
@@ -20,7 +20,7 @@ export function SavedBanner({ saved }: { saved?: string }) {
 export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete" }: { label?: string; confirmLabel?: string }) {
   const [armed, setArmed] = useState(false);
   return armed
-    ? <span className="inline-flex gap-1"><button type="submit" className="rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-white">{confirmLabel}</button>
+    ? <span className="inline-flex gap-1"><button type="submit" className="inline-flex min-h-11 items-center rounded-md bg-accent px-3 py-1.5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-brand">{confirmLabel}</button>
         <button type="button" className={btnGhost} onClick={() => setArmed(false)}>Cancel</button></span>
     : <button type="button" className={btnGhost} onClick={() => setArmed(true)}>{label}</button>;
 }
@@ -45,8 +45,8 @@ export function SearchableSelect({ name, options, defaultValue = "", placeholder
       <input className={inputCls} placeholder={selected ? selected.label : placeholder} value={open ? q : (selected?.label ?? "")}
         onFocus={() => { setOpen(true); setQ(""); }} onChange={(e) => setQ(e.target.value)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
       {open && <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border border-border bg-background shadow-lg">
-        <li><button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-surface" onMouseDown={() => setValue("")}>{placeholder}</button></li>
-        {filtered.map((o) => <li key={o.value}><button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-surface" onMouseDown={() => setValue(o.value)}>{o.label}</button></li>)}
+        <li><button type="button" className="min-h-11 w-full px-3 py-2 text-left text-base hover:bg-surface" onMouseDown={() => setValue("")}>{placeholder}</button></li>
+        {filtered.map((o) => <li key={o.value}><button type="button" className="min-h-11 w-full px-3 py-2 text-left text-base hover:bg-surface" onMouseDown={() => setValue(o.value)}>{o.label}</button></li>)}
       </ul>}
     </div>
   );

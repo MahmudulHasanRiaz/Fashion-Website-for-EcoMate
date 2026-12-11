@@ -4,6 +4,7 @@ import { cmsPages, contentBlocks } from "@/server/db/schema";
 import { deleteCmsPage, deleteContentBlock, saveCmsPage, saveContentBlock } from "@/server/admin/actions";
 import { Card, ConfirmButton, PageHeader, SavedBanner, btnCls, inputCls } from "@/components/admin/ui";
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Content" };
 const TYPES = [["hero", "Hero slide"], ["section", "Homepage section"], ["testimonial", "Testimonial"], ["location", "Store location"], ["banner", "Banner"]] as const;
 export default async function ContentPage({ searchParams }: { searchParams: Promise<{ saved?: string }> }) {
   const { saved } = await searchParams; const db = getDb();

@@ -20,7 +20,7 @@ export function ProductForm({ data, categories, brands, tags }: { data: ProductF
             <Field label="Slug"><input name="slug" defaultValue={data.slug} className={inputCls} /></Field>
             <Field label="Status">
               <select name="status" defaultValue={data.status} className={inputCls}>
-                <option value="published">Published</option><option value="draft">Draft</option>
+                <option value="draft">Draft</option><option value="published">Published</option>
               </select>
             </Field>
           </div>
@@ -30,9 +30,9 @@ export function ProductForm({ data, categories, brands, tags }: { data: ProductF
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Sizes (comma separated)"><input name="sizes" defaultValue={data.sizes} placeholder="S, M, L, XL" className={inputCls} /></Field>
             <Field label="Colours (comma separated)"><input name="colours" defaultValue={data.colours} placeholder="Black, White" className={inputCls} /></Field>
-            <Field label="Price (৳)"><input name="price" type="number" step="0.01" min="0" required defaultValue={data.price / 100} className={inputCls} /></Field>
+            <Field label="Price (৳)"><input name="price" type="number" step="0.01" min="0" placeholder="e.g. 1450" defaultValue={data.price > 0 ? data.price / 100 : ""} className={inputCls} /></Field>
             <Field label="Compare-at price (৳)"><input name="compareAtPrice" type="number" step="0.01" min="0" defaultValue={data.compareAtPrice ? data.compareAtPrice / 100 : ""} className={inputCls} /></Field>
-            <Field label="Stock quantity (per variant)"><input name="stockQty" type="number" min="0" defaultValue={data.stockQty} className={inputCls} /></Field>
+            <Field label="Stock quantity (per variant)"><input name="stockQty" type="number" min="0" step="1" placeholder="0" defaultValue={data.stockQty > 0 ? data.stockQty : ""} className={inputCls} /></Field>
             <label className="flex items-end gap-2 pb-2 text-sm font-medium"><input type="checkbox" name="isFeatured" defaultChecked={data.isFeatured} /> Featured</label>
           </div>
         </Card>

@@ -1,5 +1,13 @@
+"use client";
+import { useState } from "react";
 import Link from "next/link";
-import { BarChart3, Boxes, FileText, FolderTree, LayoutDashboard, Megaphone, PlugZap, Settings, ShieldCheck, ShoppingCart, Users } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  BarChart3, Boxes, ExternalLink, FileText, FolderTree, LayoutDashboard, LogOut,
+  Megaphone, MoreHorizontal, PlugZap, Settings, ShieldCheck, ShoppingCart, Users, X,
+} from "lucide-react";
+import { authClient } from "@/server/auth/client";
+
 const items = [
   { href: "/admin", label: "Dashboard", Icon: LayoutDashboard },
   { href: "/admin/orders", label: "Orders", Icon: ShoppingCart },
@@ -13,26 +21,110 @@ const items = [
   { href: "/admin/connection", label: "EcoMate", Icon: PlugZap },
   { href: "/admin/settings", label: "Settings", Icon: Settings },
 ];
-export function AdminShell({ children, notice }: { children: React.ReactNode; notice?: string }) {
+
+export interface AdminUser { name: string; email: string; role: string }
+
+export function AdminShell({ children, notice, user }: {
+  children: React.ReactNode; notice?: string; user?: AdminUser;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const isActive = (href: string) =>
+    href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
+  const primary = items.slice(0, 4);
+  const more = items.slice(4);
+  const moreActive = more.some((i) => isActive(i.href));
+
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      await authClient.signOut();
+    } catch { /* session cookie may already be gone — still leave admin */ }
+    router.push("/admin/login");
+    router.refresh();
+  }
+
+  const identity = user ? (
+    <div className="min-w-0">
+      <p className="truncate text-sm font-semibold">{user.name}</p>
+      <p className="truncate text-xs text-muted-foreground">{user.email} · {user.role}</p>
+    </div>
+  ) : null;
+
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-border p-4 md:flex">
+      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-border p-4 md:flex print:hidden">
         <p className="px-2 text-base font-bold">Store Admin</p>
-        <nav className="mt-6 flex flex-col gap-1 text-sm">
+        <nav className="mt-6 flex flex-col gap-1 text-sm" aria-label="Admin">
           {items.map(({ href, label, Icon }) => (
-            <Link key={href} href={href} className="flex items-center gap-2.5 rounded-md px-2 py-2 font-medium hover:bg-surface"><Icon size={17} />{label}</Link>
+            <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined}
+              className={`flex min-h-11 items-center gap-2.5 rounded-md px-2 py-2 font-medium focus-visible:outline-2 focus-visible:outline-brand ${isActive(href) ? "bg-surface font-semibold" : "hover:bg-surface"}`}>
+              <Icon size={17} />{label}
+            </Link>
           ))}
         </nav>
+        <div className="mt-auto space-y-1 border-t border-border pt-3">
+          {identity}
+          <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-md px-2 py-2 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand">
+            <ExternalLink size={17} />View store
+          </Link>
+          <button type="button" onClick={signOut} disabled={signingOut}
+            className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-2 py-2 text-left text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60">
+            <LogOut size={17} />{signingOut ? "Signing out..." : "Sign out"}
+          </button>
+        </div>
       </aside>
       <div className="min-w-0 flex-1">
-        {notice ? <p className="bg-accent px-4 py-2 text-center text-sm font-medium text-white">{notice}</p> : null}
-        <main className="mx-auto max-w-6xl p-4 pb-24 md:p-6 md:pb-6">{children}</main>
+        {notice ? <p className="bg-accent px-4 py-2 text-center text-sm font-medium text-white print:hidden">{notice}</p> : null}
+        <main className="mx-auto max-w-6xl p-4 pb-24 md:p-6 md:pb-6 print:max-w-none print:p-0">{children}</main>
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden">
+      {/* Mobile: 4 primary sections + More sheet with the remaining 7,
+          view-store, identity and sign-out — every section reachable. */}
+      {moreOpen && (
+        <div className="fixed inset-0 z-50 md:hidden print:hidden" role="dialog" aria-modal="true" aria-label="More admin sections">
+          <button aria-label="Close menu" className="absolute inset-0 bg-black/50" onClick={() => setMoreOpen(false)} />
+          <div className="absolute inset-x-0 bottom-0 max-h-[85svh] overflow-y-auto rounded-t-2xl bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="flex items-center justify-between gap-3">
+              {identity ?? <p className="font-bold">Store Admin</p>}
+              <button aria-label="Close" onClick={() => setMoreOpen(false)}
+                className="grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand">
+                <X size={19} />
+              </button>
+            </div>
+            <nav className="mt-3 grid grid-cols-2 gap-1 text-sm" aria-label="More admin sections">
+              {more.map(({ href, label, Icon }) => (
+                <Link key={href} href={href} onClick={() => setMoreOpen(false)}
+                  aria-current={isActive(href) ? "page" : undefined}
+                  className={`flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium focus-visible:outline-2 focus-visible:outline-brand ${isActive(href) ? "bg-surface font-semibold" : "hover:bg-surface"}`}>
+                  <Icon size={17} />{label}
+                </Link>
+              ))}
+              <Link href="/" onClick={() => setMoreOpen(false)}
+                className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand">
+                <ExternalLink size={17} />View store
+              </Link>
+              <button type="button" onClick={signOut} disabled={signingOut}
+                className="flex min-h-11 items-center gap-2.5 rounded-md px-3 py-2.5 text-left font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60">
+                <LogOut size={17} />{signingOut ? "Signing out..." : "Sign out"}
+              </button>
+            </nav>
+          </div>
+        </div>
+      )}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] md:hidden print:hidden" aria-label="Admin">
         <div className="grid grid-cols-5">
-          {items.slice(0, 5).map(({ href, label, Icon }) => (
-            <Link key={href} href={href} className="flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium"><Icon size={19} />{label}</Link>
+          {primary.map(({ href, label, Icon }) => (
+            <Link key={href} href={href} aria-current={isActive(href) ? "page" : undefined}
+              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 text-[11px] focus-visible:outline-2 focus-visible:outline-brand ${isActive(href) ? "font-bold" : "font-medium text-muted-foreground"}`}>
+              <Icon size={19} />{label}
+            </Link>
           ))}
+          <button type="button" onClick={() => setMoreOpen(true)} aria-expanded={moreOpen}
+            className={`flex min-h-11 flex-col items-center justify-center gap-0.5 py-2 text-[11px] focus-visible:outline-2 focus-visible:outline-brand ${moreActive ? "font-bold" : "font-medium text-muted-foreground"}`}>
+            <MoreHorizontal size={19} />More
+          </button>
         </div>
       </nav>
     </div>
