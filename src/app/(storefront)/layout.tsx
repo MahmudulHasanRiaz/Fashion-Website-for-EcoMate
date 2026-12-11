@@ -23,7 +23,7 @@ export default async function StorefrontLayout({ children }: { children: React.R
               : "This store has not been set up yet. Create the owner account to open the shop."}
           </p>
           {state === "needs-setup" && (
-            <Link href="/setup" className="mt-5 inline-block rounded-full bg-brand px-7 py-3 text-sm font-semibold text-brand-foreground">
+            <Link href="/setup" className="mt-5 inline-block rounded-full bg-foreground px-7 py-3 text-sm font-semibold text-background">
               Set up your store
             </Link>
           )}
