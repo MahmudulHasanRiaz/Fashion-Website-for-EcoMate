@@ -16,7 +16,7 @@ export default async function ReportsPage() {
   const excluded = sql.join(REVENUE_EXCLUDED_STATUSES.map((x) => sql`${x}`), sql`, `);
   const agg = async (since: Date) => {
     const [r] = await db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(total),0) AS s
-      FROM orders WHERE created_at >= ${since} AND status NOT IN (${excluded})`);
+      FROM orders WHERE created_at >= ${since} AND is_demo = 0 AND status NOT IN (${excluded})`);
     const row = (r as unknown as Record<string, unknown>[])[0] ?? {};
     return { orders: Number(row.c ?? 0), revenue: Number(row.s ?? 0) };
   };
@@ -25,9 +25,9 @@ export default async function ReportsPage() {
     db.execute(sql`SELECT oi.sku AS sku, MAX(oi.name) AS name, SUM(oi.qty) AS qty,
         SUM(oi.qty * oi.price) AS revenue
       FROM order_items oi JOIN orders o ON o.id = oi.order_id
-      WHERE o.created_at >= ${w.month} AND o.status NOT IN (${excluded})
+      WHERE o.created_at >= ${w.month} AND o.is_demo = 0 AND o.status NOT IN (${excluded})
       GROUP BY oi.sku ORDER BY qty DESC LIMIT 5`),
-    db.execute(sql`SELECT COUNT(*) AS c FROM orders WHERE status='pending'`),
+    db.execute(sql`SELECT COUNT(*) AS c FROM orders WHERE status='pending' AND is_demo = 0`),
     db.execute(sql`SELECT COUNT(*) AS c FROM products WHERE status='published' AND in_stock=0`),
     loadStoreConfig(),
   ]);

@@ -69,14 +69,14 @@ import {
 import { maxBuyQty, variantInStock } from "@/features/catalog/variant-selection";
 
 describe("setup hard lock (no token)", () => {
-  it("open before first owner, closed after, owner session excepted", () => {
+  it("open before first owner, closed after — owner session included", () => {
     expect(decideSetupAccess({ ownerId: null })).toEqual({ allowed: true, reason: "first-setup" });
     expect(decideSetupAccess({ ownerId: "o1" })).toEqual({ allowed: false, reason: "setup-closed" });
     expect(decideSetupAccess({ ownerId: "o1", sessionUserId: "c1", sessionRole: "customer" }).allowed).toBe(false);
     expect(decideSetupAccess({ ownerId: "o1", sessionUserId: "s1", sessionRole: "staff" }).allowed).toBe(false);
     expect(decideSetupAccess({ ownerId: "o1", sessionUserId: "m1", sessionRole: "manager" }).allowed).toBe(false);
     expect(decideSetupAccess({ ownerId: "o1", sessionUserId: "o1", sessionRole: "owner" }))
-      .toEqual({ allowed: true, reason: "owner-session" });
+      .toEqual({ allowed: false, reason: "setup-closed" });
   });
   it("concurrent setup claims: exactly one wins", async () => {
     const lock = createMemorySetupLock();

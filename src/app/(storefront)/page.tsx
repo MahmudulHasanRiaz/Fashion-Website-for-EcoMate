@@ -5,7 +5,7 @@ import { ProductCard } from "@/components/storefront/ProductCard";
 import { ProductRail } from "@/components/storefront/ProductRail";
 import { HeroCarousel } from "@/components/storefront/HeroCarousel";
 import { heroImageSrc } from "@/features/content/hero";
-import { fillTemplate } from "@/features/content/site-content";
+import { fillTemplate, gateFallbackClaims } from "@/features/content/site-content";
 import { categoryTree, listProducts } from "@/server/catalog/queries";
 import { loadStoreConfig } from "@/server/settings/load";
 import { activeBlocks } from "@/server/content/queries";
@@ -102,9 +102,9 @@ export default async function HomePage() {
   // the item, empty body hides just the sub-line.
   const trust = [
     ...(config.codEnabled ? [{ Icon: Banknote, title: c.trustCodTitle, body: c.trustCodBody }] : []),
-    { Icon: Truck, title: c.trustDeliveryTitle, body: lowestFreeThreshold(config.shipping) > 0
+    ...(config.trust.delivery ? [{ Icon: Truck, title: c.trustDeliveryTitle, body: lowestFreeThreshold(config.shipping) > 0
       ? fillTemplate(c.trustDeliveryBodyFree, { amount: formatMoney(lowestFreeThreshold(config.shipping), config.currency.symbol) })
-      : c.trustDeliveryBody },
+      : c.trustDeliveryBody }] : []),
     ...(config.trust.exchange ? [{ Icon: RotateCcw, title: c.trustExchangeTitle, body: c.trustExchangeBody }] : []),
     ...(config.trust.inspect ? [{ Icon: ShieldCheck, title: c.trustInspectTitle, body: c.trustInspectBody }] : []),
   ].filter((t) => t.title.trim());
@@ -130,7 +130,7 @@ export default async function HomePage() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(websiteSchema) }} />
       <HeroCarousel storeName={config.storeName}
         content={{
-          fallbackTitle: c.heroFallbackTitle, fallbackBody: c.heroFallbackBody,
+          fallbackTitle: c.heroFallbackTitle, fallbackBody: gateFallbackClaims(c.heroFallbackBody, config),
           ctaShopNow: c.heroCtaShopNow, ctaSale: c.heroCtaSale,
           ctaCollection: c.heroCtaCollection, ctaCategories: c.heroCtaCategories,
         }}
@@ -138,7 +138,7 @@ export default async function HomePage() {
 
       {promo ? (
         <Link href={promo.link || "/shop"}
-          className="-mx-4 flex min-h-9 flex-wrap items-center justify-center gap-x-3 gap-y-0.5 bg-accent px-4 py-1.5 text-center text-[13px] font-semibold text-accent-foreground sm:mx-0 sm:mt-3 sm:rounded-md transition-colors duration-(--motion-fast) hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          className="-mx-4 flex min-h-10 flex-wrap items-center justify-center gap-x-3 gap-y-0.5 bg-accent px-4 py-1.5 text-center text-[13px] font-semibold text-accent-foreground sm:mx-0 sm:mt-3 sm:rounded-md transition-colors duration-(--motion-fast) hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <span>{promo.title}</span>
           {promo.body ? <span className="font-normal opacity-90">{promo.body}</span> : null}
         </Link>

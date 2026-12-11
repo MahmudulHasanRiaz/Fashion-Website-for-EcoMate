@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "4abd9be0-a18c-42ee-bc78-e8612f855155",
-  "prevId": "cc9fbc2a-1981-4a16-99a4-fbfe37ebbe31",
+  "id": "b03a3a8c-861d-4804-9fd2-9d068bf423d5",
+  "prevId": "4abd9be0-a18c-42ee-bc78-e8612f855155",
   "tables": {
     "account": {
       "name": "account",

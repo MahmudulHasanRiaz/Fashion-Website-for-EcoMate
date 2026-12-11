@@ -21,7 +21,7 @@ const REQUIRED = [
 ] as const;
 
 const SECRET_KEYS = ["BETTER_AUTH_SECRET", "APP_SECRET", "CRON_SECRET"] as const;
-const BOOLEAN_KEYS = ["TRUST_PROXY", "ALLOW_PRIVATE_OUTBOUND"] as const;
+const BOOLEAN_KEYS = ["TRUST_PROXY", "TRUST_CLOUDFLARE_IP", "ALLOW_PRIVATE_OUTBOUND"] as const;
 
 export interface EnvReport { errors: string[]; warnings: string[] }
 
@@ -89,6 +89,8 @@ export function checkEnv(env: NodeJS.ProcessEnv): EnvReport {
   }
   if (prod && env.TRUST_PROXY !== "true")
     warnings.push("TRUST_PROXY is not \"true\" — if a proxy fronts this app, rate limits/blocked-IP checks cannot see real client IPs (admin/health will warn when forwarded headers arrive)");
+  if (env.TRUST_CLOUDFLARE_IP === "true" && env.TRUST_PROXY !== "true")
+    warnings.push("TRUST_CLOUDFLARE_IP=true has no effect without TRUST_PROXY=true; enable both only when Cloudflare fronts the app and the origin rejects non-Cloudflare traffic");
   const hops = env.TRUSTED_PROXY_HOPS;
   if (hops !== undefined && hops !== "" && !(Number.isInteger(Number(hops)) && Number(hops) >= 1 && Number(hops) <= 10))
     errors.push("TRUSTED_PROXY_HOPS must be an integer 1-10");

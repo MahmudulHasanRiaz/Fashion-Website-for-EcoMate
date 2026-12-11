@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ORDER_STATUS_LABELS, allowedNextStatuses, type OrderStatus } from "@/commerce/order-status";
+import { ORDER_STATUS_LABELS, allowedNextStatuses, transitionRequiresManager, type OrderStatus } from "@/commerce/order-status";
 import { updateOrderStatus, verifyManualPayment } from "@/server/admin/actions";
 import { ConfirmButton, Field, SearchableSelect, SubmitButton } from "./ui";
 
@@ -10,17 +10,34 @@ const DESTRUCTIVE = new Set(["cancelled", "returned", "refunded"]);
  * Order status update with a searchable select (10 options). Moving to
  * Cancelled / Returned / Refunded asks for confirmation first.
  */
-export function OrderStatusForm({ number, status }: { number: string; status: string }) {
+export function OrderStatusForm({ number, status, canCancelRefund = true, paymentMethod, paymentStatus }: {
+  number: string; status: string; canCancelRefund?: boolean;
+  paymentMethod?: string; paymentStatus?: string;
+}) {
   const [selected, setSelected] = useState(status);
   const destructive = DESTRUCTIVE.has(selected) && selected !== status;
+  // Staff cannot cancel/refund (manager+); server enforces the same rule.
+  // A cancelled order with a refund due can close out to Refunded.
+  const options = allowedNextStatuses(status)
+    .filter((s) => canCancelRefund || s === status || !transitionRequiresManager(s));
+  if (status === "cancelled" && paymentStatus === "refund_due" && canCancelRefund &&
+      !options.includes("refunded")) options.push("refunded");
+  const unpaidManual = paymentMethod === "manual" && paymentStatus !== "paid" &&
+    ["shipped", "delivered", "completed"].includes(selected) && selected !== status;
   return (
     <form action={updateOrderStatus} className="grid gap-2">
       <input type="hidden" name="number" value={number} />
       <Field label="Order status">
         <SearchableSelect name="status" defaultValue={status} onValueChange={setSelected}
           placeholder="Select status"
-          options={allowedNextStatuses(status).map((s: OrderStatus) => ({ value: s, label: ORDER_STATUS_LABELS[s] }))} />
+          options={options.map((s: OrderStatus) => ({ value: s, label: ORDER_STATUS_LABELS[s] }))} />
       </Field>
+      {unpaidManual && (
+        <label className="flex min-h-10 items-center gap-2 text-sm font-medium">
+          <input type="checkbox" name="allowUnpaidManual" className="h-5 w-5" />
+          Ship/deliver anyway — manual payment not verified (override)
+        </label>
+      )}
       {destructive ? (
         <ConfirmButton label={`Update to ${ORDER_STATUS_LABELS[selected as keyof typeof ORDER_STATUS_LABELS]}`}
           confirmLabel="Confirm update" variant="danger"

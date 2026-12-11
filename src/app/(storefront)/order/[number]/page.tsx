@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { formatDhakaDate } from "@/lib/date";
 import { getOrder, getOrderByNumber } from "@/server/orders/queries";
-import { createOrderAccessToken, verifyOrderAccessToken } from "@/server/orders/order-access";
+import {
+  createOrderAccessToken, orderAccessClaimPath, orderAccessCookieName,
+  verifyOrderAccessToken,
+} from "@/server/orders/order-access";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
 import { formatMoney } from "@/lib/money";
@@ -29,17 +33,20 @@ export default async function OrderPage({
 }) {
   const { number } = await params;
   const { phone = "", t = "" } = await searchParams;
-  // Legacy links carried the phone in the URL: verify, then redirect to
-  // the signed-token URL so the phone leaves history/pixel URLs.
+  // Legacy links carried the phone in the URL: verify, then exchange a
+  // fresh signed token for the httpOnly cookie (claim route) so neither
+  // phone nor token ever sits in a pixel-visible page URL.
   if (phone && !t) {
     const legacy = await getOrder(number, phone).catch(() => null);
     if (legacy)
-      redirect(
-        `/order/${encodeURIComponent(number)}?t=${createOrderAccessToken(number, legacy.phone)}`,
-      );
+      redirect(orderAccessClaimPath(number, createOrderAccessToken(number, legacy.phone)));
   }
-  const candidate = t ? await getOrderByNumber(number).catch(() => null) : null;
-  const order = candidate && verifyOrderAccessToken(number, candidate.phone, t) ? candidate : null;
+  // Token links (checkout/account) exchange via claim -> clean URL.
+  if (t) redirect(orderAccessClaimPath(number, t));
+  const cookieToken = (await cookies()).get(orderAccessCookieName(number))?.value ?? "";
+  const candidate = cookieToken ? await getOrderByNumber(number).catch(() => null) : null;
+  const order = candidate && verifyOrderAccessToken(number, candidate.phone, cookieToken)
+    ? candidate : null;
   if (!order)
     return (
       <div className={`${containerTransactional} py-16 text-center`}>

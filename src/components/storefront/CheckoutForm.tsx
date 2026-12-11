@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, Copy, MessageCircle, Info, Truck, X } from "lucide-react";
@@ -99,6 +99,10 @@ export function CheckoutForm({
   fieldOrder?: string[];
 }) {
   const orderOf = (f: string) => { const i = (fieldOrder ?? []).indexOf(f); return i === -1 ? 99 : i; };
+  /** DOM order = visual order (keyboard/screen-reader follow the admin's
+   *  field order, not CSS order). */
+  const inFieldOrder = (entries: [string, ReactNode][]) =>
+    [...entries].sort((a, b) => orderOf(a[0]) - orderOf(b[0])).map(([, n]) => n);
   const { items, subtotal, clear, reprice, hydrated, currencySymbol } = useCart();
   const content = useSiteContent();
   const router = useRouter();
@@ -488,7 +492,7 @@ export function CheckoutForm({
       }
       clear();
       router.push(
-        `/order/${res.data.number}${res.data.accessToken ? `?t=${res.data.accessToken}` : ""}`,
+        res.data.accessToken ? `/api/order-access/claim?number=${encodeURIComponent(res.data.number)}&t=${encodeURIComponent(res.data.accessToken)}` : `/order/${res.data.number}`,
       );
     } finally {
       setBusy(false);
@@ -614,7 +618,8 @@ export function CheckoutForm({
             {prefillNote ? <span aria-live="polite" className="sr-only">{prefillNote}</span> : null}
           </div>
           <div className="mt-2 flex flex-col gap-2.5 sm:grid sm:grid-cols-2">
-            <div style={{ order: orderOf("name") }}>
+            {inFieldOrder([
+            ["name", <div key="name">
               <label htmlFor="checkout-name" className={labelCls}>
                 Name *
               </label>
@@ -633,8 +638,8 @@ export function CheckoutForm({
                 enterKeyHint="next"
               />
               {fieldError("name")}
-            </div>
-            <div style={{ order: orderOf("phone") }}>
+            </div>],
+            ["phone", <div key="phone">
               <label htmlFor="checkout-phone" className={labelCls}>
                 Mobile *
               </label>
@@ -660,17 +665,18 @@ export function CheckoutForm({
                 enterKeyHint="next"
               />
               {fieldError("phone")}
-            </div>
+            </div>],
+            ])}
           </div>
         </section>
 
-        <section className="flex flex-col">
-          <div className="flex items-center justify-between gap-3" style={{ order: -2 }}>
+        <section>
+          <div className="flex items-center justify-between gap-3">
             <h2 className={headingCls}>Delivery</h2>
             {deliveryInfo.length > 0 && (
               <details className="relative">
                 <summary aria-label="Delivery information"
-                  className="grid h-8 w-8 cursor-pointer list-none place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  className="grid h-10 w-10 cursor-pointer list-none place-items-center rounded-full text-muted-foreground hover:bg-surface hover:text-foreground [&::-webkit-details-marker]:hidden">
                   <Info size={16} aria-hidden />
                 </summary>
                 <div className="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-border bg-background p-3 shadow-lg">
@@ -686,8 +692,7 @@ export function CheckoutForm({
             )}
           </div>
           {shipping.mode === "options" && (
-            <div style={{ order: -1 }}
-              className={`mt-2 space-y-1.5 ${shipping.options.length > 6 ? "max-h-80 overflow-y-auto pr-1" : ""}`}
+            <div className={`mt-2 space-y-1.5 ${shipping.options.length > 6 ? "max-h-80 overflow-y-auto pr-1" : ""}`}
             >
               {shipping.options.map((o) => (
                 <label key={o.id} className={cardCls(optionId === o.id)}>
@@ -709,15 +714,16 @@ export function CheckoutForm({
               ))}
             </div>
           )}
-          <div style={{ order: Math.min(orderOf("district"), orderOf("thana")) }}
+          <div
             className={`mt-2 grid gap-2.5 [&_label]:mb-1 ${
               shipping.districtEnabled && shipping.thanaEnabled
                 ? "grid-cols-2"
                 : "grid-cols-1 sm:grid-cols-2"
             }`}
           >
-            {shipping.districtEnabled && (
-              <div style={{ order: orderOf("district") }} className="min-w-0">
+            {inFieldOrder([
+            ...(shipping.districtEnabled ? [["district", (
+              <div key="district" className="min-w-0">
               <SearchableField
                 id="checkout-district"
                 label={`District${shipping.districtRequired ? " *" : ""}`}
@@ -733,9 +739,9 @@ export function CheckoutForm({
                 }}
               />
               </div>
-            )}
-            {shipping.thanaEnabled && (
-              <div style={{ order: orderOf("thana") }} className="min-w-0">
+            )] as [string, ReactNode]] : []),
+            ...(shipping.thanaEnabled ? [["thana", (
+              <div key="thana" className="min-w-0">
               <SearchableField
                 id="checkout-thana"
                 label={`Thana / Upazila${shipping.thanaRequired ? " *" : ""}`}
@@ -751,9 +757,9 @@ export function CheckoutForm({
                 }}
               />
               </div>
-            )}
-          </div>
-          <div className="mt-2.5" style={{ order: orderOf("address") }}>
+            )] as [string, ReactNode]] : []),
+            ["address", (
+          <div key="address" className="col-span-full">
             <label htmlFor="checkout-address" className={labelCls}>
               Address *
             </label>
@@ -772,6 +778,9 @@ export function CheckoutForm({
               placeholder="House, road, area"
             />
             {fieldError("address")}
+          </div>
+            )],
+            ])}
           </div>
         </section>
 

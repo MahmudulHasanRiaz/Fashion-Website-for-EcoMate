@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Categories",
   description: "Browse every category and subcategory in the store.",
+  alternates: { canonical: "/categories" },
+  openGraph: { title: "Categories", url: "/categories", type: "website" },
 };
 
 interface Node extends CategoryNode { children: Node[] }

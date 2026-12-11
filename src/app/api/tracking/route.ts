@@ -1,6 +1,6 @@
 import { rateLimit, clientIp, tooManyRequests } from "@/server/rate-limit";
 import { loadStoreConfig } from "@/server/settings/load";
-import { shouldSendEvent, type TrackEventName } from "@/bridge/tracking";
+import { isPurchaseEventName, shouldSendEvent, type TrackEventName } from "@/bridge/tracking";
 import { BodyTooLargeError, bodyTooLarge, forbiddenOrigin, originAllowed, readJsonCapped } from "@/server/http";
 import { sanitizePixelId } from "@/lib/validate";
 export const dynamic = "force-dynamic";
@@ -28,7 +28,12 @@ export async function POST(req: Request) {
   }
   const config = await loadStoreConfig();
   const ALLOWED: TrackEventName[] = ["PageView", "ViewContent", "AddToCart", "InitiateCheckout", "Purchase", "Search"];
-  const name = (body.name ?? "PageView") as TrackEventName;
+  const rawName = body.name ?? "PageView";
+  // Purchase under any alias (purchase / CompletePayment) is suppressed
+  // when EcoMate-connected, never forwarded to a pixel/CAPI topic.
+  if (isPurchaseEventName(rawName) && config.ecomateConnected)
+    return Response.json({ ok: true, suppressed: true });
+  const name = (isPurchaseEventName(rawName) ? "Purchase" : rawName) as TrackEventName;
   if (!ALLOWED.includes(name)) return Response.json({ ok: false }, { status: 400 });
   if (!shouldSendEvent(name, config.ecomateConnected)) return Response.json({ ok: true, suppressed: true });
   // Clamp client-supplied values: this endpoint is unauthenticated.

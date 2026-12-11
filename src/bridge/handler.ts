@@ -8,7 +8,9 @@ import { err, loadBridgeConfig, manifest } from "./config";
 import { ORDER_STATUS_UPDATE_TARGETS, WEBHOOK_TOPICS, sanitizeCourier, sanitizeStatusNote, validateReviewInput } from "./extensions";
 import { slugify } from "@/lib/slug";
 import { validateCouponRule } from "@/commerce/coupon";
-import { validateCurrency, validateShippingConfig } from "@/commerce/shipping";
+import { validateCurrency, validateShippingConfigDetailed } from "@/commerce/shipping";
+import { DISTRICTS } from "@/features/checkout/districts";
+import { pickAttribution } from "./tracking";
 import { transitionOrder, applyPaymentVerdict } from "@/server/orders/transition";
 import { refreshProductDenorm } from "@/server/catalog/denorm";
 
@@ -72,6 +74,9 @@ function parsePrices(body: Row): { price?: number; compareAt: number | null } {
         fail(422, "validation_failed", "sale_price must be below price");
       return { price: sale, compareAt: regular ?? null };
     }
+    // Zero-price variants/products are rejected at save, never sellable.
+    if (regular !== undefined && regular <= 0)
+      fail(422, "validation_failed", "price must be above 0");
     return { price: regular, compareAt: null };
   } catch (e) {
     if (e instanceof BridgeError) throw e;
@@ -177,6 +182,8 @@ async function upsertProduct(body: Row, existingId?: string): Promise<BridgeResu
           await exec(sql`UPDATE variants SET price=${price}, compare_at_price=${compareAt}, updated_at=${now}
             WHERE product_id=${savedId} AND is_default=1`, tx);
       } else {
+        if (price === undefined || price <= 0)
+          fail(422, "validation_failed", "price must be above 0 for a new product");
         created = true;
         savedId = randomUUID();
         const brandId = body.brand !== undefined ? await upsertBrand(String(body.brand ?? ""), tx) : null;
@@ -303,6 +310,8 @@ async function upsertVariant(productExtId: string, body: Row, variantExtId?: str
           external_id=${body.id ? String(body.id) : existing.external_id}, updated_at=${now} WHERE id=${savedId}`, tx);
       } else {
         if (!sku) fail(422, "validation_failed", "variant sku is required");
+        if ((price ?? Number(product.price)) <= 0)
+          fail(422, "validation_failed", "variant price must be above 0");
         created = true;
         savedId = randomUUID();
         await exec(sql`INSERT INTO variants (id,external_id,product_id,sku,size,colour,price,compare_at_price,stock_qty,stock_status,stock_tracked,is_default,created_at,updated_at)
@@ -344,7 +353,8 @@ async function upsertVariant(productExtId: string, body: Row, variantExtId?: str
 export async function orderShape(order: Row): Promise<Row> {
   const items = await rows(sql`SELECT * FROM order_items WHERE order_id=${Number(order.id)}`);
   const cfg = await loadStoreConfig();
-  const attribution = typeof order.attribution === "string" ? JSON.parse(order.attribution || "{}") : (order.attribution ?? {});
+  const rawAttribution = typeof order.attribution === "string" ? JSON.parse(order.attribution || "{}") : (order.attribution ?? {});
+  const attribution = pickAttribution(rawAttribution as Record<string, string | undefined>);
   return {
     id: order.number, status: String(order.status).replace("_", "-"),
     total: poishaToPrice(Number(order.total)), currency: cfg.currency.code,
@@ -375,10 +385,19 @@ export async function orderShape(order: Row): Promise<Row> {
   };
 }
 
+/** Inbound bridge credentials are scoped to bridge routes only: the key is
+ *  never even checked (and can never authenticate) outside the manifest and
+ *  /bridge/v1/* surface. */
+export function isBridgeRoute(path: string): boolean {
+  return path === "/.well-known/ecomate-bridge" ||
+    path === "/bridge/v1" || path.startsWith("/bridge/v1/");
+}
+
 async function dispatchBridgeRequest(method: string, path: string, query: URLSearchParams, headers: Headers, body: Row, rawBody = ""): Promise<BridgeResult> {
-  const config = await loadBridgeConfig();
   const seg = path.split("/").filter(Boolean); // e.g. bridge/v1/products/...
   const isManifest = path === "/.well-known/ecomate-bridge";
+  if (!isBridgeRoute(path)) return err(404, "not_found", "unknown bridge path");
+  const config = await loadBridgeConfig();
   if (!config) return err(401, "unauthorized", "bridge not configured");
   if (!bearerOk(headers.get("authorization"), config.bridgeKey)) return err(401, "unauthorized", "invalid bridge key");
   // Inbound HMAC (audit M4): the webhook secret is always configured
@@ -614,7 +633,7 @@ async function dispatchBridgeRequest(method: string, path: string, query: URLSea
       }
       const cursorMode = Boolean(cursor || updatedSince);
       const all = await rows(sql`SELECT * FROM orders
-        WHERE (${since ? sql`created_at >= ${since}` : sql`1=1`})
+        WHERE is_demo = 0 AND (${since ? sql`created_at >= ${since}` : sql`1=1`})
           AND (${until ? sql`created_at <= ${until}` : sql`1=1`})
           AND (${updatedSince ? sql`updated_at >= ${updatedSince}` : sql`1=1`})
           AND (${cursor ? sql`(updated_at > ${cursor.at} OR (updated_at = ${cursor.at} AND id > ${cursor.id}))` : sql`1=1`})
@@ -632,7 +651,7 @@ async function dispatchBridgeRequest(method: string, path: string, query: URLSea
     }
     if (r[0] === "orders" && r[1]) {
       const oid = decodeURIComponent(r[1]);
-      const order = (await rows(sql`SELECT * FROM orders WHERE number=${oid} LIMIT 1`))[0];
+      const order = (await rows(sql`SELECT * FROM orders WHERE number=${oid} AND is_demo = 0 LIMIT 1`))[0];
       if (!order) return err(404, "not_found", "order not found");
       if (r.length === 2 && method === "GET") return ok(await orderShape(order));
       if (r[2] === "status" && method === "POST") {
@@ -659,9 +678,9 @@ async function dispatchBridgeRequest(method: string, path: string, query: URLSea
       // Extension: payment verification sync-back (see docs/ecomate-bridge-extensions.md)
       if (r[2] === "payment" && method === "POST") {
         const status = String(body.status ?? "");
-        if (!["paid", "rejected", "pending_verification"].includes(status)) return err(422, "validation_failed", "invalid payment status");
+        if (!["paid", "rejected", "pending_verification", "refunded"].includes(status)) return err(422, "validation_failed", "invalid payment status");
         const result = await applyPaymentVerdict(
-          String(order.number), status as "paid" | "rejected" | "pending_verification", "bridge");
+          String(order.number), status as "paid" | "rejected" | "pending_verification" | "refunded", "bridge");
         if (!result.ok) return err(result.status, "invalid_payment_transition", result.error);
         return ok({ ok: true, payment_status: status });
       }
@@ -715,9 +734,12 @@ async function dispatchBridgeRequest(method: string, path: string, query: URLSea
       const currency = body.currency !== undefined ? validateCurrency(body.currency) : undefined;
       if (body.currency !== undefined && !currency)
         return err(422, "validation_failed", "currency must be {code: AAA, symbol}");
-      const shipping = body.shipping !== undefined ? validateShippingConfig(body.shipping) : undefined;
-      if (body.shipping !== undefined && !shipping)
-        return err(422, "validation_failed", "shipping config is malformed");
+      const shippingResult = body.shipping !== undefined
+        ? validateShippingConfigDetailed(body.shipping, { knownDistricts: DISTRICTS })
+        : undefined;
+      if (shippingResult && !shippingResult.ok)
+        return err(422, "validation_failed", shippingResult.error);
+      const shipping = shippingResult?.config;
       type CouponIn = { code: string; type: string; value: number; minSubtotal: number;
         maxDiscount: number | null; active: boolean; usageLimit: number | null;
         startsAt: Date | null; endsAt: Date | null };
@@ -758,7 +780,7 @@ async function dispatchBridgeRequest(method: string, path: string, query: URLSea
               ${c.active ? 1 : 0},${c.startsAt},${c.endsAt},${c.usageLimit},0,'ecomate',0,${now},${now})
               ON DUPLICATE KEY UPDATE type=VALUES(type),value=VALUES(value),min_subtotal=VALUES(min_subtotal),
               max_discount=VALUES(max_discount),active=VALUES(active),starts_at=VALUES(starts_at),
-              ends_at=VALUES(ends_at),usage_limit=VALUES(usage_limit),source='ecomate',updated_at=VALUES(updated_at)`, tx);
+              ends_at=VALUES(ends_at),usage_limit=VALUES(usage_limit),source='ecomate',is_demo=0,updated_at=VALUES(updated_at)`, tx);
           }
           // Full-list replace: absent EcoMate coupons deactivate (local
           // coupons are the merchant's own and are left alone).
@@ -791,7 +813,7 @@ export async function handleBridgeRequest(
 ): Promise<BridgeResult> {
   const deliveryId = headers.get("x-ecomate-delivery-id");
   // Only record deliveries from an authenticated caller (no id poisoning).
-  const authed = await loadBridgeConfig()
+  const authed = isBridgeRoute(path) && await loadBridgeConfig()
     .then((c) => Boolean(c && bearerOk(headers.get("authorization"), c.bridgeKey)))
     .catch(() => false);
   const mutating = method !== "GET" && authed;

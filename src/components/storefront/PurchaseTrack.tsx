@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { track } from "./track";
-import { isPurchaseEligible, purchaseEventId } from "@/bridge/tracking";
+import { isPurchaseEligible, purchaseEventId, purchaseSuppressed } from "@/bridge/tracking";
 /** Fires Purchase exactly once per order (persisted flag + deterministic
  *  event id for platform dedupe), only for eligible statuses, value =
  *  order total. Suppressed automatically when EcoMate-connected. */
@@ -12,10 +12,10 @@ export function PurchaseTrack({ orderNumber, status, totalPoisha, deliveryPoisha
 }) {
   const done = useRef(false);
   useEffect(() => {
-    // Per-order owner stamp wins over the current connection flag: an order
-    // placed while connected is EcoMate's Purchase even after disconnect,
-    // and vice versa. Legacy orders (no stamp) use the flag.
-    const suppressed = purchaseOwner ? purchaseOwner === "ecomate" : ecomateConnected;
+    // Connected now = EcoMate sends Purchase, full stop (any pixel/topic),
+    // whatever the owner stamp; EcoMate-stamped orders stay suppressed
+    // after disconnect too.
+    const suppressed = purchaseSuppressed(ecomateConnected, purchaseOwner);
     if (done.current || suppressed || !isPurchaseEligible(status)) return;
     done.current = true;
     const key = `purchase-fired-${orderNumber}`;

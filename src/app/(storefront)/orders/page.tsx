@@ -3,15 +3,15 @@ import { inputCls, labelCls } from "@/components/ui/classes";
 import { alertCls, containerNarrow } from "@/components/storefront/recipes";
 import { SubmitButton } from "@/components/ui/button";
 import { getOrder } from "@/server/orders/queries";
-import { createOrderAccessToken } from "@/server/orders/order-access";
+import { createOrderAccessToken, orderAccessClaimPath } from "@/server/orders/order-access";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Track your order", robots: { index: false, follow: false } };
+export const metadata = { title: "Track your order", robots: { index: false, follow: false }, alternates: { canonical: "/orders" } };
 export default async function TrackOrderPage({ searchParams }: { searchParams: Promise<{ number?: string; phone?: string; error?: string }> }) {
   const { number, phone, error } = await searchParams;
   // Legacy ?number&phone links: verify and swap to a signed-token URL.
   if (number && phone) {
     const order = await getOrder(number, phone).catch(() => null);
-    if (order) redirect(`/order/${encodeURIComponent(order.number)}?t=${createOrderAccessToken(order.number, order.phone)}`);
+    if (order) redirect(orderAccessClaimPath(order.number, createOrderAccessToken(order.number, order.phone)));
     redirect("/orders?error=not-found");
   }
   return (

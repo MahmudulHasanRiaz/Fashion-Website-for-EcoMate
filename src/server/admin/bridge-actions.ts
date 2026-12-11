@@ -3,8 +3,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
-import { requireStaff } from "@/server/auth/session";
-import { rateLimit } from "@/server/rate-limit";
+import { getSession, requireStaff } from "@/server/auth/session";
+import { rateLimitDb } from "@/server/rate-limit";
 import { loadBridgeConfig, newStoreId, saveBridgeConfig } from "@/bridge/config";
 import { generateBridgeSecret } from "@/bridge/crypto";
 import { bridgeLog } from "@/bridge/handler";
@@ -12,7 +12,7 @@ import { drainOutbox } from "@/bridge/outbound";
 import { saveSetting } from "@/server/settings/load";
 import { runConnectionTest, type ConnectionTestResult } from "@/bridge/connection-test";
 import { auditLog } from "./audit";
-import { verifyStepUp } from "./step-up";
+import { verifyStepUp, verifyStepUpOrFreshSession } from "./step-up";
 
 /**
  * Every action re-checks owner role server-side (page guard is not enough).
@@ -26,20 +26,24 @@ async function guard() {
   return s!;
 }
 const done = () => { revalidatePath("/admin/connection"); redirect("/admin/connection?saved=1"); };
-const limited = (bucket: string, userId: string, limit: number, windowMs: number) =>
-  !rateLimit(`bridge-${bucket}`, userId, limit, windowMs);
+const limited = async (bucket: string, userId: string, limit: number, windowMs: number) =>
+  !(await rateLimitDb(`bridge-${bucket}`, userId, limit, windowMs));
+const sessionCreatedAt = async () =>
+  (await getSession().catch(() => null))?.session?.createdAt ?? null;
 
 /** Generate/regenerate bridge key + webhook secret together — secret is
  *  mandatory, never optional. Step-up password required (audit M9);
- *  first-time generation (no keys yet) is exempt so setup cannot brick. */
+ *  first-time generation (form has no password field yet) requires a
+ *  freshly-authenticated session instead, so a stolen old session cannot
+ *  mint bridge credentials. */
 export async function generateBridgeKeys(f?: FormData) {
   const user = await guard();
   const existingFirst = await loadBridgeConfig();
-  if (existingFirst) {
-    const stepUp = await verifyStepUp(user, String(f?.get("stepUpPassword") ?? ""));
-    if (!stepUp.ok) redirect(`/admin/connection?error=${encodeURIComponent(stepUp.error)}`);
-  }
-  if (limited("generate", user.id, 5, 60 * 60 * 1000)) redirect("/admin/connection?error=rate-limited");
+  const stepUp = existingFirst
+    ? await verifyStepUp(user, String(f?.get("stepUpPassword") ?? ""))
+    : await verifyStepUpOrFreshSession(user, String(f?.get("stepUpPassword") ?? ""), await sessionCreatedAt());
+  if (!stepUp.ok) redirect(`/admin/connection?error=${encodeURIComponent(stepUp.error)}`);
+  if (await limited("generate", user.id, 5, 60 * 60 * 1000)) redirect("/admin/connection?error=rate-limited");
   const existing = existingFirst;
   await saveBridgeConfig({
     storeId: existing?.storeId ?? newStoreId(),
@@ -66,7 +70,7 @@ export async function revealBridgeSecret(
   const stepUp = await verifyStepUp(user, password);
   if (!stepUp.ok) return { error: stepUp.error };
   if (kind !== "bridgeKey" && kind !== "webhookSecret") return { error: "Unknown secret." };
-  if (limited("reveal", user.id, 10, 5 * 60 * 1000)) return { error: "Too many reveals. Wait a few minutes." };
+  if (await limited("reveal", user.id, 10, 5 * 60 * 1000)) return { error: "Too many reveals. Wait a few minutes." };
   const config = await loadBridgeConfig();
   if (!config) return { error: "No keys generated yet." };
   await bridgeLog("outbound", "admin.secret-reveal", "ok", `${kind}:${purpose}`);
@@ -75,7 +79,10 @@ export async function revealBridgeSecret(
 }
 
 export async function saveBridgeConnection(f: FormData) {
-  await guard();
+  const user = await guard();
+  const stepUp = await verifyStepUpOrFreshSession(
+    user, String(f.get("stepUpPassword") ?? ""), await sessionCreatedAt());
+  if (!stepUp.ok) redirect(`/admin/connection?error=${encodeURIComponent(stepUp.error)}`);
   const existing = await loadBridgeConfig();
   if (!existing) redirect("/admin/connection?error=generate-first");
   const ecomateApiBase = String(f.get("ecomateApiBase") ?? "").trim().replace(/\/$/, "");
@@ -96,10 +103,22 @@ export async function disconnectBridge(f?: FormData) {
   const user = await guard();
   const stepUp = await verifyStepUp(user, String(f?.get("stepUpPassword") ?? ""));
   if (!stepUp.ok) redirect(`/admin/connection?error=${encodeURIComponent(stepUp.error)}`);
-  if (limited("disconnect", user.id, 5, 60 * 60 * 1000)) redirect("/admin/connection?error=rate-limited");
-  await saveSetting("ecomate_connected", false);
+  if (await limited("disconnect", user.id, 5, 60 * 60 * 1000)) redirect("/admin/connection?error=rate-limited");
   const existing = await loadBridgeConfig();
-  if (existing) await saveBridgeConfig({ ...existing, webhookUrl: "", webhookTopics: [], connectedAt: null });
+  if (existing) {
+    // Revoke inbound credentials IMMEDIATELY: rotate bridge key + webhook
+    // secret to fresh values EcoMate has never seen, so the old bearer key
+    // and HMAC secret stop working the moment disconnect saves — clearing
+    // only the webhook registration left them valid. Outbound target
+    // (EcoMate API base + store key) is cleared too. Reconnecting means
+    // pasting the new values into EcoMate (reveal is step-up gated).
+    await saveBridgeConfig({
+      ...existing,
+      bridgeKey: generateBridgeSecret(), webhookSecret: generateBridgeSecret(),
+      webhookUrl: "", webhookTopics: [], connectedAt: null,
+      ecomateApiBase: "", storeKey: "",
+    });
+  }
   await saveSetting("ecomate_connected", false);
   await bridgeLog("outbound", "admin.disconnected", "ok");
   await auditLog(user, "bridge.disconnect");
@@ -108,7 +127,7 @@ export async function disconnectBridge(f?: FormData) {
 /** Guided-flow test: keys, webhook registration, EcoMate API, recent sync. */
 export async function testBridgeConnection(): Promise<ConnectionTestResult> {
   const user = await guard();
-  if (limited("test", user.id, 10, 5 * 60 * 1000)) {
+  if (await limited("test", user.id, 10, 5 * 60 * 1000)) {
     return { ok: false, checkedAt: new Date().toISOString(), checks: [
       { id: "rate", label: "Test connection", ok: false, detail: "Too many tests. Wait a few minutes and try again." },
     ] };

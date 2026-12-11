@@ -255,8 +255,10 @@ export async function seedDemoData(): Promise<DemoSeedResult> {
       VALUES (${randomUUID()},${DEMO_COUPON_CODE},'percent',10,100000,30000,1,0,1,${now},${now})`);
   }
   for (const [i, [name, number, type]] of plan.gatewaysToInsert.entries()) {
+    // Demo gateways are DISABLED: the placeholder number must never be
+    // shown at checkout or take a real payment. Merchant adds their own.
     await db.execute(sql`INSERT INTO manual_gateways (id,name,account_number,account_type,instructions,enabled,sort_order,is_demo,created_at,updated_at)
-      VALUES (${randomUUID()},${name},${number},${type},'Send money, then enter your transaction ID at checkout.',1,${i},1,${now},${now})`);
+      VALUES (${randomUUID()},${name},${number},${type},'Send money, then enter your transaction ID at checkout.',0,${i},1,${now},${now})`);
   }
   for (const [i, [name, charge]] of plan.zonesToInsert.entries()) {
     await db.execute(sql`INSERT INTO delivery_zones (id,name,charge,sort_order,is_demo,created_at,updated_at)

@@ -1,4 +1,4 @@
-import { rateLimit, clientIp, tooManyRequests } from "@/server/rate-limit";
+import { rateLimitDb, clientIp, tooManyRequests } from "@/server/rate-limit";
 import { loadStoreConfig } from "@/server/settings/load";
 import { sendStoreEmail } from "@/server/mail";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
   if (!originAllowed(req)) return forbiddenOrigin();
-  if (!rateLimit("contact", clientIp(req), 5, 600_000)) return tooManyRequests();
+  if (!(await rateLimitDb("contact", clientIp(req), 5, 600_000))) return tooManyRequests();
   let body: Record<string, unknown>;
   try { body = (await readJsonCapped(req)) ?? {}; }
   catch (e) { if (e instanceof BodyTooLargeError) return bodyTooLarge(); body = {}; }

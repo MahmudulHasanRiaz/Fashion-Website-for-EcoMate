@@ -5,9 +5,10 @@
 export const REVENUE_EXCLUDED_STATUSES = ["cancelled", "returned", "refunded"] as const;
 export const isRevenueStatus = (status: string): boolean =>
   !(REVENUE_EXCLUDED_STATUSES as readonly string[]).includes(status);
-export interface ReportOrder { total: number; status: string; createdAt: Date }
+export interface ReportOrder { total: number; status: string; createdAt: Date; isDemo?: boolean }
 export function summariseOrders(orders: ReportOrder[], since: Date) {
-  const rows = orders.filter((o) => o.createdAt >= since && isRevenueStatus(o.status));
+  // Demo orders are sample data: never revenue, in any report.
+  const rows = orders.filter((o) => !o.isDemo && o.createdAt >= since && isRevenueStatus(o.status));
   return { orders: rows.length, revenue: rows.reduce((a, o) => a + o.total, 0) };
 }
 const DHAKA_OFFSET_MS = 6 * 3600_000;
@@ -19,9 +20,10 @@ export function reportWindows(now = new Date()) {
   const day = dhakaDayStart(now);
   return { today: day, week: new Date(day.getTime() - 6 * 864e5), month: new Date(day.getTime() - 29 * 864e5) };
 }
-export function topProducts(items: { name: string; sku: string; qty: number; price: number; status?: string }[], limit = 5) {
+export function topProducts(items: { name: string; sku: string; qty: number; price: number; status?: string; isDemo?: boolean }[], limit = 5) {
   const map = new Map<string, { name: string; sku: string; qty: number; revenue: number }>();
   for (const i of items) {
+    if (i.isDemo) continue;
     if (i.status !== undefined && !isRevenueStatus(i.status)) continue;
     const r = map.get(i.sku) ?? { name: i.name, sku: i.sku, qty: 0, revenue: 0 };
     r.qty += i.qty; r.revenue += i.qty * i.price; map.set(i.sku, r);

@@ -1,4 +1,4 @@
-import { rateLimit, clientIp, tooManyRequests } from "@/server/rate-limit";
+import { rateLimitDb, clientIp, tooManyRequests } from "@/server/rate-limit";
 import { BodyTooLargeError, bodyTooLarge, forbiddenOrigin, originAllowed, readJsonCapped } from "@/server/http";
 import { sql } from "drizzle-orm";
 import { getDb, isDbConfigured } from "@/server/db";
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * Setup hard lock (Boss 2026-12-11): no setup token at all. Before the
  * first owner exists, setup is open; the moment an owner exists it is
- * permanently closed to everyone except a session logged in as an owner.
+ * permanently closed to everyone, owner sessions included.
  * POST runs under an atomic DB claim so concurrent attempts: one wins.
  */
 async function ownerId(): Promise<string | null> {
@@ -22,21 +22,7 @@ async function ownerId(): Promise<string | null> {
   return row ? String(row.id) : null;
 }
 
-/** Session identity verified against the DB role (never trust claims alone). */
-async function sessionOwner(req: Request): Promise<{ id: string; role: string } | null> {
-  try {
-    const session = await getAuth().api.getSession({ headers: req.headers });
-    if (!session?.user?.id) return null;
-    const [rows] = await getDb().execute(
-      sql`SELECT id, role FROM user WHERE id = ${session.user.id} LIMIT 1`);
-    const row = (rows as unknown as { id: string; role: string }[])[0];
-    return row ? { id: String(row.id), role: String(row.role) } : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function GET(req: Request) {
+export async function GET() {
   // Auto-migrates on first run (shared hosting has no terminal), so a fresh
   // deploy with only env vars set reaches the setup form directly.
   const { state, error } = await getSetupState();
@@ -45,17 +31,14 @@ export async function GET(req: Request) {
     return Response.json({ configured: true, needsSetup: false, setupAllowed: false, error }, { status: 503 });
   if (state === "needs-setup")
     return Response.json({ configured: true, needsSetup: true, setupAllowed: true });
-  // Setup complete: closed, unless logged in as the owner.
-  const session = await sessionOwner(req);
-  const access = decideSetupAccess({
-    ownerId: await ownerId(), sessionUserId: session?.id, sessionRole: session?.role,
-  });
+  // Setup complete: closed to everyone once an owner exists.
+  const access = decideSetupAccess({ ownerId: await ownerId() });
   return Response.json({ configured: true, needsSetup: false, setupAllowed: access.allowed });
 }
 
 export async function POST(req: Request) {
   if (!originAllowed(req)) return forbiddenOrigin();
-  if (!rateLimit("setup", clientIp(req), 5, 600_000)) return tooManyRequests();
+  if (!(await rateLimitDb("setup", clientIp(req), 5, 600_000))) return tooManyRequests();
   if (!isDbConfigured()) return Response.json({ error: "Database is not configured" }, { status: 503 });
   const migration = await ensureMigrated();
   if (!migration.ok)
@@ -75,12 +58,8 @@ export async function POST(req: Request) {
   }
   const result = await withSetupClaim(lock, async () => {
     // Re-check inside the claim: a concurrent winner may have just
-    // created the owner. Only that winner (or a logged-in owner) proceeds.
-    const existingOwner = await ownerId();
-    const session = existingOwner ? await sessionOwner(req) : null;
-    const access = decideSetupAccess({
-      ownerId: existingOwner, sessionUserId: session?.id, sessionRole: session?.role,
-    });
+    // created the owner. Only the first-setup winner proceeds.
+    const access = decideSetupAccess({ ownerId: await ownerId() });
     if (!access.allowed)
       return { status: 409, body: { error: "Setup is already complete and closed. Sign in to admin instead." } };
 

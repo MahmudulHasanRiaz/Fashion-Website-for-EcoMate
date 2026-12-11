@@ -1,6 +1,6 @@
 "use client";
 import {
-  buildTrackEvent, shouldSendEvent, GA4_EVENT_NAMES, TIKTOK_EVENT_NAMES,
+  buildTrackEvent, shouldSendEvent, sanitizeTrackingUrl, GA4_EVENT_NAMES, TIKTOK_EVENT_NAMES,
   ATTRIBUTION_KEYS, type TrackEventName, type TrackItem,
 } from "@/bridge/tracking";
 
@@ -26,7 +26,10 @@ export interface TrackOptions extends Partial<TrackingContext> {
 export function track(name: TrackEventName, items: TrackItem[], opts: TrackOptions = {}) {
   const ctx = typeof window !== "undefined" ? window.__tracking : undefined;
   const currency = opts.currency ?? ctx?.currency ?? "BDT";
-  const ecomateConnected = opts.ecomateConnected ?? ctx?.ecomateConnected ?? false;
+  // Connected state can only be raised, never downgraded by a caller:
+  // when EcoMate is connected the starter must not send Purchase via
+  // any pixel, whatever a call site passes.
+  const ecomateConnected = Boolean(opts.ecomateConnected || ctx?.ecomateConnected);
   if (!shouldSendEvent(name, ecomateConnected)) return;
   const eventId = opts.eventId ?? crypto.randomUUID();
   const ev = buildTrackEvent(name, items, currency, eventId);
@@ -63,7 +66,7 @@ export function trackPageView() {
   const eventId = crypto.randomUUID();
   try { w.fbq?.("track", "PageView", {}, { eventID: eventId }); } catch { /* noop */ }
   try { w.ttq?.page(); } catch { /* noop */ }
-  try { w.gtag?.("event", "page_view", { page_location: location.href, page_path: location.pathname }); } catch { /* noop */ }
+  try { w.gtag?.("event", "page_view", { page_location: sanitizeTrackingUrl(location.href), page_path: location.pathname }); } catch { /* noop */ }
   const cookie = (k: string) => document.cookie.match(new RegExp(`(?:^|; )${k}=([^;]*)`))?.[1];
   fetch("/api/tracking", { method: "POST", headers: { "content-type": "application/json" }, keepalive: true,
     body: JSON.stringify({ name: "PageView", eventId, fbp: cookie("_fbp"), fbc: cookie("_fbc") }) }).catch(() => {});

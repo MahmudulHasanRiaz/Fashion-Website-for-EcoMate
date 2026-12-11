@@ -2,8 +2,8 @@
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Minus, Plus, Search, Trash2 } from "lucide-react";
 import { createManualOrder, type ManualOrderFormState } from "@/server/admin/manual-order-actions";
-import { MANUAL_ORDER_SOURCES, ORDER_SOURCE_LABELS, manualOrderTotals, parseTakaToPoisha } from "@/commerce/manual-order";
-import { shippingCharge, type ShippingConfig } from "@/commerce/shipping";
+import { MANUAL_ORDER_SOURCES, ORDER_SOURCE_LABELS, manualAutoDelivery, manualOrderTotals, parseTakaToPoisha } from "@/commerce/manual-order";
+import type { ShippingConfig } from "@/commerce/shipping";
 import { DISTRICTS, thanasForDistrict } from "@/features/checkout/districts";
 import { formatMoney } from "@/lib/money";
 import { isValidBdPhone } from "@/lib/phone";
@@ -94,8 +94,10 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
 
   const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
   const manualDiscountPoisha = parseTakaToPoisha(manualDiscount) ?? 0;
-  const autoDelivery = shippingCharge(shipping, {
-    subtotal: Math.max(0, subtotal - couponDiscount - manualDiscountPoisha),
+  // Free-delivery basis matches the server exactly: subtotal - coupon
+  // only; the by-hand discount does not count toward the threshold.
+  const autoDelivery = manualAutoDelivery(shipping, {
+    subtotal, couponDiscount,
     optionId: shippingOptionId, district: district || undefined,
   });
   const totals = manualOrderTotals({
@@ -173,7 +175,7 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
           <div className="relative">
             <Search size={16} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input value={query} onChange={(e) => onSearch(e.target.value)} autoComplete="off"
-              placeholder="Search product name or SKU" aria-label="Search products" className={`${inputCls} pl-8`} />
+              placeholder="Search product name or SKU" aria-label="Search products" className={`${inputCls} !pl-9`} />
           </div>
           {searching && <p className="mt-2 text-xs text-muted-foreground">Searching…</p>}
           {hits.length > 0 && (
@@ -389,11 +391,11 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
               <Field label={`Delivery (${symbol})`}>
                 <input name="deliveryOverride" inputMode="decimal" value={deliveryOverride}
                   onChange={(e) => setDeliveryOverride(e.target.value)}
-                  placeholder={String(autoDelivery / 100)} className={inputCls} />
+                  placeholder={lines.length ? String(autoDelivery / 100) : "Add a product first"} disabled={lines.length === 0} className={inputCls} />
               </Field>
             </div>
             <p className="-mt-1 text-xs text-muted-foreground">
-              Delivery auto: {m(autoDelivery)}{deliveryOverride ? " — overridden above" : " — type to override"}
+              {lines.length ? <>Delivery auto: {m(autoDelivery)}{deliveryOverride ? " — overridden above" : " — type to override"}</> : "Delivery is calculated once a product is added."}
             </p>
             <dl className="grid gap-1 border-t border-border pt-2 text-sm">
               <div className="flex justify-between"><dt>Subtotal</dt><dd className="tabular-nums">{m(subtotal)}</dd></div>
@@ -401,7 +403,7 @@ export function ManualOrderForm({ shipping, symbol, gateways, connected }: {
                 <div className="flex justify-between"><dt>Discount</dt><dd className="tabular-nums">−{m(totals.discount)}</dd></div>
               )}
               <div className="flex justify-between"><dt>Delivery</dt>
-                <dd className="tabular-nums">{totals.ok ? m(totals.delivery) : "—"}</dd></div>
+                <dd className="tabular-nums">{lines.length && totals.ok ? m(totals.delivery) : "—"}</dd></div>
               <div className="flex justify-between text-base font-bold"><dt>Total</dt>
                 <dd className="tabular-nums">{totals.ok ? m(totals.total) : "—"}</dd></div>
             </dl>

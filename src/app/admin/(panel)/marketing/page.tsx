@@ -9,10 +9,11 @@ import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
 import { AdminAlert, AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, SearchableSelect, checkboxCls, checkboxRowCls, filterBarCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
 import { AddAtTop, ClearFilters, ForbiddenState, ListSearch, MobileCard, Pagination, ResultsSummary, RowEditor } from "@/components/admin/list-ui";
 import { MediaPicker } from "@/components/admin/MediaPicker";
+import { loadStoreConfig } from "@/server/settings/load";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Marketing" };
 
-function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
+function CouponFields({ coupon, currencySymbol }: { coupon?: typeof coupons.$inferSelect; currencySymbol: string }) {
   return (
     <form action={saveCoupon} className="grid min-w-0 gap-3 [&>*]:min-w-0">
       {coupon && <input type="hidden" name="id" value={coupon.id} />}
@@ -23,7 +24,7 @@ function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
         </Field>
         <Field label="Type">
           <select name="type" defaultValue={coupon?.type ?? "percent"} className={selectCls}>
-            <option value="percent">Percent (%)</option><option value="fixed">Fixed amount (৳)</option>
+            <option value="percent">Percent (%)</option><option value="fixed">Fixed amount ({currencySymbol})</option>
           </select>
         </Field>
         <Field label="Value" required hint="Percent coupons: 1–100. Fixed coupons: amount in taka.">
@@ -31,11 +32,11 @@ function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
             defaultValue={coupon ? (coupon.type === "fixed" ? coupon.value / 100 : coupon.value) : ""}
             className={`${inputCls} tabular-nums`} />
         </Field>
-        <Field label="Minimum subtotal (৳)">
+        <Field label={`Minimum subtotal (${currencySymbol})`}>
           <input name="minSubtotal" type="number" min="0" step="0.01" inputMode="decimal"
             defaultValue={coupon && coupon.minSubtotal ? coupon.minSubtotal / 100 : ""} className={`${inputCls} tabular-nums`} />
         </Field>
-        <Field label="Maximum discount (৳, optional)">
+        <Field label={`Maximum discount (${currencySymbol}, optional)`}>
           <input name="maxDiscount" type="number" min="0" step="0.01" inputMode="decimal"
             defaultValue={coupon?.maxDiscount ? coupon.maxDiscount / 100 : ""} className={`${inputCls} tabular-nums`} />
         </Field>
@@ -76,13 +77,13 @@ export default async function MarketingPage({ searchParams }: {
   const reviewWhere = reviewStatus ? eq(reviews.status, reviewStatus) : undefined;
   const couponWhere = q ? like(coupons.code, likeQ) : undefined;
   const chartWhere = q ? like(sizeCharts.title, likeQ) : undefined;
-  const [couponTotalRows, reviewTotalRows, chartTotalRows, cats, prods] = await Promise.all([
+  const [couponTotalRows, reviewTotalRows, chartTotalRows, cats, prods, config] = await Promise.all([
     db.select({ c: count() }).from(coupons).where(couponWhere),
     db.select({ c: count() }).from(reviews).where(reviewWhere),
     db.select({ c: count() }).from(sizeCharts).where(chartWhere),
     db.select({ id: categories.id, name: categories.name }).from(categories).orderBy(asc(categories.name)),
     // id+name only, no silent cap: the assignment select must reach every product.
-    db.select({ id: products.id, name: products.name }).from(products).orderBy(asc(products.name)),
+    db.select({ id: products.id, name: products.name }).from(products).orderBy(asc(products.name)), loadStoreConfig(),
   ]);
   const couponTotal = couponTotalRows[0]?.c ?? 0;
   const chartTotal = chartTotalRows[0]?.c ?? 0;
@@ -107,7 +108,7 @@ export default async function MarketingPage({ searchParams }: {
     reviewPage: reviewPage > 1 ? String(reviewPage) : "",
   };
   const couponSummary = (c: typeof cps[number]) =>
-    `${c.type === "percent" ? `${c.value}% off` : `৳${c.value / 100} off`}${c.minSubtotal ? ` · min ৳${c.minSubtotal / 100}` : ""}${c.maxDiscount ? ` · max ৳${c.maxDiscount / 100}` : ""} · used ${c.usedCount}${c.usageLimit ? `/${c.usageLimit}` : ""}${c.endsAt ? ` · ends ${formatDhakaDate(c.endsAt)}` : ""}`;
+    `${c.type === "percent" ? `${c.value}% off` : `${config.currency.symbol}${c.value / 100} off`}${c.minSubtotal ? ` · min ${config.currency.symbol}${c.minSubtotal / 100}` : ""}${c.maxDiscount ? ` · max ${config.currency.symbol}${c.maxDiscount / 100}` : ""} · used ${c.usedCount}${c.usageLimit ? `/${c.usageLimit}` : ""}${c.endsAt ? ` · ends ${formatDhakaDate(c.endsAt)}` : ""}`;
   return (
     <div>
       <PageHeader title="Marketing" /><SavedBanner saved={saved} />
@@ -121,7 +122,7 @@ export default async function MarketingPage({ searchParams }: {
         <Card title={`Coupons (${couponTotal})`}>
           <div className="grid min-w-0 gap-3 [&>*]:min-w-0">
             <AddAtTop label="Add coupon" defaultOpen={couponTotal === 0 && !q}>
-              <CouponFields />
+              <CouponFields currencySymbol={config.currency.symbol} />
             </AddAtTop>
             <ResultsSummary page={couponPage} total={couponTotal} noun="coupons" />
             {cps.map((c) => (
@@ -134,7 +135,7 @@ export default async function MarketingPage({ searchParams }: {
                       body="Customers will no longer be able to use this code." />
                   </form>
                 )}>
-                <CouponFields coupon={c} />
+                <CouponFields coupon={c} currencySymbol={config.currency.symbol} />
               </RowEditor>
             ))}
             {cps.length === 0 && (

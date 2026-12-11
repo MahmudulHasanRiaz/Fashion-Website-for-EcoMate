@@ -2,7 +2,7 @@
   "version": "5",
   "dialect": "mysql",
   "id": "cda429d0-b6ae-41a8-a50c-8471103e1c24",
-  "prevId": "4abd9be0-a18c-42ee-bc78-e8612f855155",
+  "prevId": "b03a3a8c-861d-4804-9fd2-9d068bf423d5",
   "tables": {
     "account": {
       "name": "account",

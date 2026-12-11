@@ -15,7 +15,7 @@ import { AutoSubmitSelect } from "@/components/storefront/ShopFilters";
 import { chipCls, containerWide } from "@/components/storefront/recipes";
 import { loadStoreConfig } from "@/server/settings/load";
 export const dynamic = "force-dynamic";
-export const metadata = { robots: { index: false, follow: false }, title: "Search" };
+export const metadata = { robots: { index: false, follow: false }, title: "Search", alternates: { canonical: "/search" } };
 
 /**
  * Card enrichment local to this page (queries.ts owned elsewhere): brand,
@@ -79,7 +79,7 @@ export default async function SearchPage({ searchParams }: {
       ? Promise.all(Array.from({ length: pagesLoaded }, (_, i) =>
           searchProductsPaged(query, { page: i + 1, perPage: LOAD_MORE_PER_PAGE, sort })))
           .then((pages) => ({
-            items: pages.flatMap((p) => p.items),
+            items: [...new Map(pages.flatMap((p) => p.items).map((i) => [i.id, i])).values()],
             total: pages[0]?.total ?? 0,
           }))
       : Promise.resolve(null),
@@ -129,7 +129,7 @@ export default async function SearchPage({ searchParams }: {
             className={`${inputCls} !h-10 rounded-md !pl-9 text-sm ${query ? "!pr-11" : ""}`} />
           {query ? (
             <Link href="/search" aria-label="Clear search"
-              className="absolute right-0.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+              className="absolute right-0.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
               <X size={16} aria-hidden />
             </Link>
           ) : null}

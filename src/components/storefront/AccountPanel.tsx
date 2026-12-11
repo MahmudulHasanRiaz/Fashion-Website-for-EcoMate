@@ -518,7 +518,7 @@ export function AccountPanel() {
                     return (
                       <li key={o.number} className={`${cardCls} !p-3.5 sm:!p-4`}>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                          <Link href={`/order/${o.number}?t=${o.accessToken}`}
+                          <Link href={`/api/order-access/claim?number=${encodeURIComponent(o.number)}&t=${encodeURIComponent(o.accessToken)}`}
                             className="min-w-0 truncate text-sm font-bold [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-ring">
                             {o.number}
                           </Link>
@@ -567,7 +567,7 @@ export function AccountPanel() {
                           </p>
                         ) : null}
                         <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <Link href={`/order/${o.number}?t=${o.accessToken}`}
+                          <Link href={`/api/order-access/claim?number=${encodeURIComponent(o.number)}&t=${encodeURIComponent(o.accessToken)}`}
                             className={buttonClasses("outline", "!h-10 px-4")}>View order</Link>
                           {items.length ? (
                             <button onClick={() => reorder(o)}
@@ -751,12 +751,14 @@ export function AccountPanel() {
                   <label htmlFor="profile-phone" className={labelCls}>Mobile number</label>
                   <input id="profile-phone" type="tel" inputMode="tel" autoComplete="tel" value={effectivePhone}
                     onChange={(e) => { setPhoneTouched(true); setProfilePhone(e.target.value); }} className={inputCls} placeholder="01XXXXXXXXX" />
-                  <p className="mt-1 text-xs text-muted-foreground">Used for order confirmation calls and checkout prefill.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{!savedPhone && displayPhone && !phoneTouched
+                      ? "From your last order — save the profile to keep this number."
+                      : "Used for order confirmation calls and checkout prefill."}</p>
                 </div>
               </div>
               <div>
                 <label htmlFor="profile-email" className={labelCls}>Email</label>
-                <input id="profile-email" value={user.email} title={user.email} disabled className={inputCls} />
+                <p id="profile-email" className="flex min-h-10 items-center rounded-md border border-border bg-surface px-2.5 py-2 text-base text-muted-foreground [overflow-wrap:anywhere] md:min-h-11 md:px-3">{user.email}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {user.emailVerified ? "Verified. " : ""}To change your email, contact us.
                 </p>

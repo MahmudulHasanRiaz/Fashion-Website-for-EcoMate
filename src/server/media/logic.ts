@@ -19,11 +19,14 @@ export function validateImageMeta(meta: {
   if (meta.sizeBytes > MAX_MEDIA_UPLOAD_BYTES)
     return "Image is too large (max 5 MB).";
   const { width, height } = meta;
-  if (width != null && height != null) {
-    if (width <= 0 || height <= 0) return "Image dimensions are invalid.";
-    if (width > 8000 || height > 8000 || width * height > 40_000_000)
-      return "Image dimensions are too large (max 8000px per side). Resize it and try again.";
-  }
+  // Dimensions must be verifiable for EVERY allowed type (incl. AVIF):
+  // unknown dimensions = rejected, never waved through (decode-bomb guard).
+  if (width == null || height == null)
+    return "Image dimensions could not be verified. Re-export the image and try again.";
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0)
+    return "Image dimensions are invalid.";
+  if (width > 8000 || height > 8000 || width * height > 40_000_000)
+    return "Image dimensions are too large (max 8000px per side). Resize it and try again.";
   return null;
 }
 

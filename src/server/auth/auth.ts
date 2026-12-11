@@ -3,7 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { twoFactor } from "better-auth/plugins";
 import { getDb } from "@/server/db";
 import { schema } from "@/server/db/schema";
-import { trustProxyEnabled, trustedProxies } from "@/server/rate-limit";
+import { trustCloudflareIpEnabled, trustProxyEnabled, trustedProxies } from "@/server/rate-limit";
 
 export const STAFF_ROLES = ["owner", "manager", "staff"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -49,15 +49,19 @@ function createAuth() {
         await sendAuthEmail("verify", user, url);
       },
     },
-    // Login/sign-up brute-force protection (per IP, in-memory).
+    // Login/sign-up brute-force protection (per IP). The auth route adds a
+    // DB-backed limiter in front of credential endpoints; this is layer 2.
     rateLimit: { enabled: true, window: 60, max: 20 },
     // Client IP (audit M2): forwarded headers count only behind a trusted
-    // proxy (TRUST_PROXY=true). CF-Connecting-IP first (Cloudflare-set),
-    // then X-Forwarded-For resolved through trustedProxies so multi-hop
-    // chains yield the real client instead of null (global bucket).
+    // proxy (TRUST_PROXY=true). CF-Connecting-IP is honoured only behind
+    // the separate TRUST_CLOUDFLARE_IP=true opt-in (spoofable otherwise);
+    // X-Forwarded-For resolves through trustedProxies so multi-hop chains
+    // yield the real client instead of null (global bucket).
     advanced: {
       ipAddress: {
-        ipAddressHeaders: trustProxyEnabled() ? ["cf-connecting-ip", "x-forwarded-for"] : [],
+        ipAddressHeaders: !trustProxyEnabled() ? []
+          : trustCloudflareIpEnabled() ? ["cf-connecting-ip", "x-forwarded-for"]
+          : ["x-forwarded-for"],
         trustedProxies: trustedProxies(),
       },
     },

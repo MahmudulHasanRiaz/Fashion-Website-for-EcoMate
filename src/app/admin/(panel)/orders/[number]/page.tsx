@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { formatDhakaDateTime } from "@/lib/date";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/server/db";
-import { orderItems, orders } from "@/server/db/schema";
+import { adminAuditLog, orderItems, orders } from "@/server/db/schema";
 import { ArrowLeft } from "lucide-react";
 import { OrderStatusForm, PaymentVerifyForm } from "@/components/admin/order-actions";
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
-import { AdminAlert, Card, PageHeader, SavedBanner, alertCls, btnGhost } from "@/components/admin/ui";
+import { AdminAlert, Card, Field, PageHeader, SavedBanner, SubmitButton, alertCls, btnGhost, inputCls, textareaCls } from "@/components/admin/ui";
+import { saveOrderCourierNote, settleOrderPayment, updateOrderStatus } from "@/server/admin/actions";
+import { allowedNextStatuses } from "@/commerce/order-status";
 import { requireStaff } from "@/server/auth/session";
 import { maskPhone } from "@/lib/validate";
 import { orderSourceLabel } from "@/commerce/manual-order";
@@ -18,10 +20,25 @@ export default async function OrderDetailPage({ params, searchParams }: { params
   const { number } = await params; const { saved, error } = await searchParams; const db = getDb();
   const rows = await db.select().from(orders).where(eq(orders.number, number)).limit(1);
   const o = rows[0]; if (!o) notFound();
-  const [items, config, me] = await Promise.all([
+  const [items, config, me, auditRows] = await Promise.all([
     db.select().from(orderItems).where(eq(orderItems.orderId, o.id)), loadStoreConfig(),
     requireStaff().catch(() => null),
+    db.select().from(adminAuditLog).where(eq(adminAuditLog.target, o.number))
+      .orderBy(desc(adminAuditLog.id)).limit(20).catch(() => []),
   ]);
+  const nextStatuses = allowedNextStatuses(o.status);
+  const timeline = [
+    ...auditRows.map((r) => ({
+      at: r.createdAt,
+      label: r.action === "order.status" ? `Status ${r.detail ?? ""}`.trim()
+        : r.action === "payment.verify" ? `Payment ${r.detail ?? ""}`.trim()
+        : r.action === "payment.settle" ? `Payment marked ${r.detail ?? ""}`.trim()
+        : r.action === "order.courier" ? `Courier / note: ${r.detail ?? ""}`.trim()
+        : `${r.action}${r.detail ? ` — ${r.detail}` : ""}`,
+    })),
+    ...(o.paymentVerifiedAt ? [{ at: o.paymentVerifiedAt, label: "Payment verified" }] : []),
+    { at: o.createdAt, label: "Order placed" },
+  ].sort((a, b) => +new Date(b.at) - +new Date(a.at));
   const isStaffOnly = (me as { role?: string } | null)?.role === "staff";
   const m = (v: number) => formatMoney(v, config.currency.symbol);
   return <div>
@@ -59,7 +76,25 @@ export default async function OrderDetailPage({ params, searchParams }: { params
       </div>
       <div className="grid content-start gap-4">
         <Card title="Status">
-          <OrderStatusForm number={o.number} status={o.status} />
+          {(nextStatuses.includes("shipped") || nextStatuses.includes("delivered")) && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {nextStatuses.includes("shipped") && (
+                <form action={updateOrderStatus}>
+                  <input type="hidden" name="number" value={o.number} />
+                  <input type="hidden" name="status" value="shipped" />
+                  <SubmitButton admin>Mark shipped</SubmitButton>
+                </form>
+              )}
+              {nextStatuses.includes("delivered") && (
+                <form action={updateOrderStatus}>
+                  <input type="hidden" name="number" value={o.number} />
+                  <input type="hidden" name="status" value="delivered" />
+                  <SubmitButton admin>Mark delivered</SubmitButton>
+                </form>
+              )}
+            </div>
+          )}
+          <OrderStatusForm number={o.number} status={o.status} canCancelRefund={!isStaffOnly} paymentMethod={o.paymentMethod} paymentStatus={o.paymentStatus} />
           <p className="mt-3 text-xs text-muted-foreground">Source: {orderSourceLabel(o.source)} · EcoMate sync: <span className="capitalize">{o.syncState}</span></p>
         </Card>
         <Card title="Payment">
@@ -78,12 +113,63 @@ export default async function OrderDetailPage({ params, searchParams }: { params
           {o.paymentMethod === "manual" && o.paymentStatus === "pending_verification" && !config.ecomateConnected && (
             <PaymentVerifyForm number={o.number} />
           )}
+          {!config.ecomateConnected && !isStaffOnly && o.paymentMethod === "cod" && o.paymentStatus === "unpaid" && (
+            <form action={settleOrderPayment} className="mt-3">
+              <input type="hidden" name="number" value={o.number} />
+              <input type="hidden" name="decision" value="paid" />
+              <SubmitButton admin>Mark COD paid</SubmitButton>
+            </form>
+          )}
+          {!config.ecomateConnected && !isStaffOnly && o.paymentStatus === "refund_due" && (
+            <form action={settleOrderPayment} className="mt-3">
+              <input type="hidden" name="number" value={o.number} />
+              <input type="hidden" name="decision" value="refunded" />
+              <SubmitButton admin>Mark refunded</SubmitButton>
+            </form>
+          )}
           {config.ecomateConnected && (
             <p className={`mt-3 ${alertCls("info")}`}>
               Connected to EcoMate: payment verification happens in EcoMate and the status
               syncs back here, so approve/reject is disabled in this store.
             </p>
           )}
+        </Card>
+        <Card title="Courier & note">
+          {(o.courierName || o.courierTrackingId) && (
+            <p className="mb-3 text-sm break-words">
+              {[o.courierName, o.courierTrackingId].filter(Boolean).join(" · ")}
+              {o.courierTrackingUrl ? <> · <a href={o.courierTrackingUrl} target="_blank" rel="noreferrer" className="font-semibold underline">Track parcel</a></> : null}
+            </p>
+          )}
+          <form action={saveOrderCourierNote} className="grid gap-3">
+            <input type="hidden" name="number" value={o.number} />
+            <Field label="Courier name">
+              <input name="courierName" autoComplete="off" defaultValue={o.courierName ?? ""} placeholder="e.g. Steadfast" className={inputCls} />
+            </Field>
+            <Field label="Tracking ID">
+              <input name="courierTrackingId" autoComplete="off" defaultValue={o.courierTrackingId ?? ""} className={`${inputCls} tabular-nums`} />
+            </Field>
+            <Field label="Tracking link (optional)">
+              <input name="courierTrackingUrl" type="url" autoComplete="off" defaultValue={o.courierTrackingUrl ?? ""} placeholder="https://…" className={inputCls} />
+            </Field>
+            <Field label="Note for the customer (optional)" hint="Shown with the order status.">
+              <textarea name="statusNote" rows={2} maxLength={500} defaultValue={o.statusNote ?? ""} className={textareaCls} />
+            </Field>
+            <SubmitButton admin>Save courier & note</SubmitButton>
+          </form>
+        </Card>
+        <Card title="Timeline">
+          <ol className="grid gap-2.5 text-sm">
+            {timeline.map((e, i) => (
+              <li key={i} className="flex gap-2.5">
+                <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand" />
+                <span className="min-w-0">
+                  <span className="block break-words font-medium">{e.label}</span>
+                  <span className="block text-xs tabular-nums text-muted-foreground">{formatDhakaDateTime(e.at)}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
         </Card>
       </div>
     </div></div>;

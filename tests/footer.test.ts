@@ -27,8 +27,8 @@ describe("storefront footer layout", () => {
   });
 
   it("keeps compact targets, bottom-nav safe padding and a tidy trust line", () => {
-    expect(src).toContain("min-h-9");
-    expect(src).toContain("lg:min-h-9");
+    expect(src).toContain("min-h-10");
+    expect(src).toContain("lg:min-h-10");
     expect(src).not.toContain("min-h-11");
     expect(src).toContain("pb-(--bottom-nav-h)");
     expect(src).toContain("md:pb-0");

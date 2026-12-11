@@ -64,7 +64,7 @@ export default async function CustomersPage({ searchParams }: {
         </Field>
       </form>
       <div className="mb-3 flex flex-wrap gap-1.5 text-xs font-medium">
-        <Badge>{total} customers</Badge><Badge>{blockedTotal} blocked</Badge>
+        <Badge>{total} customer{total === 1 ? "" : "s"}</Badge><Badge>{blockedTotal} blocked</Badge>
       </div>
       <div className="grid items-start gap-3 xl:grid-cols-3">
         <div className="xl:col-span-2">
@@ -88,17 +88,17 @@ export default async function CustomersPage({ searchParams }: {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="truncate font-semibold">{c.name}</p>
-                        <p className="truncate text-xs text-muted-foreground">{c.phone}{c.email ? ` · ${c.email}` : ""}</p>
+                        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{c.phone}{c.email ? ` · ${c.email}` : ""}</p>
                       </div>
                       <Badge>{c.userId ? "Account" : "Guest"}</Badge>
                     </div>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
                       <p className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
-                        {stats.get(c.phone)?.count ?? 0} orders · {formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}
+                        {stats.get(c.phone)?.count ?? 0} order{(stats.get(c.phone)?.count ?? 0) === 1 ? "" : "s"} · {formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}
                         {stats.get(c.phone)?.last ? ` · ${formatDhakaDate(stats.get(c.phone)!.last!)}` : ""}
                       </p>
                       <Link href={ordersHref(c.phone)}
-                        className="shrink-0 rounded-md border border-border-strong px-2.5 py-1.5 text-xs font-semibold hover:bg-surface">
+                        className="inline-flex min-h-10 shrink-0 items-center rounded-md border border-border-strong px-2.5 text-xs font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                         Orders
                       </Link>
                     </div>
@@ -115,7 +115,7 @@ export default async function CustomersPage({ searchParams }: {
                   <tbody>{rows.map((c) => (
                     <tr key={c.id} className={trCls}>
                       <td className={tdCls}><Link href={ordersHref(c.phone)} className="block truncate font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring" title={`View orders from ${c.name}`}>{c.name}</Link>
-                        <span className="block truncate text-xs text-muted-foreground tabular-nums">{c.phone}{c.email ? ` · ${c.email}` : ""}</span></td>
+                        <span className="block text-xs text-muted-foreground tabular-nums [overflow-wrap:anywhere]">{c.phone}{c.email ? ` · ${c.email}` : ""}</span></td>
                       <td className={tdNumCls}><Link href={ordersHref(c.phone)} className="inline-flex min-h-11 items-center rounded-md px-2 font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring">{stats.get(c.phone)?.count ?? 0}</Link></td>
                       <td className={`${tdNumCls} font-semibold`}>{formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}
                         {stats.get(c.phone)?.last ? <span className="block text-xs font-normal text-muted-foreground">last {formatDhakaDate(stats.get(c.phone)!.last!)}</span> : null}</td>
@@ -160,7 +160,7 @@ export default async function CustomersPage({ searchParams }: {
                     title={`Unblock ${b.phone ?? b.ip}?`} body="This phone / IP will be able to check out again." />
                 </form>
               ))}
-              {blocked.length === 0 && <p className="text-muted-foreground">Nobody blocked.</p>}
+              {blocked.length === 0 && <p className="text-muted-foreground">No phone numbers or IPs are blocked.</p>}
             </div>
             <Pagination basePath="/admin/customers" pageParam="bpage"
               params={{ q, account, page: page > 1 ? String(page) : "" }}

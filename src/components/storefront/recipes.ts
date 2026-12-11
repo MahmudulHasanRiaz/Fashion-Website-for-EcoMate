@@ -41,7 +41,7 @@ export function alertCls(tone: AlertTone, extra = ""): string {
 }
 
 const chipBase =
-  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium md:min-h-10 md:text-sm transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  "inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium md:min-h-10 md:text-sm transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 /** Navigation / option chip (sub-categories, popular searches, gateways). */
 export function chipCls(active = false, extra = ""): string {
   return `${chipBase} border ${
@@ -57,8 +57,8 @@ export const filterChipCls = `${chipBase} bg-surface hover:bg-surface-hover`;
  *  products ~264px down the mobile shop page). */
 export const breadcrumbCls = "flex flex-wrap items-center text-[13px] text-muted-foreground md:text-sm";
 export const breadcrumbLinkCls =
-  "flex min-h-7 items-center rounded-sm px-0.5 hover:underline focus-visible:outline-2 focus-visible:outline-ring";
-export const breadcrumbCurrentCls = "min-h-7 content-center px-0.5 font-medium text-foreground";
+  "flex min-h-10 items-center rounded-sm px-0.5 hover:underline focus-visible:outline-2 focus-visible:outline-ring";
+export const breadcrumbCurrentCls = "min-h-10 content-center px-0.5 font-medium text-foreground";
 
 import { inputCls } from "@/components/ui/classes";
 

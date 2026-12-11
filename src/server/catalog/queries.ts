@@ -3,6 +3,7 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { getDb, isDbConfigured } from "@/server/db";
 import type { ProductSummary } from "@/features/catalog/types";
+import { escapeLikePattern } from "@/lib/validate";
 
 export type SortMode = "default" | "popularity" | "best-selling" | "price-low" | "price-high" | "newest" | "featured";
 export const SORT_MODES: { value: SortMode; label: string }[] = [
@@ -44,15 +45,19 @@ export const safePage = (v: number | undefined): number =>
   Number.isFinite(v) && (v as number) >= 1 ? Math.min(100000, Math.floor(v as number)) : 1;
 export const safePerPage = (v: number | undefined, dflt = 24): number =>
   Number.isFinite(v) && (v as number) >= 1 ? Math.min(60, Math.floor(v as number)) : dflt;
+/** Every sort ends in p.id so pagination/load-more is stable: equal
+ *  price/date/count rows can never repeat or vanish between pages. */
 const SORT_SQL: Record<SortMode, string> = {
-  default: "p.is_featured DESC, p.created_at DESC",
-  popularity: "p.view_count DESC, p.sold_count DESC",
-  "best-selling": "p.sold_count DESC, p.created_at DESC",
-  "price-low": "p.price ASC",
-  "price-high": "p.price DESC",
-  newest: "p.created_at DESC",
-  featured: "p.is_featured DESC, p.sold_count DESC",
+  default: "p.is_featured DESC, p.created_at DESC, p.id DESC",
+  popularity: "p.view_count DESC, p.sold_count DESC, p.id DESC",
+  "best-selling": "p.sold_count DESC, p.created_at DESC, p.id DESC",
+  "price-low": "p.price ASC, p.id ASC",
+  "price-high": "p.price DESC, p.id DESC",
+  newest: "p.created_at DESC, p.id DESC",
+  featured: "p.is_featured DESC, p.sold_count DESC, p.id DESC",
 };
+const dedupeCap = (xs?: string[]): string[] =>
+  [...new Set((xs ?? []).map((x) => x.trim()).filter(Boolean))].slice(0, 50);
 /**
  * Category subtree ids resolved in JS, not a recursive CTE: MariaDB (common
  * on shared hosting) rejects the correlated recursive CTE this used before,
@@ -105,13 +110,19 @@ export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductS
     const ids = subtreeIds(cats, root.id);
     conds.push(sql`p.category_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`);
   }
-  if (f.brandSlugs?.length) conds.push(sql`b.slug IN (${sql.join(f.brandSlugs.map((s) => sql`${s}`), sql`, `)})`);
-  if (f.tagSlugs?.length) conds.push(sql`EXISTS (SELECT 1 FROM product_tags pt JOIN tags t ON t.id = pt.tag_id
-    WHERE pt.product_id = p.id AND t.slug IN (${sql.join(f.tagSlugs.map((s) => sql`${s}`), sql`, `)}))`);
+  const brandSlugs = dedupeCap(f.brandSlugs);
+  if (brandSlugs.length) conds.push(sql`b.slug IN (${sql.join(brandSlugs.map((s) => sql`${s}`), sql`, `)})`);
+  const tagSlugs = dedupeCap(f.tagSlugs);
+  if (tagSlugs.length) conds.push(sql`EXISTS (SELECT 1 FROM product_tags pt JOIN tags t ON t.id = pt.tag_id
+    WHERE pt.product_id = p.id AND t.slug IN (${sql.join(tagSlugs.map((s) => sql`${s}`), sql`, `)}))`);
   if (f.minPrice !== undefined && Number.isFinite(f.minPrice)) conds.push(sql`p.price >= ${Math.max(0, Math.floor(f.minPrice))}`);
   if (f.maxPrice !== undefined && Number.isFinite(f.maxPrice)) conds.push(sql`p.price <= ${Math.max(0, Math.floor(f.maxPrice))}`);
   if (f.onlySale) conds.push(sql`p.compare_at_price IS NOT NULL AND p.compare_at_price > p.price`);
-  if (f.q) conds.push(sql`(p.name LIKE ${"%" + f.q + "%"} OR p.sku LIKE ${"%" + f.q + "%"})`);
+  if (f.q) {
+    // LIKE wildcards in user text must match literally, not as patterns.
+    const pat = `%${escapeLikePattern(f.q.trim().slice(0, 100))}%`;
+    conds.push(sql`(p.name LIKE ${pat} OR p.sku LIKE ${pat})`);
+  }
   const where = sql.join(conds, sql` AND `);
   const sort = SORT_SQL[f.sort ?? "default"] ?? SORT_SQL.default;
   const [countRow] = await rows(sql`SELECT COUNT(*) AS total FROM products p LEFT JOIN brands b ON b.id = p.brand_id WHERE ${where}`);
@@ -119,7 +130,7 @@ export async function listProducts(f: ArchiveFilters): Promise<{ items: ProductS
   const items = await rows(sql`
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock,
       c.name AS category_name,
-      (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image
+      (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order, m.id LIMIT 1) AS image
     FROM products p
     LEFT JOIN brands b ON b.id = p.brand_id
     LEFT JOIN categories c ON c.id = p.category_id
@@ -136,7 +147,7 @@ async function enrichVariants(items: ProductSummary[]): Promise<ProductSummary[]
   const ids = items.map((i) => i.id);
   const vars = await rows(sql`SELECT id, product_id, sku, size, colour, price, stock_status
     FROM variants WHERE product_id IN (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})
-    ORDER BY price ASC`);
+    ORDER BY price ASC, id ASC`);
   const byProduct = new Map<string, Row[]>();
   for (const v of vars) {
     const list = byProduct.get(String(v.product_id)) ?? [];
@@ -252,11 +263,11 @@ export const SEARCH_SORTS: { value: SearchSort; label: string }[] = [
   { value: "newest", label: "Newest" },
 ];
 const SEARCH_ORDER: Record<SearchSort, string> = {
-  relevance: "exact_sku DESC, score DESC",
-  "best-selling": "exact_sku DESC, p.sold_count DESC",
-  "price-low": "exact_sku DESC, p.price ASC",
-  "price-high": "exact_sku DESC, p.price DESC",
-  newest: "exact_sku DESC, p.created_at DESC",
+  relevance: "exact_sku DESC, score DESC, p.id DESC",
+  "best-selling": "exact_sku DESC, p.sold_count DESC, p.id DESC",
+  "price-low": "exact_sku DESC, p.price ASC, p.id ASC",
+  "price-high": "exact_sku DESC, p.price DESC, p.id DESC",
+  newest: "exact_sku DESC, p.created_at DESC, p.id DESC",
 };
 /** Normalise a shopper query into search terms: punctuation stripped,
  *  duplicates dropped, capped so a pasted paragraph cannot build a huge
@@ -276,7 +287,7 @@ export function searchTerms(q: string): string[] {
 export function booleanQueryFor(terms: string[], mode: "all" | "any"): string {
   return terms.map((t) => `${mode === "all" ? "+" : ""}${t}*`).join(" ");
 }
-const escapeLike = (t: string) => t.replace(/[%_\\]/g, "\\$&");
+const escapeLike = escapeLikePattern;
 
 /**
  * Forgiving search, honest total + pagination; exact SKU always first.
@@ -301,7 +312,7 @@ export async function searchProductsPaged(
     const order = SEARCH_ORDER[opts.sort ?? "relevance"] ?? SEARCH_ORDER.relevance;
     const r = await rows(sql`
       SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock, c.name AS category_name,
-        (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image,
+        (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order, m.id LIMIT 1) AS image,
         (p.sku = ${q.trim()}) AS exact_sku, ${score} AS score
       FROM products p LEFT JOIN categories c ON c.id = p.category_id
       WHERE p.status='published' AND ${match}
@@ -348,7 +359,12 @@ export async function popularSearches(limit = 8): Promise<string[]> {
       ...tags.filter((t) => t.count > 0).sort((a, b) => b.count - a.count).map((t) => t.name),
       ...cats.filter((c) => !c.parentId && c.count > 0).map((c) => c.name),
     ];
-    return [...new Set(terms)].slice(0, limit);
+    const seen = new Set<string>();
+    return terms.map((t) => t.trim()).filter((t) => {
+      const k = t.toLowerCase();
+      if (!t || t.length > 40 || seen.has(k)) return false;
+      seen.add(k); return true;
+    }).slice(0, limit);
   } catch { return []; }
 }
 export interface CategorySuggestion { slug: string; name: string; count: number }

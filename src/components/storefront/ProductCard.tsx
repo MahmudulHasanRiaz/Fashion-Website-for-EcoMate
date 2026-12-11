@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Check, Heart, ImageOff, Plus, Star } from "lucide-react";
+import { Check, Heart, Plus, Star } from "lucide-react";
+import { ProductPlaceholder } from "./ProductPlaceholder";
 import type { ProductSummary } from "@/features/catalog/types";
 import { sizeRangeLabel } from "@/features/catalog/size-order";
 import { discountPercent, formatMoney } from "@/lib/money";
@@ -25,14 +26,8 @@ const QuickAddSheet = dynamic(
   { ssr: false },
 );
 
-/** Designed placeholder — quiet panel + small icon, never the product name
- *  in giant text (audit: placeholder overlap). */
-function Placeholder() {
-  return (
-    <span className="grid h-full place-items-center bg-gradient-to-br from-surface to-surface-hover" aria-hidden>
-      <ImageOff size={26} className="text-muted-foreground/60" />
-    </span>
-  );
+function Placeholder({ name }: { name: string }) {
+  return <ProductPlaceholder name={name} />;
 }
 
 export function ProductCard({ product, layout = "grid" }: { product: ProductSummary; layout?: "grid" | "list" }) {
@@ -115,7 +110,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
           if (addedTimer.current) clearTimeout(addedTimer.current);
           addedTimer.current = setTimeout(() => setAdded(false), 1600);
         }}
-        className={`${overlay ? "absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2" : "shrink-0"} grid h-8 w-8 place-items-center rounded-full shadow-[0_1px_6px_rgb(0_0_0/0.18)] backdrop-blur-sm transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:h-9 sm:w-9 ${
+        className={`${overlay ? "absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2" : "shrink-0"} grid h-10 w-10 place-items-center rounded-full shadow-[0_1px_6px_rgb(0_0_0/0.18)] backdrop-blur-sm transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring  ${
           added
             ? "bg-brand text-brand-foreground"
             : "bg-background/75 text-foreground hover:bg-brand hover:text-brand-foreground"
@@ -130,8 +125,8 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
       aria-pressed={wished}
       onClick={() => { toggleWishlist(product.id); toast(wished ? "Removed from wishlist" : "Saved to wishlist", "info"); }}
       className={overlay
-        ? "absolute right-0.5 top-0.5 grid h-8 w-8 place-items-center rounded-full text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.55)] transition-transform duration-(--motion-fast) hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring sm:right-1 sm:top-1"
-        : "grid h-8 w-8 shrink-0 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring sm:h-9 sm:w-9"}>
+        ? "absolute right-0.5 top-0.5 grid h-10 w-10 place-items-center rounded-full text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.55)] transition-transform duration-(--motion-fast) hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring sm:right-1 sm:top-1"
+        : "grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring "}>
       <Heart size={17} strokeWidth={1.8} className={wished ? "fill-accent text-accent" : ""} />
     </button>
   );
@@ -142,7 +137,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
         <Link href={`/product/${product.slug}`} aria-label={product.name} className="product-image relative w-28 shrink-0 overflow-hidden rounded-sm bg-surface sm:w-32 sm:rounded-md">
           {product.image
             ? <img src={product.image} srcSet={srcSetFor(product.image, [320, 480, 640])} sizes="(max-width: 640px) 112px, 128px" alt={product.name} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-            : <Placeholder />}
+            : <Placeholder name={product.name} />}
         </Link>
         <div className="min-w-0 flex-1">
           <Link href={`/product/${product.slug}`} className="block text-sm font-medium leading-snug hover:text-brand hover:underline">
@@ -164,7 +159,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
         <Link href={`/product/${product.slug}`} aria-label={product.name} className="absolute inset-0">
           {product.image
             ? <img src={product.image} srcSet={srcSetFor(product.image)} sizes={CARD_SIZES} alt={product.name} loading="lazy" decoding="async" className={`h-full w-full object-cover transition-transform duration-(--motion-slow) ease-out group-hover:scale-105 motion-reduce:transform-none ${product.inStock ? "" : "opacity-75 saturate-50"}`} />
-            : <Placeholder />}
+            : <Placeholder name={product.name} />}
         </Link>
         {wishButton(true)}
         {quickAdd(true)}

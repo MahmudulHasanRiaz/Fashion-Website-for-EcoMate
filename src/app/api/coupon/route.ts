@@ -1,4 +1,4 @@
-import { rateLimit, clientIp, tooManyRequests } from "@/server/rate-limit";
+import { rateLimitDb, clientIp, tooManyRequests } from "@/server/rate-limit";
 import { sql } from "drizzle-orm";
 import { getDb, isDbConfigured } from "@/server/db";
 import { couponDiscount } from "@/commerce/coupon";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
  *  an enumeration oracle (audit m6); checkout re-validates authoritatively. */
 export async function POST(req: Request) {
   if (!originAllowed(req)) return forbiddenOrigin();
-  if (!rateLimit("coupon", clientIp(req), 10, 60_000)) return tooManyRequests();
+  if (!(await rateLimitDb("coupon", clientIp(req), 10, 60_000))) return tooManyRequests();
   let body: { code?: unknown; subtotal?: unknown };
   try { body = (await readJsonCapped(req)) ?? {}; }
   catch (e) { if (e instanceof BodyTooLargeError) return bodyTooLarge(); body = {}; }

@@ -24,7 +24,9 @@ export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT
   slides: HeroSlide[]; storeName: string; content?: HeroContent;
 }) {
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [userPaused, setUserPaused] = useState(false);
+  const [transientPaused, setTransientPaused] = useState(false);
+  const paused = userPaused || transientPaused;
   const trackRef = useRef<HTMLDivElement>(null);
   const visible = slides.filter((sl) => sl.title.trim() || (sl.body ?? "").trim());
   const effective: HeroSlide[] = visible.length ? visible : content.fallbackTitle.trim() ? [{
@@ -54,9 +56,9 @@ export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT
   return (
     <section aria-label="Featured" aria-roledescription="carousel"
       className="relative -mx-4 overflow-hidden sm:mx-0 sm:mt-4 sm:rounded-lg"
-      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}
-      onTouchStart={() => setPaused(true)}>
+      onMouseEnter={() => setTransientPaused(true)} onMouseLeave={() => setTransientPaused(false)}
+      onFocus={() => setTransientPaused(true)} onBlur={() => setTransientPaused(false)}
+      onTouchStart={() => setTransientPaused(true)} onTouchEnd={() => setTransientPaused(false)} onTouchCancel={() => setTransientPaused(false)}>
       <div ref={trackRef}
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -64,7 +66,7 @@ export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT
         }}
         className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {effective.map((slide, i) => (
-          <div key={slide.id} role="group" aria-roledescription="slide"
+          <div key={slide.id} role="group" aria-roledescription="slide" inert={effective.length > 1 && i !== index} aria-hidden={effective.length > 1 && i !== index ? true : undefined}
             aria-label={`${i + 1} of ${effective.length}`}
             className="relative flex min-h-[21rem] w-full shrink-0 snap-center items-end overflow-hidden sm:min-h-[26rem] md:min-h-[min(58svh,36rem)]">
             {heroImageSrc(slide.image) ? (
@@ -116,7 +118,7 @@ export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT
             effective.map((s, i) => (
               <button key={s.id} type="button" aria-label={`Slide ${i + 1}`}
                 aria-current={i === index ? "true" : undefined} onClick={() => goTo(i)}
-                className="grid min-h-11 min-w-8 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-white">
+                className="grid min-h-11 min-w-10 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-white">
                 <span aria-hidden className={`h-1.5 rounded-full transition-all duration-(--motion-base) ${i === index ? "w-6 bg-white" : "w-1.5 bg-white/50"}`} />
               </button>
             ))
@@ -125,10 +127,10 @@ export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT
               {index + 1} / {effective.length}
             </span>
           )}
-          <button type="button" onClick={() => setPaused((p) => !p)}
-            aria-label={paused ? "Play slideshow" : "Pause slideshow"}
+          <button type="button" onClick={() => setUserPaused((p) => !p)} aria-pressed={userPaused}
+            aria-label={userPaused ? "Play slideshow" : "Pause slideshow"}
             className="grid min-h-11 min-w-11 place-items-center rounded-md text-white/90 transition-colors duration-(--motion-fast) hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white">
-            {paused ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}
+            {userPaused ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}
           </button>
         </div>
       )}

@@ -12,30 +12,31 @@ import { BrandLogo } from "@/components/brand/BrandLogo";
 import { fillTemplate } from "@/features/content/site-content";
 
 /* Mobile footer = clear stacked sections (brand/contact, Shop|Help,
-   Policies, trust, copyright) split by hairlines, tight 36px rows,
+   Policies, trust, copyright) split by hairlines, 40px tap rows,
    13px text; desktop = balanced 4 columns, 40px rows, 14px text.
    Link text flush with its heading (-mx/px pair = focus-ring room
    without shifting text); long names wrap inside their own column. */
 const linkCls =
-  "-mx-1.5 flex min-h-8 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-9";
+  "-mx-1.5 flex min-h-10 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10";
 const headingCls =
   "flex h-5 items-center text-[11px] font-bold uppercase tracking-[0.1em] text-foreground";
 const contactCls =
-  "-mx-1.5 flex min-h-8 min-w-0 items-center gap-2 break-words rounded-md px-1.5 py-1 leading-snug text-muted-foreground lg:min-h-9";
+  "-mx-1.5 flex min-h-10 min-w-0 items-center gap-2 break-words rounded-md px-1.5 py-1 leading-snug text-muted-foreground lg:min-h-10";
 /* Policies: tidy wrap-chips on mobile (long titles never ragged-wrap in
    a half column), plain list rows in the desktop column. */
 const policyLinkCls =
-  "-mx-1.5 flex min-h-8 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-9";
-const trustCls = "flex min-h-8 min-w-0 items-center gap-1.5 leading-snug";
+  "-mx-1.5 flex min-h-10 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10";
+const trustCls = "flex min-h-10 min-w-0 items-center gap-1.5 leading-snug";
 
 async function enabledGatewayNames(): Promise<string[]> {
   try {
     const { getDb, isDbConfigured } = await import("@/server/db");
     if (!isDbConfigured()) return [];
     const { manualGateways } = await import("@/server/db/schema");
-    const { eq, asc } = await import("drizzle-orm");
+    const { and, eq, asc } = await import("drizzle-orm");
     const rows = await getDb().select({ name: manualGateways.name }).from(manualGateways)
-      .where(eq(manualGateways.enabled, true)).orderBy(asc(manualGateways.sortOrder));
+      .where(and(eq(manualGateways.enabled, true), eq(manualGateways.isDemo, false)))
+      .orderBy(asc(manualGateways.sortOrder));
     return rows.map((r) => r.name);
   } catch { return []; }
 }
@@ -122,7 +123,7 @@ export async function Footer() {
               {socials.map((s) => (
                 <li key={s.label}>
                   <a href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`${config.storeName} on ${s.label}`}
-                    className="inline-flex min-h-8 items-center rounded-md border border-border bg-background px-2.5 text-[13px] lg:min-h-9 lg:px-3 font-semibold text-foreground transition-colors duration-(--motion-fast) hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
+                    className="inline-flex min-h-10 items-center rounded-md border border-border bg-background px-2.5 text-[13px] lg:min-h-10 lg:px-3 font-semibold text-foreground transition-colors duration-(--motion-fast) hover:border-brand hover:text-brand focus-visible:outline-2 focus-visible:outline-ring">
                     {s.label}
                   </a>
                 </li>
@@ -178,10 +179,10 @@ export async function Footer() {
           <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 text-center tabular-nums md:gap-x-6">
             {(config.codEnabled || gateways.length > 0) ? (
               <li className={trustCls}><Banknote size={14} aria-hidden className="shrink-0" />
-                Pay with {[config.codEnabled ? "COD" : null, ...gateways].filter(Boolean).join(", ")}
+                Pay with {[config.codEnabled ? "COD" : null, ...gateways.slice(0, 4)].filter(Boolean).join(", ")}{gateways.length > 4 ? ` +${gateways.length - 4} more` : ""}
               </li>
             ) : null}
-            {(lowestFreeThreshold(config.shipping) > 0 ? c.footerFreeDeliveryLabel : c.footerDeliveryLabel) ? (
+            {config.trust.delivery && (lowestFreeThreshold(config.shipping) > 0 ? c.footerFreeDeliveryLabel : c.footerDeliveryLabel) ? (
               <li className={trustCls}>
                 <Truck size={14} aria-hidden className="shrink-0" />
                 {lowestFreeThreshold(config.shipping) > 0

@@ -25,6 +25,9 @@ type Row = Record<string, unknown>;
 const rows = async (q: ReturnType<typeof sql>): Promise<Row[]> => { const [r] = await getDb().execute(q); return r as unknown as Row[]; };
 
 export async function enqueueOrderWebhook(topic: "order.created" | "order.updated", orderNumber: string) {
+  const demo = await rows(sql`SELECT is_demo FROM orders WHERE number = ${orderNumber} LIMIT 1`)
+    .catch(() => []);
+  if (demo[0]?.is_demo) return false; // demo orders never sync
   const config = await loadBridgeConfig();
   if (!shouldEnqueueBridgeWebhook(config?.webhookUrl)) return false;
   const now = new Date();
@@ -95,7 +98,7 @@ export async function backfillBridgeSync(): Promise<{ orders: number; leads: num
   if (!shouldEnqueueBridgeWebhook(config?.webhookUrl)) return { orders: 0, leads: 0 };
   const now = new Date();
   const unsynced = await rows(sql`SELECT number FROM orders
-    WHERE sync_state IN ('local','failed') ORDER BY created_at LIMIT 500`);
+    WHERE sync_state IN ('local','failed') AND is_demo = 0 ORDER BY created_at LIMIT 500`);
   let orders = 0;
   for (const o of unsynced) {
     const active = await rows(sql`SELECT id FROM outbox WHERE type='order.created'
@@ -115,6 +118,9 @@ export async function backfillBridgeSync(): Promise<{ orders: number; leads: num
 }
 
 export async function deliverWebhook(topic: string, payload: unknown, fetchFn: typeof fetch = fetch, deliveryId: string = randomUUID()): Promise<{ ok: boolean; error?: string }> {
+  // Purchase is EcoMate's event when connected: never emit it on any
+  // webhook topic from the starter, whatever a queued row claims.
+  if (/purchase/i.test(topic)) return { ok: false, error: "purchase topic suppressed" };
   const config = await loadBridgeConfig();
   if (!config?.webhookUrl) return { ok: false, error: "webhook not registered" };
   if (!config.webhookSecret) return { ok: false, error: "no-secret-configured" };
@@ -167,6 +173,7 @@ export async function drainOutbox(
   if (String(row.type).startsWith("order.") && payload?.number) {
     const order = (await rows(sql`SELECT * FROM orders WHERE number=${String(payload.number)} LIMIT 1`))[0];
     if (!order) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='order missing', updated_at=${new Date()} WHERE id=${Number(row.id)}`); return "dead"; }
+    if (order.is_demo) { await getDb().execute(sql`UPDATE outbox SET status='dead', last_error='demo order excluded from bridge sync', updated_at=${new Date()} WHERE id=${Number(row.id)}`); return "dead"; }
     body = await orderShape(order);
   }
   if (row.type === "checkout.lead" && payload?.leadId) {

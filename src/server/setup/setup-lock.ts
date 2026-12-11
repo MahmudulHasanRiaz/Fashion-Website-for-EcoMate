@@ -1,7 +1,9 @@
 /**
  * Setup hard lock (Boss 2026-12-11): NO setup token. Once an owner
- * (admin/super-admin) exists, setup is permanently closed — the only
- * exception is a session logged in as that owner account.
+ * (admin/super-admin) exists, setup is permanently closed to everyone —
+ * including a session logged in as the owner (setup creates a NEW owner
+ * account, so an owner-session exception would let a stolen session mint
+ * another owner). Additional owners are created from Admin → Users.
  *
  * Race safety: the whole claim runs under a MySQL named lock
  * (GET_LOCK, dedicated connection), so concurrent setup POSTs across
@@ -17,14 +19,11 @@ export interface SetupAccessInput {
   sessionRole?: string | null;
 }
 export type SetupAccess =
-  | { allowed: true; reason: "first-setup" | "owner-session" }
+  | { allowed: true; reason: "first-setup" }
   | { allowed: false; reason: "setup-closed" };
 
 export function decideSetupAccess(input: SetupAccessInput): SetupAccess {
   if (!input.ownerId) return { allowed: true, reason: "first-setup" };
-  if (input.sessionRole === "owner" && input.sessionUserId) {
-    return { allowed: true, reason: "owner-session" };
-  }
   return { allowed: false, reason: "setup-closed" };
 }
 

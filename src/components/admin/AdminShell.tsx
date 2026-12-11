@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { authClient } from "@/server/auth/client";
 import { adminSectionsForRole, canAccessAdminSection, requiredRoleForAdminPath } from "@/lib/admin-list";
-import { confirmLeaveUnsaved } from "./guarded-form";
+import { confirmLeaveUnsaved, UnsavedChangesDialog } from "./guarded-form";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { skipLinkCls } from "@/components/ui/classes";
 import { BrandIcon, BrandLogo } from "@/components/brand/BrandLogo";
@@ -46,7 +46,7 @@ export function AdminShell({ children, notice, user, storeName = "Store Admin", 
   const moreActive = more.some((i) => isActive(i.href));
 
   async function signOut() {
-    if (!confirmLeaveUnsaved()) return;
+    if (!(await confirmLeaveUnsaved())) return;
     setSigningOut(true);
     try {
       await authClient.signOut();
@@ -65,6 +65,7 @@ export function AdminShell({ children, notice, user, storeName = "Store Admin", 
 
   return (
     <div className="flex min-h-screen">
+      <UnsavedChangesDialog />
       <aside className="sticky top-0 hidden h-svh w-16 overflow-y-auto shrink-0 flex-col border-r border-border p-2 md:flex lg:w-56 lg:p-4 print:hidden">
         <Link href="/admin" title={storeName} aria-label={`${storeName} admin`}
           className="flex min-h-10 items-center justify-center rounded-md px-1 focus-visible:outline-2 focus-visible:outline-ring lg:justify-start lg:px-2">

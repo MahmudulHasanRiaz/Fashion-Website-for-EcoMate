@@ -12,12 +12,12 @@ import { LOGO_MODE_OPTIONS, type BrandLogoSettings, type LogoMode } from "@/them
  * replacing the raw "District=charge" textarea. Submits parallel
  * districtName/districtCharge arrays; blank rows are dropped server-side.
  */
-export function DistrictChargesEditor({ initial }: { initial: { district: string; charge: number; label?: string; etaMin?: number; etaMax?: number; etaUnit?: string; freeMin?: number }[] }) {
+export function DistrictChargesEditor({ initial, currencySymbol }: { currencySymbol: string; initial: { district: string; charge: number; label?: string; etaMin?: number; etaMax?: number; etaUnit?: string; freeMin?: number }[] }) {
   const nextId = useRef(initial.length);
   const [rows, setRows] = useState(() => initial.map((r, i) => ({ id: i, ...r })));
   return (
     <div className="grid gap-2">
-      <span className="text-sm font-medium">District charges (৳)</span>
+      <span className="text-sm font-medium">District charges ({currencySymbol})</span>
       {rows.length === 0 && (
         <p className="text-sm text-muted-foreground">No district-specific charges — the default charge applies everywhere.</p>
       )}
@@ -30,7 +30,7 @@ export function DistrictChargesEditor({ initial }: { initial: { district: string
             </Field>
           </div>
           <div className="w-24 shrink-0">
-            <Field label="Charge (৳)">
+            <Field label={`Charge (${currencySymbol})`}>
               <input name="districtCharge" type="number" min="0" step="0.01" inputMode="decimal"
                 defaultValue={row.charge / 100} className={`${inputCls} text-right tabular-nums`} />
             </Field>
@@ -44,7 +44,7 @@ export function DistrictChargesEditor({ initial }: { initial: { district: string
             <div className="w-16"><Field label="ETA from"><input name="districtEtaMin" type="number" min="0" defaultValue={row.etaMin ?? ""} className={`${inputCls} tabular-nums`} /></Field></div>
             <div className="w-16"><Field label="to"><input name="districtEtaMax" type="number" min="0" defaultValue={row.etaMax ?? ""} className={`${inputCls} tabular-nums`} /></Field></div>
             <div className="w-24"><Field label="Unit"><select name="districtEtaUnit" defaultValue={row.etaUnit ?? "days"} className={selectCls}><option value="days">days</option><option value="hours">hours</option></select></Field></div>
-            <div className="w-24"><Field label="Free above (৳)"><input name="districtFreeMin" type="number" min="0" step="0.01" defaultValue={row.freeMin ? row.freeMin / 100 : ""} placeholder="Global" className={`${inputCls} tabular-nums`} /></Field></div>
+            <div className="w-24"><Field label={`Free above (${currencySymbol})`}><input name="districtFreeMin" type="number" min="0" step="0.01" defaultValue={row.freeMin ? row.freeMin / 100 : ""} placeholder="Global" className={`${inputCls} tabular-nums`} /></Field></div>
           </div>
           <button type="button" aria-label={`Remove ${row.district || "district"} charge`}
             onClick={() => setRows((r) => r.filter((x) => x.id !== row.id))}
@@ -91,8 +91,8 @@ export function StorageDriverFields({ initialDriver, children }: {
 }
 
 /** Theme colour/mode/ratio fields with a live storefront preview. */
-export function ThemeFields({ storeName, brandColor, accentColor, mode, ratio, children }: {
-  storeName: string; brandColor: string; accentColor: string; mode: string; ratio: string;
+export function ThemeFields({ storeName, brandColor, accentColor, mode, ratio, currencySymbol, children }: {
+  storeName: string; brandColor: string; accentColor: string; mode: string; ratio: string; currencySymbol: string;
   children: React.ReactNode;
 }) {
   const [brand, setBrand] = useState(brandColor);
@@ -138,7 +138,7 @@ export function ThemeFields({ storeName, brandColor, accentColor, mode, ratio, c
             <div key={i}>
               <div className="w-full rounded-lg" style={{ background: previewSurface, aspectRatio: ratioValue }} />
               <p className="mt-2 truncate text-sm font-medium">Sample product</p>
-              <p className="text-sm font-bold tabular-nums" style={{ color: accent }}>৳1,450</p>
+              <p className="text-sm font-bold tabular-nums" style={{ color: accent }}>{currencySymbol}1,450</p>
             </div>
           ))}
         </div>

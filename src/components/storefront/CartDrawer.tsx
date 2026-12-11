@@ -148,24 +148,24 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
                     <p className="shrink-0 text-sm font-bold tabular-nums">{formatMoney(i.price * i.qty, currencySymbol)}</p>
                   </div>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>{[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" \u00b7 ") || i.sku}</span>
+                    <span>{[i.size ? `Size ${i.size}` : null, i.colour, i.sku ? `SKU ${i.sku}` : null].filter(Boolean).join(" \u00b7 ")}</span>
                     <Link href={`/product/${i.slug}`} onClick={() => setDrawerOpen(false)}
-                      className="inline-flex min-h-7 items-center font-semibold text-foreground underline underline-offset-2">Change</Link>
+                      className="inline-flex min-h-10 items-center font-semibold text-foreground underline underline-offset-2">Change</Link>
                     {i.qty > 1 ? <span className="tabular-nums">{formatMoney(i.price, currencySymbol)} each</span> : null}
                   </p>
                   <div className="mt-auto flex items-center gap-1.5 pt-1">
                     <button aria-label={`Decrease quantity of ${i.name}`} onClick={() => updateQty(i.variantId, i.qty - 1)}
-                      className="grid h-9 w-9 place-items-center rounded-md border border-border-strong transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                      className="grid h-10 w-10 place-items-center rounded-md border border-border-strong transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                       <Minus size={15} />
                     </button>
                     <span className="min-w-6 text-center text-sm font-semibold tabular-nums" aria-label={`Quantity ${i.qty}`}>{i.qty}</span>
                     <button aria-label={`Increase quantity of ${i.name}`} disabled={i.qty >= 99}
                       onClick={() => updateQty(i.variantId, Math.min(99, i.qty + 1))}
-                      className="grid h-9 w-9 place-items-center rounded-md border border-border-strong transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">
+                      className="grid h-10 w-10 place-items-center rounded-md border border-border-strong transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">
                       <Plus size={15} />
                     </button>
                     <button aria-label={`Remove ${i.name} from bag`} onClick={() => removeWithUndo(i.variantId)}
-                      className="ml-auto grid h-9 w-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-danger-surface hover:text-danger focus-visible:outline-2 focus-visible:outline-ring">
+                      className="ml-auto grid h-10 w-10 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-danger-surface hover:text-danger focus-visible:outline-2 focus-visible:outline-ring">
                       <Trash2 size={15} />
                     </button>
                   </div>
@@ -207,7 +207,7 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
               <div className="mt-1.5">
                 <button type="button" aria-expanded={infoOpen} aria-controls="bag-delivery-info"
                   onClick={() => setInfoOpen((v) => !v)}
-                  className="flex min-h-9 w-full items-center gap-1.5 rounded-md text-left text-xs tabular-nums text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                  className="flex min-h-10 w-full items-center gap-1.5 rounded-md text-left text-xs tabular-nums text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
                   <Truck size={13} aria-hidden className="shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{deliveryLines[0]}</span>
                   {deliveryLines.length > 1 ? (

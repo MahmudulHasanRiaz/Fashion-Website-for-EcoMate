@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import {
-  canTransition, coupledPaymentStatus, isOrderStatus, shouldReleaseStock,
+  canTransitionWithPayment, coupledPaymentStatus, isOrderStatus, shouldReleaseStock,
+  transitionRequiresManager, unpaidManualBlock,
   ORDER_STATUS_LABELS, type OrderStatus,
 } from "@/commerce/order-status";
 import { refreshProductDenorm } from "@/server/catalog/denorm";
@@ -22,6 +23,10 @@ export interface TransitionOptions {
   courier?: CourierPatch; // keys present (incl. null) are written; absent = keep
   note?: string | null;   // undefined = keep, null = clear
   lastPushedStatus?: string;
+  /** Explicit manager override: ship/deliver despite unverified manual payment. */
+  allowUnpaidManual?: boolean;
+  /** Admin actor role: staff may not cancel/refund (manager+ only). */
+  actorRole?: string;
 }
 export type TransitionResult =
   | { ok: true; status: OrderStatus; unchanged: boolean }
@@ -54,7 +59,14 @@ export async function transitionOrder(
       sql`SELECT * FROM orders WHERE number = ${number} LIMIT 1 FOR UPDATE`))[0];
     if (!order) return;
     const from = String(order.status);
-    if (!isOrderStatus(from) || !canTransition(from, to)) {
+    if (opts.source === "admin" && opts.actorRole === "staff" &&
+        from !== to && transitionRequiresManager(to)) {
+      result = { ok: false, status: 403,
+        error: "Cancelling or refunding an order needs a Manager or Owner." };
+      return;
+    }
+    if (!isOrderStatus(from) ||
+        !canTransitionWithPayment(from, to, String(order.payment_status))) {
       result = {
         ok: false, status: 422,
         error: `Cannot move an order from ${isOrderStatus(from) ? ORDER_STATUS_LABELS[from] : from} to ${ORDER_STATUS_LABELS[to]}`,
@@ -74,6 +86,13 @@ export async function transitionOrder(
     if (unchanged && opts.lastPushedStatus === undefined) {
       result = { ok: true, status: to, unchanged: true };
       return;
+    }
+    // Unverified manual payment must not ship/deliver without an explicit
+    // override (admin checkbox / bridge caller passing the flag).
+    if (from !== to) {
+      const block = unpaidManualBlock(to, String(order.payment_method),
+        String(order.payment_status), Boolean(opts.allowUnpaidManual));
+      if (block) { result = { ok: false, status: 422, error: block }; return; }
     }
 
     // Restock / sold_count / coupon reversal — once only.
@@ -116,7 +135,8 @@ export async function transitionOrder(
       last_pushed_status = ${opts.lastPushedStatus ?? (order.last_pushed_status as string | null)},
       updated_at = ${now}
       WHERE id = ${Number(order.id)}`);
-    if (opts.source === "admin" && !unchanged)
+    // Demo orders never sync to EcoMate.
+    if (opts.source === "admin" && !unchanged && !order.is_demo)
       await enqueueOrderUpdated(tx, number, now);
     result = { ok: true, status: to, unchanged };
   });
@@ -130,7 +150,7 @@ export async function transitionOrder(
  * rejection still requires a manual payment awaiting verification.
  */
 export async function applyPaymentVerdict(
-  number: string, verdict: "paid" | "rejected" | "pending_verification",
+  number: string, verdict: "paid" | "rejected" | "pending_verification" | "refunded",
   source: "admin" | "bridge",
 ): Promise<{ ok: true; paymentStatus: string } | { ok: false; error: string; status: number }> {
   const db = getDb();
@@ -144,11 +164,17 @@ export async function applyPaymentVerdict(
     const current = String(order.payment_status);
     const status = String(order.status);
     const guard = (msg: string) => { result = { ok: false, error: msg, status: 422 }; };
-    if (["cancelled", "returned", "refunded"].includes(status))
+    // Refund close-out: refund_due -> refunded is the one payment change
+    // allowed on a cancelled order (manager action / EcoMate sync-back).
+    if (verdict === "refunded") {
+      if (current !== "refund_due")
+        return guard(`No refund is due on this order (payment is ${current.replaceAll("_", " ")})`);
+    } else if (["cancelled", "returned", "refunded"].includes(status))
       return guard(`Payment cannot change on a ${status} order`);
     if (verdict === "rejected" && !(method === "manual" && current === "pending_verification"))
       return guard("Only a manual payment awaiting verification can be rejected");
-    if (source === "admin" && !(method === "manual" && current === "pending_verification"))
+    if (source === "admin" && verdict !== "refunded" &&
+        !(method === "manual" && current === "pending_verification"))
       return guard("Only a manual payment awaiting verification can be verified here");
     if (verdict === "paid" && !["unpaid", "pending_verification"].includes(current))
       return guard(`Payment is already ${current.replaceAll("_", " ")}`);
@@ -158,7 +184,7 @@ export async function applyPaymentVerdict(
     await tx.execute(sql`UPDATE orders SET payment_status = ${verdict},
       payment_verified_at = ${verdict === "pending_verification" ? null : now},
       updated_at = ${now} WHERE id = ${Number(order.id)}`);
-    if (source === "admin") await enqueueOrderUpdated(tx, number, now);
+    if (source === "admin" && !order.is_demo) await enqueueOrderUpdated(tx, number, now);
     result = { ok: true, paymentStatus: verdict };
   });
   return result;

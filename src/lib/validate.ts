@@ -10,6 +10,35 @@ export function sanitizePixelId(v: unknown): string {
   return validPixelId(s) ? s : "";
 }
 
+/** Per-platform tracking ID formats, validated BEFORE any script/URL
+ *  interpolation. Meta Pixel IDs are numeric, GA4 measurement IDs are
+ *  G-…, TikTok pixel IDs are alphanumeric. Anything else is rejected at
+ *  save time and stripped at load time (legacy/bad stored values never
+ *  reach a <script>). Empty = unset. */
+export const TRACKING_ID_RES = {
+  metaPixelId: /^\d{5,20}$/,
+  tiktokPixelId: /^[A-Za-z0-9]{10,32}$/,
+  ga4Id: /^G-[A-Za-z0-9]{4,20}$/,
+} as const;
+export type TrackingIdKind = keyof typeof TRACKING_ID_RES;
+export function validTrackingId(kind: TrackingIdKind, v: string): boolean {
+  return v === "" || TRACKING_ID_RES[kind].test(v);
+}
+export function sanitizeTrackingIds(raw: unknown): Record<TrackingIdKind, string> {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const pick = (kind: TrackingIdKind) => {
+    const v = typeof r[kind] === "string" ? (r[kind] as string).trim() : "";
+    return validTrackingId(kind, v) ? v : "";
+  };
+  return { metaPixelId: pick("metaPixelId"), tiktokPixelId: pick("tiktokPixelId"), ga4Id: pick("ga4Id") };
+}
+
+/** Escape LIKE wildcards (% _) and the escape char itself so user search
+ *  text matches literally (MySQL default escape is backslash). */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
 /** Content-block link: relative path or https URL only (no data:/javascript:/protocol-relative). */
 export function validContentLink(v: string): boolean {
   if (!v) return true;

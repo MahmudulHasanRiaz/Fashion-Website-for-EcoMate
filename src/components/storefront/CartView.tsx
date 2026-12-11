@@ -103,11 +103,11 @@ export function CartView({
               </Link>
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 <span>
-                  {[i.size ? `Size ${i.size}` : null, i.colour, i.sku].filter(Boolean).join(" · ")}
+                  {[i.size ? `Size ${i.size}` : null, i.colour, i.sku ? `SKU ${i.sku}` : null].filter(Boolean).join(" · ")}
                 </span>
                 <Link
                   href={`/product/${i.slug}`}
-                  className="inline-flex min-h-8 items-center font-semibold text-foreground underline underline-offset-2"
+                  className="inline-flex min-h-10 items-center font-semibold text-foreground underline underline-offset-2"
                 >
                   Change size / colour
                 </Link>

@@ -105,6 +105,19 @@ export const DEFAULT_SITE_CONTENT = {
 } as const;
 
 export type SiteContent = { -readonly [K in keyof typeof DEFAULT_SITE_CONTENT]: string };
+
+/** Seeded fallback copy must never assert a service the merchant has not
+ *  enabled: drop the COD / exchange clauses when those settings are off.
+ *  Merchant-edited copy without those exact seeded phrases is untouched. */
+export function gateFallbackClaims(
+  body: string,
+  opts: { codEnabled: boolean; trust: { exchange: boolean } },
+): string {
+  let out = body;
+  if (!opts.codEnabled) out = out.replace(/cash on delivery,?\s*/i, "");
+  if (!opts.trust.exchange) out = out.replace(/,?\s*easy size exchange\.?/i, ".");
+  return out.replace(/\s{2,}/g, " ").replace(/\s+\./g, ".").replace(/\.{2,}/g, ".").trim();
+}
 export type SiteContentKey = keyof SiteContent;
 
 export interface SiteContentField {

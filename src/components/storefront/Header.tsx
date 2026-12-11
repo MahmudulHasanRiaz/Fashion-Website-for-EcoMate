@@ -76,25 +76,37 @@ interface Suggestions {
 }
 const EMPTY_SUGGESTIONS: Suggestions = { products: [], categories: [], popular: [] };
 
-/** Debounced (220ms) live suggestions; stale responses are aborted. */
+/** Debounced (220ms) live suggestions; stale responses are aborted.
+ *  Client-side light rate limiting: identical queries are served from a
+ *  small in-memory cache (no refetch on reopen/backspace), single
+ *  characters never hit the server, and a 429 keeps prior suggestions. */
+const suggestionCache = new Map<string, Suggestions>();
 function useSuggestions(query: string, enabled: boolean) {
-  const [data, setData] = useState<Suggestions>(EMPTY_SUGGESTIONS);
+  const [fetched, setFetched] = useState<{ q: string; data: Suggestions } | null>(null);
   const [loading, setLoading] = useState(false);
+  const q = query.trim();
+  const cached = q.length === 1 ? EMPTY_SUGGESTIONS : suggestionCache.get(q.toLowerCase());
+  const data = cached ?? (fetched?.q === q ? fetched.data : EMPTY_SUGGESTIONS);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || q.length === 1 || suggestionCache.has(q.toLowerCase())) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/search/suggestions?q=${encodeURIComponent(query.trim())}`, {
+        const res = await fetch(`/api/search/suggestions?q=${encodeURIComponent(q)}`, {
           signal: controller.signal,
         });
-        if (res.ok) setData((await res.json()) as Suggestions);
+        if (res.ok) {
+          const json = (await res.json()) as Suggestions;
+          if (suggestionCache.size > 40) suggestionCache.clear();
+          suggestionCache.set(q.toLowerCase(), json);
+          setFetched({ q, data: json });
+        }
       } catch { /* aborted or offline: keep previous suggestions */ }
       if (!controller.signal.aborted) setLoading(false);
-    }, query.trim() ? 220 : 0);
+    }, q ? 220 : 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, enabled]);
+  }, [q, enabled]);
   return { data, loading };
 }
 
@@ -105,7 +117,7 @@ const iconBtnCls =
 const searchInputCls =
   "h-10 w-full rounded-md border border-border-strong bg-background py-2 pl-9 pr-9 text-base placeholder:text-muted-foreground focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30";
 const chipCls =
-  "inline-flex min-h-9 items-center rounded-md border border-border-strong bg-background px-3 text-[13px] font-medium md:min-h-10 md:text-sm transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
+  "inline-flex min-h-10 items-center rounded-md border border-border-strong bg-background px-3 text-[13px] font-medium md:min-h-10 md:text-sm transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring";
 const sectionLabelCls = "px-3 pb-0.5 pt-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground";
 
 function SuggestionList({ query, data, loading, popularFallback, recent, currencySymbol, onNavigate, onClearRecent }: {
@@ -287,7 +299,7 @@ const FALLBACK_PAGES: HeaderPage[] = [
 
 export function Header({ storeName, brand, categories, pages = [], popular = [], currencySymbol, whatsappHref, isAdmin = false }: {
   storeName: string; brand: BrandLogoSettings; categories: HeaderCategory[]; pages?: HeaderPage[];
-  popular?: string[]; currencySymbol?: string; whatsappHref?: string | null;
+  popular?: string[]; currencySymbol: string; whatsappHref?: string | null;
   /** Signed-in staff only — shows the Admin dashboard link in the drawer. */
   isAdmin?: boolean;
 }) {
@@ -432,7 +444,7 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
             <div className="absolute right-0 top-[calc(100%+0.5rem)] z-(--z-dropdown) max-h-[min(70svh,34rem)] w-[min(24rem,90vw)] overflow-y-auto rounded-lg border border-border bg-background px-1 shadow-lg">
               <SuggestionList query={desktopQuery} data={desktopSuggestions.data}
                 loading={desktopSuggestions.loading} popularFallback={popular}
-                recent={recent} currencySymbol={currencySymbol ?? "৳"}
+                recent={recent} currencySymbol={currencySymbol}
                 onNavigate={() => setDesktopFocus(false)}
                 onClearRecent={() => { try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch { /* ignore */ } setRecent([]); }} />
             </div>
@@ -456,7 +468,7 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
             <User size={19} aria-hidden />
           </Link>
           <span className="hidden md:block"><ThemeToggle /></span>
-          <button type="button" data-cart-bag aria-label={`Bag, ${count} items`} title="Bag"
+          <button type="button" data-cart-bag aria-label={`Bag, ${count} item${count === 1 ? "" : "s"}`} title="Bag"
             onClick={() => setDrawerOpen(true)} className={iconBtnCls}>
             <ShoppingBag size={19} aria-hidden />{badge}
           </button>
@@ -494,7 +506,7 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <SuggestionList query={overlayQuery} data={overlaySuggestions.data}
               loading={overlaySuggestions.loading} popularFallback={popular}
-              recent={recent} currencySymbol={currencySymbol ?? "৳"}
+              recent={recent} currencySymbol={currencySymbol}
               onNavigate={() => setSearchOpen(false)}
               onClearRecent={() => { try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch { /* ignore */ } setRecent([]); }} />
           </div>
@@ -515,7 +527,7 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
                 <X size={19} aria-hidden />
               </button>
             </div>
-            <nav aria-label="Menu" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <nav aria-label="Menu" className="min-h-0 flex-1 overflow-y-auto scroll-pb-6 px-2 pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <div className="pt-1.5">
                 <Link href="/shop" className={`${drawerLinkCls(pathname === "/shop" && !activeCategory && !saleActive && !newActive)} font-semibold`}>
                   <ShoppingBag size={17} aria-hidden className="shrink-0 text-muted-foreground" /> Shop all

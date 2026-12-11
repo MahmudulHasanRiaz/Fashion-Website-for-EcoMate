@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShoppingBag, X, Zap } from "lucide-react";
 import type { ProductSummary } from "@/features/catalog/types";
@@ -32,6 +32,7 @@ export function QuickAddSheet({
   product: ProductSummary;
   onClose: () => void;
 }) {
+  const uid = useId().replace(/[:]/g, "");
   const { add, currencySymbol } = useCart();
   const router = useRouter();
   const [variants, setVariants] = useState<SheetVariant[] | null>(null);
@@ -177,7 +178,7 @@ export function QuickAddSheet({
           <button
             aria-label="Close"
             onClick={onClose}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring"
           >
             <X size={18} />
           </button>
@@ -191,7 +192,7 @@ export function QuickAddSheet({
               <div
                 className={`mt-3 ${sizePrompt && pendingSize ? "-mx-2 rounded-md p-2 ring-2 ring-warning" : ""}`}
               >
-                <p className="text-sm font-semibold" id="sheet-size-label">
+                <p className="text-sm font-semibold" id={`${uid}-size-label`}>
                   Size{size ? `: ${size}` : sizes.length > 1 ? " — please select" : ""}
                 </p>
                 {sizePrompt && pendingSize ? (
@@ -202,7 +203,7 @@ export function QuickAddSheet({
                 <div
                   className="mt-2 grid grid-cols-[repeat(auto-fill,minmax(3.75rem,1fr))] gap-2"
                   role="group"
-                  aria-labelledby="sheet-size-label"
+                  aria-labelledby={`${uid}-size-label`}
                 >
                   {sizes.map((s) => {
                     const available = optionAvailable("size", s);
@@ -227,13 +228,13 @@ export function QuickAddSheet({
             )}
             {colours.length > 0 && (
               <div className="mt-3">
-                <p className="text-sm font-semibold" id="sheet-colour-label">
+                <p className="text-sm font-semibold" id={`${uid}-colour-label`}>
                   Colour{colour ? `: ${colour}` : ""}
                 </p>
                 <div
                   className="mt-2 flex flex-wrap gap-2"
                   role="group"
-                  aria-labelledby="sheet-colour-label"
+                  aria-labelledby={`${uid}-colour-label`}
                 >
                   {colours.map((c) => (
                     <ColourChip

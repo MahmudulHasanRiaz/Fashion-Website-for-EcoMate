@@ -9,6 +9,7 @@ import { onboardingSteps } from "@/lib/admin-list";
 import { LEGAL_SLUGS } from "@/features/content/legal-pages";
 import { ORDER_STATUS_LABELS } from "@/commerce/order-status";
 import { dhakaDayStart, REVENUE_EXCLUDED_STATUSES } from "@/commerce/report";
+import { isFakeGatewayAccount } from "@/commerce/demo";
 import { DemoBanner } from "@/components/admin/DemoDataButton";
 import { requireStaff } from "@/server/auth/session";
 import { AdminAlert, Badge, Card, PageHeader, adminButtonClasses } from "@/components/admin/ui";
@@ -21,7 +22,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const { demo } = await searchParams;
   const config = await loadStoreConfig();
   let todayOrders = 0, todayRevenue = 0, pending = 0, published = 0, totalProducts = 0, pendingReviews = 0, pendingPayments = 0, outOfStock = 0;
-  let legalReady = false, gatewayCount = 0;
+  let legalReady = false, gatewayCount = 0, realProductCount = 0;
   let recentOrders: (typeof orders.$inferSelect)[] = [];
   let recentProducts: (typeof products.$inferSelect)[] = [];
   if (isDbConfigured()) {
@@ -30,16 +31,16 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     const excluded = sql.join(REVENUE_EXCLUDED_STATUSES.map((x) => sql`${x}`), sql`, `);
     const [orderAgg, productAgg, reviewAgg, pages, gateways, ro, rp] = await Promise.all([
       db.execute(sql`SELECT
-        SUM(created_at >= ${dhakaDayStart()} AND status NOT IN (${excluded})) AS today_c,
-        COALESCE(SUM(CASE WHEN created_at >= ${dhakaDayStart()} AND status NOT IN (${excluded}) THEN total ELSE 0 END),0) AS today_s,
-        SUM(status='pending') AS pending_c,
-        SUM(payment_status='pending_verification') AS pay_c FROM orders`),
-      db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(is_demo),0) AS d,
+        SUM(is_demo = 0 AND created_at >= ${dhakaDayStart()} AND status NOT IN (${excluded})) AS today_c,
+        COALESCE(SUM(CASE WHEN is_demo = 0 AND created_at >= ${dhakaDayStart()} AND status NOT IN (${excluded}) THEN total ELSE 0 END),0) AS today_s,
+        SUM(is_demo = 0 AND status='pending') AS pending_c,
+        SUM(is_demo = 0 AND payment_status='pending_verification') AS pay_c FROM orders`),
+      db.execute(sql`SELECT COUNT(*) AS c, COALESCE(SUM(is_demo),0) AS d, COALESCE(SUM(is_demo = 0),0) AS real_c,
         SUM(status='published') AS pub_c,
         SUM(status='published' AND in_stock=0) AS oos_c FROM products`),
       db.execute(sql`SELECT COUNT(*) AS c FROM reviews WHERE status='pending'`),
       db.select({ slug: cmsPages.slug }).from(cmsPages).limit(200),
-      db.select({ id: manualGateways.id }).from(manualGateways).limit(50),
+      db.select({ id: manualGateways.id, enabled: manualGateways.enabled, isDemo: manualGateways.isDemo, accountNumber: manualGateways.accountNumber }).from(manualGateways).limit(50),
       db.select().from(orders).orderBy(desc(orders.createdAt)).limit(5),
       db.select().from(products).orderBy(desc(products.createdAt)).limit(5),
     ]);
@@ -48,9 +49,13 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     pending = Number(oa.pending_c ?? 0); pendingPayments = Number(oa.pay_c ?? 0);
     published = Number(pa.pub_c ?? 0); outOfStock = Number(pa.oos_c ?? 0);
     totalProducts = Number(pa.c ?? 0);
+    realProductCount = Number(pa.real_c ?? 0);
     pendingReviews = Number(pick(reviewAgg[0]).c ?? 0);
     legalReady = [...LEGAL_SLUGS].every((slug) => pages.some((p) => p.slug === slug));
-    gatewayCount = gateways.length;
+    // Checklist honesty: only a real, enabled, non-placeholder gateway
+    // counts as payment configured — demo bKash/Nagad samples do not.
+    gatewayCount = gateways.filter((g) =>
+      g.enabled && !g.isDemo && !isFakeGatewayAccount(g.accountNumber)).length;
     recentOrders = ro; recentProducts = rp;
   }
   const staff = await requireStaff().catch(() => null);
@@ -64,7 +69,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     || Object.keys(config.shipping.districtCharges).length > 0
     || (config.shipping.options?.length ?? 0) > 0;
   const steps = onboardingSteps({
-    hasProduct: totalProducts > 0,
+    hasProduct: realProductCount > 0, // demo samples are not the merchant's product
     deliveryConfigured,
     paymentConfigured: config.codEnabled || gatewayCount > 0,
     ecomateConnected: config.ecomateConnected,

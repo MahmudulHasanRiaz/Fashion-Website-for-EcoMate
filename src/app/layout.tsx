@@ -24,7 +24,9 @@ const EFFECTIVE_BRAND = "#111111";
 export async function generateMetadata(): Promise<Metadata> {
   const config = await loadStoreConfig();
   const title = config.seo.title || config.storeName;
-  const description = config.seo.description || config.content.seoFallbackDescription;
+  const description = config.seo.description || (config.codEnabled
+    ? config.content.seoFallbackDescription
+    : config.content.seoFallbackDescription.replace(/\s*cash on delivery[^.]*\.?/i, "").trim());
   return {
     metadataBase: new URL(siteUrl()),
     title: { default: title, template: `%s · ${config.storeName}` }, description,

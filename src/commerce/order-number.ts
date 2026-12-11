@@ -8,6 +8,10 @@
 export function normalizeOrderPrefix(raw: unknown): string {
   if (typeof raw !== "string") return "";
   const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4);
+  // The settings field's placeholder is "None": a merchant (or a saved
+  // form round-trip) submitting that literal means NO prefix, never
+  // orders numbered NONE-261212-0001.
+  if (clean === "NONE") return "";
   return clean.length >= 2 ? clean : "";
 }
 

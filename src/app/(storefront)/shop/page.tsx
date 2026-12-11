@@ -38,13 +38,13 @@ const arr = (v: string | string[] | undefined) =>
  * when M is sold out is a dead end; facet counts use the same rule.
  */
 const SORT_SQL: Record<SortMode, string> = {
-  default: "p.is_featured DESC, p.created_at DESC",
-  popularity: "p.view_count DESC, p.sold_count DESC",
-  "best-selling": "p.sold_count DESC, p.created_at DESC",
-  "price-low": "p.price ASC",
-  "price-high": "p.price DESC",
-  newest: "p.created_at DESC",
-  featured: "p.is_featured DESC, p.sold_count DESC",
+  default: "p.is_featured DESC, p.created_at DESC, p.id DESC",
+  popularity: "p.view_count DESC, p.sold_count DESC, p.id DESC",
+  "best-selling": "p.sold_count DESC, p.created_at DESC, p.id DESC",
+  "price-low": "p.price ASC, p.id ASC",
+  "price-high": "p.price DESC, p.id DESC",
+  newest: "p.created_at DESC, p.id DESC",
+  featured: "p.is_featured DESC, p.sold_count DESC, p.id DESC",
 };
 type Row = Record<string, unknown>;
 async function rows(query: ReturnType<typeof sql>): Promise<Row[]> {
@@ -88,7 +88,7 @@ async function listArchive(a: ArchiveArgs): Promise<{ items: ProductSummary[]; t
   const found = await rows(sql`
     SELECT p.id, p.slug, p.name, p.sku, p.price, p.compare_at_price, p.in_stock,
       c.name AS category_name, b.name AS brand_name,
-      (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order LIMIT 1) AS image
+      (SELECT m.url FROM media m WHERE m.product_id = p.id ORDER BY m.sort_order, m.id LIMIT 1) AS image
     FROM products p
     LEFT JOIN brands b ON b.id = p.brand_id
     LEFT JOIN categories c ON c.id = p.category_id
@@ -114,7 +114,7 @@ async function enrichCards(items: ProductSummary[]): Promise<void> {
   const ids = items.map((i) => i.id);
   const [vars, ratings] = await Promise.all([
     rows(sql`SELECT id, product_id, sku, size, colour, price, stock_status
-      FROM variants WHERE product_id IN (${inList(ids)}) ORDER BY price ASC`),
+      FROM variants WHERE product_id IN (${inList(ids)}) ORDER BY price ASC, id ASC`),
     rows(sql`SELECT product_id, AVG(rating) AS avg_rating, COUNT(*) AS n
       FROM reviews WHERE product_id IN (${inList(ids)}) AND status = 'approved'
       GROUP BY product_id`),
@@ -171,8 +171,10 @@ async function variantFacets(categoryIds: string[] | null): Promise<{ sizes: Var
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
   const sp = await searchParams;
+  const cod = (await loadStoreConfig().catch(() => null))?.codEnabled;
+  const codSuffix = cod ? " Cash on delivery available." : "";
   if (sp.sale === "1") return {
-    title: "Sale", description: "Discounted fashion, cash on delivery all over Bangladesh.",
+    title: "Sale", description: `Discounted fashion.${codSuffix}`,
     alternates: { canonical: "/shop?sale=1" },
     openGraph: { title: "Sale", url: "/shop?sale=1", type: "website" },
   };
@@ -182,13 +184,13 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
     const cat = categories.find((c) => c.slug === slug);
     if (cat) return {
       title: cat.name,
-      description: `Shop ${cat.name} — cash on delivery all over Bangladesh.`,
+      description: `Shop ${cat.name}.${codSuffix}`,
       alternates: { canonical: `/shop?category=${encodeURIComponent(slug)}` },
       openGraph: { title: cat.name, url: `/shop?category=${encodeURIComponent(slug)}`, type: "website" },
     };
   }
   return {
-    title: "Shop", description: "Shop the full collection — cash on delivery all over Bangladesh.",
+    title: "Shop", description: `Shop the full collection.${codSuffix}`,
     alternates: { canonical: "/shop" },
     openGraph: { title: "Shop", url: "/shop", type: "website" },
   };
@@ -230,7 +232,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(sp)) {
       if (k in patch) continue;
-      if (Array.isArray(v)) v.forEach((x) => params.append(k, x));
+      if (Array.isArray(v)) [...new Set(v)].forEach((x) => params.append(k, x));
       else if (v) params.set(k, v);
     }
     for (const [k, v] of Object.entries(patch)) if (v) params.set(k, v);
@@ -250,13 +252,13 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
     .filter((c) => !c.key.startsWith("category:") && c.key !== "sale");
   const hiddenInputs = (exclude: string[]) => Object.entries(sp)
     .filter(([k, v]) => v && !exclude.includes(k))
-    .flatMap(([k, v]) => (Array.isArray(v) ? v : [v!]).map((x, i) => (
+    .flatMap(([k, v]) => [...new Set(Array.isArray(v) ? v : [v!])].map((x, i) => (
       <input key={`${k}-${i}`} type="hidden" name={k} value={x} />
     )));
-  // Compact archive chips on mobile (32px), standard from sm up.
-  const compactChip = "!min-h-8 !px-3 !text-[13px] sm:!min-h-10 sm:!px-3.5 sm:!text-sm";
+  // Archive chips keep a 40px tap target at every width.
+  const compactChip = "!min-h-10 !px-3 !text-[13px] sm:!px-3.5 sm:!text-sm";
   const viewBtn = (active: boolean) =>
-    `grid h-[38px] w-9 place-items-center rounded-[5px] focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-brand text-brand-foreground" : "hover:bg-surface-hover"}`;
+    `grid h-10 w-10 place-items-center rounded-[5px] focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-brand text-brand-foreground" : "hover:bg-surface-hover"}`;
   // Category chips: roots on /shop; children (or siblings) inside a category.
   const chipCategories = invalidCategory
     ? categories.filter((c) => !c.parentId && c.count > 0)
@@ -377,7 +379,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                     {chip.label} <X size={14} aria-hidden />
                   </Link>
                 ))}
-                <Link href={clearHref} className="inline-flex min-h-8 items-center px-1.5 text-[13px] font-semibold underline sm:min-h-10 sm:px-2 sm:text-sm">
+                <Link href={clearHref} className="inline-flex min-h-10 items-center px-1.5 text-[13px] font-semibold underline sm:px-2 sm:text-sm">
                   Clear all{activeCategory ? ` in ${activeCategory.name}` : ""}
                 </Link>
               </div>

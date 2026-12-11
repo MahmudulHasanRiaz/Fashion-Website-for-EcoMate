@@ -3,6 +3,7 @@
  * (live totals) and the server (authoritative recompute in placeOrder).
  * Money is integer poisha everywhere.
  */
+import { shippingCharge, type ShippingConfig } from "./shipping";
 export const ORDER_SOURCES = ["website", "phone", "whatsapp", "facebook", "walk_in"] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
 export const MANUAL_ORDER_SOURCES = ["phone", "whatsapp", "facebook", "walk_in"] as const;
@@ -52,6 +53,23 @@ export function manualOrderTotals(input: ManualTotalsInput): ManualTotals {
   const total = subtotal - discount + delivery;
   if (total < 0 || total > MAX_POISHA) return { ok: false, error: "Order total is out of range" };
   return { ok: true, discount, manualDiscount: manual, delivery, total };
+}
+
+/**
+ * Auto delivery for the manual-order preview — MUST match the server:
+ * placeOrder charges shipping on (subtotal - coupon discount) only; the
+ * by-hand manual discount does NOT count toward the free-delivery
+ * threshold. (Preview previously subtracted it too, so the form could
+ * show a delivery charge the server then waived, or vice versa.)
+ */
+export function manualAutoDelivery(
+  shipping: ShippingConfig,
+  input: { subtotal: number; couponDiscount: number; optionId?: string; district?: string },
+): number {
+  return shippingCharge(shipping, {
+    subtotal: Math.max(0, input.subtotal - Math.min(input.couponDiscount, input.subtotal)),
+    optionId: input.optionId, district: input.district,
+  });
 }
 
 /** Taka text from a form field ("1,250.50") -> poisha, or null when invalid/empty. */

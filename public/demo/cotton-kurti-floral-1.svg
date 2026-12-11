@@ -1,1 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(350,42%,86%)"/><stop offset="1" stop-color="hsl(350,38%,68%)"/></linearGradient></defs><rect width="600" height="800" fill="url(#g)"/><circle cx="150" cy="210" r="120" fill="hsl(350,45%,92%)" opacity="0.55"/><path d="M330 800 L330 340 A150 150 0 0 1 630 340 L630 800 Z" fill="hsl(350,40%,58%)" opacity="0.45"/><path d="M375 800 L375 380 A105 105 0 0 1 585 380 L585 800 Z" fill="hsl(350,44%,76%)" opacity="0.65"/><rect y="712" width="600" height="88" fill="hsl(350,36%,52%)" opacity="0.35"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800" role="img" aria-label="Cotton Kurti Floral demo placeholder">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(350,45%,88%)"/><stop offset="1" stop-color="hsl(350,40%,70%)"/></linearGradient>
+<pattern id="weave" width="28" height="28" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0H28M0 14H28" stroke="hsl(350,45%,32%)" stroke-width="1" opacity="0.14"/></pattern>
+<radialGradient id="glow" cx="0.82" cy="0.08" r="0.9"><stop offset="0" stop-color="hsl(350,60%,94%)" stop-opacity="0.9"/><stop offset="0.55" stop-color="hsl(350,60%,94%)" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="600" height="800" fill="url(#g)"/>
+<rect width="600" height="800" fill="url(#weave)"/>
+<rect width="600" height="800" fill="url(#glow)"/>
+<circle cx="132" cy="196" r="118" fill="hsl(350,50%,94%)" opacity="0.5"/>
+<path d="M330 800 L330 350 A150 150 0 0 1 630 350 L630 800 Z" fill="hsl(350,42%,52%)" opacity="0.34"/>
+<path d="M378 800 L378 392 A102 102 0 0 1 582 392 L582 800 Z" fill="hsl(350,46%,76%)" opacity="0.55"/>
+<circle cx="300" cy="368" r="86" fill="hsl(350,55%,96%)" opacity="0.42"/>
+<circle cx="300" cy="368" r="86" fill="none" stroke="hsl(350,45%,98%)" stroke-width="2" opacity="0.65"/>
+<path d="M300 316 L352 368 L300 420 L248 368 Z" fill="none" stroke="hsl(0,0%,100%)" stroke-width="2" opacity="0.7"/><circle cx="300" cy="368" r="14" fill="hsl(0,0%,100%)" opacity="0.55"/>
+<rect x="228" y="492" width="144" height="2" fill="hsl(350,45%,34%)" opacity="0.55"/>
+<rect y="716" width="600" height="84" fill="hsl(350,40%,46%)" opacity="0.28"/>
+</svg>

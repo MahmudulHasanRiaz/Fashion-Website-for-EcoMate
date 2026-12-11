@@ -22,9 +22,13 @@ describe("client IP architecture (M2/C-13)", () => {
     expect(deriveClientIp(h, env({ TRUST_PROXY: "true" }))).toBe("203.0.113.9");
     expect(deriveClientIp(h, env({ TRUST_PROXY: "true", TRUSTED_PROXY_HOPS: "2" }))).toBe("6.6.6.6");
   });
-  it("prefers CF-Connecting-IP and validates IP shape", () => {
+  it("trusts CF-Connecting-IP only behind TRUST_CLOUDFLARE_IP, validates IP shape", () => {
     const h = headers({ "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "6.6.6.6" });
-    expect(deriveClientIp(h, env({ TRUST_PROXY: "true" }))).toBe("198.51.100.7");
+    // TRUST_PROXY alone: CF header is spoofable, XFF trusted hop wins.
+    expect(deriveClientIp(h, env({ TRUST_PROXY: "true" }))).toBe("6.6.6.6");
+    expect(deriveClientIp(h, env({ TRUST_PROXY: "true", TRUST_CLOUDFLARE_IP: "true" })))
+      .toBe("198.51.100.7");
+    expect(deriveClientIp(h, env({ TRUST_CLOUDFLARE_IP: "true" }))).toBeNull();
     expect(deriveClientIp(headers({ "x-forwarded-for": "not-an-ip" }),
       env({ TRUST_PROXY: "true" }))).toBeNull();
   });

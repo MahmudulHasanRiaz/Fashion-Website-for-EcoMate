@@ -37,7 +37,7 @@ export function ThemeToggle({ className = "", variant = "icon" }: {
   }
   if (variant === "segmented") {
     const optionCls = (active: boolean) =>
-      `flex h-8 min-h-8 flex-1 items-center justify-center gap-1 rounded-[5px] px-2 text-[13px] transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-ring ${
+      `flex h-10 min-h-10 flex-1 items-center justify-center gap-1 rounded-[5px] px-2 text-[13px] transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-ring ${
         active ? "bg-brand font-bold text-brand-foreground shadow-sm" : "font-medium text-foreground/70 hover:text-foreground"}`;
     return (
       <div role="group" aria-label="Colour theme"

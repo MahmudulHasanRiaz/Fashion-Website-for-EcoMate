@@ -32,7 +32,7 @@ export const session = mysqlTable("session", {
   userId: varchar("user_id", { length: 36 }).notNull().references(() => user.id, { onDelete: "cascade" }),
   createdAt: datetime("created_at").notNull(),
   updatedAt: datetime("updated_at").notNull(),
-}, (t) => [index("session_user_idx").on(t.userId)]);
+}, (t) => [index("session_user_idx").on(t.userId), index("session_expires_idx").on(t.expiresAt)]);
 
 export const account = mysqlTable("account", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -57,7 +57,7 @@ export const verification = mysqlTable("verification", {
   expiresAt: datetime("expires_at").notNull(),
   createdAt: datetime("created_at").notNull(),
   updatedAt: datetime("updated_at").notNull(),
-}, (t) => [index("verification_identifier_idx").on(t.identifier)]);
+}, (t) => [index("verification_identifier_idx").on(t.identifier), index("verification_expires_idx").on(t.expiresAt)]);
 
 export const twoFactor = mysqlTable("two_factor", {
   id: varchar("id", { length: 36 }).primaryKey(),
@@ -373,6 +373,7 @@ export const orders = mysqlTable("orders", {
   index("orders_sync_state_idx").on(t.syncState),
   index("orders_updated_idx").on(t.updatedAt, t.id),
   index("orders_created_idx").on(t.createdAt, t.id),
+  index("orders_source_created_idx").on(t.source, t.createdAt),
 ]);
 
 /** Daily order-number sequence: one row per Asia/Dhaka day, incremented
@@ -409,6 +410,7 @@ export const outbox = mysqlTable("outbox", {
   lastError: text("last_error"),
   ...ts,
 }, (t) => [index("outbox_due_idx").on(t.status, t.nextAttemptAt),
+  index("outbox_status_updated_idx").on(t.status, t.updatedAt),
   uniqueIndex("outbox_delivery_uq").on(t.deliveryId),
   uniqueIndex("outbox_dedupe_uq").on(t.dedupeKey)]);
 
@@ -456,7 +458,7 @@ export const bridgeDeliveries = mysqlTable("bridge_deliveries", {
   deliveryId: varchar("delivery_id", { length: 128 }).primaryKey(),
   topic: varchar("topic", { length: 64 }).notNull(),
   receivedAt: datetime("received_at").notNull(),
-});
+}, (t) => [index("bridge_deliveries_received_idx").on(t.receivedAt)]);
 export const checkoutLeads = mysqlTable("checkout_leads", {
   id: id(), name: varchar("name",{length:255}), phone: varchar("phone",{length:32}),
   email: varchar("email",{length:255}), items: json("items"), subtotal: int("subtotal").notNull().default(0),
@@ -467,7 +469,8 @@ export const checkoutLeads = mysqlTable("checkout_leads", {
   activePhone: varchar("active_phone",{length:32}),
 },(t)=>[index("checkout_leads_phone_idx").on(t.phone),
   uniqueIndex("checkout_leads_active_phone_uq").on(t.activePhone),
-  index("checkout_leads_status_idx").on(t.status,t.createdAt)]);
+  index("checkout_leads_status_idx").on(t.status,t.createdAt),
+  index("checkout_leads_status_updated_idx").on(t.status,t.updatedAt)]);
 
 /** Admin audit log: sensitive admin actions (gateway/coupon/payment-verify/
  *  staff/settings/bridge secrets). Detail never contains secret values. */
@@ -488,6 +491,6 @@ export const schema = {
   user, session, account, verification, twoFactor, settings,
   categories, brands, tags, products, productTags, media, mediaAssets, variants,
   customers, addresses, wishlistItems, coupons, manualGateways, adminAuditLog,
-  deliveryZones, districtCharges, blockedContacts, orders, orderItems, outbox,
+  deliveryZones, districtCharges, blockedContacts, orders, orderItems, orderNumberCounters, outbox,
   cmsPages, contentBlocks, reviews, sizeCharts, bridgeLogs, bridgeDeliveries, checkoutLeads,
 };

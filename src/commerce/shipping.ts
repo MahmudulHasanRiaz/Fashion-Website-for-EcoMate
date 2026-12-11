@@ -116,53 +116,115 @@ export function parseEta(v: unknown): DeliveryEta | null {
   return { min, max, unit: e.unit };
 }
 const isNonNegInt = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
-/** Schema-validate a shipping config (bridge push / settings load).
- *  Returns a normalized config or null when malformed. */
-export function validateShippingConfig(raw: unknown): ShippingConfig | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+export type ShippingValidation =
+  | { ok: true; config: ShippingConfig }
+  | { ok: false; error: string };
+/**
+ * Schema-validate a shipping config, fail-loud with a reason.
+ * Save paths (admin settings, bridge config push) MUST use this with the
+ * district whitelist: unknown/non-canonical district keys, duplicate
+ * option ids, duplicate districts (case variants) and negative charges
+ * are rejected instead of being silently dropped/normalised into a
+ * different charge than the merchant/EcoMate intended. Without a
+ * whitelist (settings load of a legacy stored config) single
+ * case/space-variant keys still normalise, but ambiguity (duplicates)
+ * and negative charges are still refused.
+ */
+export function validateShippingConfigDetailed(
+  raw: unknown, opts: { knownDistricts?: readonly string[] } = {},
+): ShippingValidation {
+  const bad = (error: string): ShippingValidation => ({ ok: false, error });
+  const strict = Boolean(opts.knownDistricts?.length);
+  const known = new Map((opts.knownDistricts ?? []).map((d) => [d.toLowerCase(), d]));
+  // Returns the canonical district key, or null when invalid.
+  const districtKey = (k: string, seen: Set<string>): string | null => {
+    const trimmed = k.trim();
+    if (!trimmed || trimmed.length > 128) return null;
+    if (strict) {
+      // Canonical keys only on save: exact whitelist spelling, no padding.
+      if (k !== trimmed || known.get(trimmed.toLowerCase()) !== trimmed) return null;
+    }
+    const canon = trimmed.toLowerCase();
+    if (seen.has(canon)) return null; // duplicate district (case variant)
+    seen.add(canon);
+    return trimmed;
+  };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return bad("Shipping config is malformed.");
   const c = raw as Record<string, unknown>;
-  if (c.mode !== "options" && c.mode !== "auto_district") return null;
-  if (!Array.isArray(c.options) || c.options.length > 50) return null;
+  if (c.mode !== "options" && c.mode !== "auto_district")
+    return bad("Delivery mode must be options or auto-district.");
+  if (!Array.isArray(c.options) || c.options.length > 50)
+    return bad("Delivery options are malformed.");
   const options: ShippingOption[] = [];
+  const optionIds = new Set<string>();
   for (const o of c.options as Record<string, unknown>[]) {
     if (!o || typeof o !== "object" || typeof o.id !== "string" || !o.id.trim() ||
-        typeof o.label !== "string" || !o.label.trim() || !isNonNegInt(o.charge)) return null;
-    const eta = parseEta(o.eta); if (o.eta !== undefined && !eta) return null;
-    if (o.freeMin !== undefined && !isNonNegInt(o.freeMin)) return null;
-    options.push({ id: o.id.trim().slice(0, 128), label: o.label.trim().slice(0, 128), charge: o.charge,
+        typeof o.label !== "string" || !o.label.trim())
+      return bad("Every delivery option needs an id and a label.");
+    if (!isNonNegInt(o.charge))
+      return bad(`Delivery option "${o.label.trim()}" has an invalid (negative) charge.`);
+    const id = o.id.trim();
+    if (optionIds.has(id)) return bad(`Duplicate delivery option id: ${id}.`);
+    optionIds.add(id);
+    const eta = parseEta(o.eta); if (o.eta !== undefined && !eta)
+      return bad(`Delivery option "${o.label.trim()}" has an invalid ETA.`);
+    if (o.freeMin !== undefined && !isNonNegInt(o.freeMin))
+      return bad(`Delivery option "${o.label.trim()}" has an invalid free-delivery threshold.`);
+    options.push({ id: id.slice(0, 128), label: o.label.trim().slice(0, 128), charge: o.charge,
       ...(eta ? { eta } : {}), ...(o.freeMin ? { freeMin: o.freeMin as Poisha } : {}) });
   }
-  if (c.mode === "options" && options.length === 0) return null;
-  if (!c.districtCharges || typeof c.districtCharges !== "object" || Array.isArray(c.districtCharges)) return null;
+  if (c.mode === "options" && options.length === 0)
+    return bad("Add at least one delivery option, or switch delivery mode.");
+  if (!c.districtCharges || typeof c.districtCharges !== "object" || Array.isArray(c.districtCharges))
+    return bad("District charges are malformed.");
   const districtCharges: Record<string, Poisha> = {};
-  for (const [k, v] of Object.entries(c.districtCharges as Record<string, unknown>)) {
-    if (!k.trim() || k.length > 128 || !isNonNegInt(v)) return null;
-    districtCharges[k.trim()] = v;
+  {
+    const seen = new Set<string>();
+    for (const [k, v] of Object.entries(c.districtCharges as Record<string, unknown>)) {
+      const key = districtKey(k, seen);
+      if (!key) return bad(strict
+        ? `Unknown or duplicate district in delivery charges: "${k}". Use the exact district name.`
+        : `Duplicate or invalid district in delivery charges: "${k}".`);
+      if (!isNonNegInt(v)) return bad(`Delivery charge for ${key} cannot be negative.`);
+      districtCharges[key] = v;
+    }
   }
-  if (!isNonNegInt(c.defaultCharge) || !isNonNegInt(c.freeDeliveryMin)) return null;
+  if (!isNonNegInt(c.defaultCharge)) return bad("Default delivery charge cannot be negative.");
+  if (!isNonNegInt(c.freeDeliveryMin)) return bad("Free-delivery threshold cannot be negative.");
   for (const k of ["districtEnabled", "districtRequired", "thanaEnabled", "thanaRequired"])
-    if (typeof c[k] !== "boolean") return null;
-  const districtEtas: Record<string, DeliveryEta> = {};
-  if (c.districtEtas && typeof c.districtEtas === "object" && !Array.isArray(c.districtEtas)) {
-    for (const [k, v] of Object.entries(c.districtEtas as Record<string, unknown>)) {
-      const eta = parseEta(v); if (!eta) return null; districtEtas[k.trim()] = eta;
+    if (typeof c[k] !== "boolean") return bad(`Shipping setting ${k} is malformed.`);
+  const districtMap = <T,>(field: string, parse: (v: unknown) => T | null): Record<string, T> | string => {
+    const rawMap = c[field];
+    if (rawMap === undefined) return {};
+    if (!rawMap || typeof rawMap !== "object" || Array.isArray(rawMap))
+      return `Shipping setting ${field} is malformed.`;
+    const out: Record<string, T> = {};
+    const seen = new Set<string>();
+    for (const [k, v] of Object.entries(rawMap as Record<string, unknown>)) {
+      const key = districtKey(k, seen);
+      if (!key) return `Unknown or duplicate district in ${field}: "${k}".`;
+      const value = parse(v);
+      if (value === null) return `Invalid value for ${key} in ${field}.`;
+      out[key] = value;
     }
-  }
-  const districtFreeMins: Record<string, Poisha> = {};
-  if (c.districtFreeMins && typeof c.districtFreeMins === "object" && !Array.isArray(c.districtFreeMins)) {
-    for (const [k, v] of Object.entries(c.districtFreeMins as Record<string, unknown>)) {
-      if (!isNonNegInt(v)) return null; if (v > 0) districtFreeMins[k.trim()] = v;
-    }
-  }
-  const districtLabels: Record<string, string> = {};
-  if (c.districtLabels && typeof c.districtLabels === "object" && !Array.isArray(c.districtLabels)) {
-    for (const [k, v] of Object.entries(c.districtLabels as Record<string, unknown>)) {
-      if (typeof v !== "string") return null;
-      if (v.trim()) districtLabels[k.trim()] = v.trim().slice(0, 128);
-    }
-  }
+    return out;
+  };
+  const districtEtas = districtMap("districtEtas", parseEta);
+  if (typeof districtEtas === "string") return bad(districtEtas);
+  const districtFreeMins = districtMap("districtFreeMins",
+    (v) => (isNonNegInt(v) && v > 0 ? v : isNonNegInt(v) ? 0 : null));
+  if (typeof districtFreeMins === "string") return bad(districtFreeMins);
+  for (const k of Object.keys(districtFreeMins))
+    if (!districtFreeMins[k]) delete districtFreeMins[k];
+  const districtLabels = districtMap("districtLabels",
+    (v) => (typeof v === "string" ? v.trim().slice(0, 128) : null));
+  if (typeof districtLabels === "string") return bad(districtLabels);
+  for (const k of Object.keys(districtLabels))
+    if (!districtLabels[k]) delete districtLabels[k];
+  if (c.defaultEta !== undefined && !parseEta(c.defaultEta))
+    return bad("Default delivery ETA is invalid.");
   const defaultEta = parseEta(c.defaultEta) ?? DEFAULT_SHIPPING.defaultEta;
-  return {
+  return { ok: true, config: {
     mode: c.mode, options, districtCharges, districtEtas, districtFreeMins, districtLabels,
     defaultCharge: c.defaultCharge, defaultEta,
     otherAreaLabel: typeof c.otherAreaLabel === "string" && c.otherAreaLabel.trim()
@@ -170,7 +232,54 @@ export function validateShippingConfig(raw: unknown): ShippingConfig | null {
     freeDeliveryMin: c.freeDeliveryMin,
     districtEnabled: c.districtEnabled as boolean, districtRequired: c.districtRequired as boolean,
     thanaEnabled: c.thanaEnabled as boolean, thanaRequired: c.thanaRequired as boolean,
+  } };
+}
+/** Back-compat wrapper (settings load / bridge): config or null. */
+export function validateShippingConfig(raw: unknown): ShippingConfig | null {
+  const r = validateShippingConfigDetailed(raw);
+  return r.ok ? r.config : null;
+}
+/**
+ * Strict district-charge form parsing (admin delivery settings): blank
+ * rows are dropped, but a named row with a missing/negative/non-numeric
+ * charge, an unknown district, or a duplicate district is an error the
+ * merchant sees — never a silently ignored row. Keys are canonicalised
+ * to the whitelist spelling. Legacy "District=charge" text is held to
+ * the same rules when the structured rows are empty.
+ */
+export function parseDistrictChargesStrict(
+  names: string[], chargesTaka: string[], knownDistricts: readonly string[], legacyText = "",
+): { ok: true; charges: Record<string, Poisha> } | { ok: false; error: string } {
+  const known = new Map(knownDistricts.map((d) => [d.toLowerCase(), d]));
+  const out: Record<string, Poisha> = {};
+  const add = (rawName: string, rawCharge: string): string | null => {
+    const name = rawName.trim(), chargeText = rawCharge.trim();
+    if (!name && !chargeText) return null;
+    if (!name) return "A delivery charge row is missing its district.";
+    const canonical = known.get(name.toLowerCase());
+    if (!canonical) return `Unknown district "${name}" in delivery charges.`;
+    if (canonical in out) return `Duplicate delivery charge for ${canonical}.`;
+    if (!chargeText || !Number.isFinite(Number(chargeText)))
+      return `Enter a delivery charge for ${canonical}.`;
+    const charge = Number(chargeText);
+    if (charge < 0) return `Delivery charge for ${canonical} cannot be negative.`;
+    out[canonical] = Math.round(charge * 100);
+    return null;
   };
+  for (let i = 0; i < Math.max(names.length, chargesTaka.length); i++) {
+    const error = add(names[i] ?? "", chargesTaka[i] ?? "");
+    if (error) return { ok: false, error };
+  }
+  if (Object.keys(out).length === 0 && legacyText.trim()) {
+    for (const line of legacyText.split("\n")) {
+      if (!line.trim()) continue;
+      const at = line.indexOf("=");
+      if (at === -1) return { ok: false, error: `Delivery charge line is malformed: "${line.trim()}".` };
+      const error = add(line.slice(0, at), line.slice(at + 1));
+      if (error) return { ok: false, error };
+    }
+  }
+  return { ok: true, charges: out };
 }
 export function validateCurrency(raw: unknown): { code: string; symbol: string } | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;

@@ -1,29 +1,55 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { normalizePhone } from "@/lib/phone";
 
-/** Signed opaque order-access token: lets the confirmation/tracking page
- *  open without putting the customer's phone number in the URL (where it
- *  leaked to pixels, history and logs). HMAC over number+phone, keyed by
- *  APP_SECRET with domain separation. No expiry: order tracking links are
- *  long-lived by design; the token reveals nothing and cannot be forged
- *  or enumerated without the secret. */
+/**
+ * Signed, EXPIRING order-access token: lets the confirmation/tracking
+ * page open without putting the customer's phone in the URL.
+ * Format v2.<expUnix>.<HMAC(number+phone+exp)> — 90 days, then the
+ * customer re-enters number+phone on /orders for a fresh link (legacy
+ * non-expiring v1 tokens are rejected for the same reason).
+ * The token is exchanged once at /api/order-access/claim for an
+ * httpOnly cookie scoped to the order page, then the browser lands on
+ * the clean /order/<number> URL — so the token never sits in a URL
+ * that tracking pixels (Meta/TikTok/GA4 PageView) can read.
+ */
+export const ORDER_ACCESS_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 function key(): string {
   const secret = process.env.APP_SECRET ?? process.env.BETTER_AUTH_SECRET;
   if (!secret) throw new Error("APP_SECRET is required for order access tokens");
   return secret;
 }
-export function createOrderAccessToken(number: string, phone: string): string {
-  return createHmac("sha256", key())
-    .update(`order-access:v1:${number}:${normalizePhone(phone)}`)
+const sign = (number: string, phone: string, exp: number): string =>
+  createHmac("sha256", key())
+    .update(`order-access:v2:${number}:${normalizePhone(phone)}:${exp}`)
     .digest("base64url");
+export function createOrderAccessToken(
+  number: string, phone: string, now: number = Date.now(),
+): string {
+  const exp = Math.floor((now + ORDER_ACCESS_TTL_MS) / 1000);
+  return `v2.${exp}.${sign(number, phone, exp)}`;
 }
-export function verifyOrderAccessToken(number: string, phone: string, token: string | undefined | null): boolean {
-  if (!token) return false;
+/** Expiry (unix seconds) embedded in a token, or null when malformed. */
+export function orderAccessTokenExpiry(token: string | undefined | null): number | null {
+  const m = /^v2\.(\d{1,12})\.[A-Za-z0-9_-]+$/.exec(token ?? "");
+  return m ? Number(m[1]) : null;
+}
+export function verifyOrderAccessToken(
+  number: string, phone: string, token: string | undefined | null,
+  now: number = Date.now(),
+): boolean {
+  const exp = orderAccessTokenExpiry(token);
+  if (!exp || exp * 1000 <= now) return false; // expired / legacy / malformed
   try {
-    const expected = Buffer.from(createOrderAccessToken(number, phone));
-    const given = Buffer.from(token);
+    const expected = Buffer.from(`v2.${exp}.${sign(number, phone, exp)}`);
+    const given = Buffer.from(token!);
     return expected.length === given.length && timingSafeEqual(expected, given);
   } catch {
     return false;
   }
 }
+/** One-time exchange URL: sets the cookie, redirects to the clean URL. */
+export const orderAccessClaimPath = (number: string, token: string): string =>
+  `/api/order-access/claim?number=${encodeURIComponent(number)}&t=${encodeURIComponent(token)}`;
+/** Cookie name scoped per order (path is scoped too, see claim route). */
+export const orderAccessCookieName = (number: string): string =>
+  `oa_${number.replace(/[^A-Za-z0-9]/g, "_").slice(0, 32)}`;

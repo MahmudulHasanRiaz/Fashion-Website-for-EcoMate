@@ -116,12 +116,15 @@ On low-memory shared plans this often fails or is very slow — prefer A1.
 - Do not serve the app folder as static files; only the proxy should reach it.
 - Because a proxy sits in front, set `TRUST_PROXY=true` so rate limiting,
   blocked-IP checks and tracking use the real client IP. The app reads
-  `CF-Connecting-IP` (Cloudflare) or the trusted hop of `X-Forwarded-For`
-  (`TRUSTED_PROXY_HOPS`, default 1 = the entry your proxy appended; the
-  first entry is client-controlled and never trusted). Leave it `false`
+  the trusted hop of `X-Forwarded-For` (`TRUSTED_PROXY_HOPS`, default 1 =
+  the entry your proxy appended; the first entry is client-controlled and
+  never trusted). `CF-Connecting-IP` is trusted only behind the separate
+  `TRUST_CLOUDFLARE_IP=true` opt-in — set it only when Cloudflare fronts
+  the app AND the origin rejects non-Cloudflare traffic, otherwise anyone
+  reaching the origin directly can spoof it. Leave `TRUST_PROXY` `false`
   (default) only when Node is exposed directly. If forwarded headers
-  arrive while `TRUST_PROXY` is off, the admin dashboard and
-  `/api/health` warn you — fix it, or limits/blocked-IP checks are blind.
+  arrive while `TRUST_PROXY` is off, the admin dashboard warns you — fix
+  it, or limits/blocked-IP checks are blind.
 - Enable the free SSL certificate for the domain and force HTTPS redirects.
   Set `BETTER_AUTH_URL` and `NEXT_PUBLIC_SITE_URL` to the final `https://`
   URL — auth cookies and bridge URLs depend on it.

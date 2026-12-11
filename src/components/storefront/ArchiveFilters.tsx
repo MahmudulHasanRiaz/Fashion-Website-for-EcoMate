@@ -14,7 +14,7 @@ interface Props {
   /** In-stock variant facets with product counts, category-scoped. */
   sizes: VariantFacet[]; colours: VariantFacet[];
   current: Record<string, string | string[] | undefined>;
-  currencySymbol?: string;
+  currencySymbol: string;
   /** Clear-all destination that keeps category/sale context. */
   clearHref: string;
 }
@@ -22,9 +22,9 @@ function has(current: Props["current"], key: string, value: string): boolean {
   const v = current[key];
   return Array.isArray(v) ? v.includes(value) : v === value;
 }
-const rowCls = "flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 leading-tight transition-colors duration-(--motion-fast) hover:bg-surface";
-const summaryCls = "flex min-h-8 cursor-pointer list-none items-center justify-between text-[13px] font-semibold sm:text-sm [&::-webkit-details-marker]:hidden";
-const compactInput = `${inputCls} !h-8 rounded-md !text-[13px] sm:!h-9 sm:!text-sm`;
+const rowCls = "flex min-h-10 cursor-pointer items-center gap-2 rounded-md px-1.5 py-0.5 leading-tight transition-colors duration-(--motion-fast) hover:bg-surface";
+const summaryCls = "flex min-h-10 cursor-pointer list-none items-center justify-between text-[13px] font-semibold sm:text-sm [&::-webkit-details-marker]:hidden";
+const compactInput = `${inputCls} !h-10 rounded-md !text-[13px] sm:!text-sm`;
 
 /**
  * Archive filter panel — rendered ONCE. On mobile/tablet it lives in a
@@ -73,10 +73,10 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
             <button type="button" aria-expanded={isOpen}
               aria-label={`${isOpen ? "Hide" : "Show"} categories inside ${node.name}`}
               onClick={() => toggleCategory(node.id)}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
               <Plus size={15} aria-hidden className={`transition-transform duration-(--motion-fast) motion-reduce:transition-none ${isOpen ? "rotate-45" : ""}`} />
             </button>
-          ) : <span aria-hidden className="w-8 shrink-0" />}
+          ) : <span aria-hidden className="w-10 shrink-0" />}
         </div>
         {children.length > 0 && isOpen && (
           <ul className="ml-3 border-l border-border pl-1">
@@ -126,7 +126,7 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
               <span className="min-w-0 flex-1">All categories</span>
               <span className="tabular-nums text-muted-foreground">({roots.reduce((n, c) => n + c.count, 0)})</span>
             </label>
-            <span aria-hidden className="w-8 shrink-0" />
+            <span aria-hidden className="w-10 shrink-0" />
           </li>
           {roots.map((c) => categoryRow(c, 0))}
         </ul>
@@ -141,7 +141,7 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
                 <label className="cursor-pointer">
                   <input type="checkbox" name="size" value={s.value}
                     defaultChecked={has(current, "size", s.value)} className="peer sr-only" />
-                  <span className="inline-flex h-8 min-w-10 items-center justify-center gap-1 rounded-md border border-border-strong px-2 font-medium transition-colors duration-(--motion-fast) hover:bg-surface peer-checked:border-brand peer-checked:bg-brand peer-checked:font-semibold peer-checked:text-brand-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
+                  <span className="inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-md border border-border-strong px-2 font-medium transition-colors duration-(--motion-fast) hover:bg-surface peer-checked:border-brand peer-checked:bg-brand peer-checked:font-semibold peer-checked:text-brand-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-ring">
                     {s.value}
                     <span className="text-[11px] font-normal tabular-nums opacity-70">{s.count}</span>
                   </span>
@@ -204,13 +204,13 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
           <div className="mt-1.5 flex items-center gap-2">
             <label className="min-w-0 flex-1">
               <span className="sr-only">Minimum price in taka</span>
-              <input name="min" type="number" min={0} step={1} inputMode="numeric" placeholder={`Min ${currencySymbol ?? "৳"}`} className={compactInput}
+              <input name="min" type="number" min={0} step={1} inputMode="numeric" placeholder={`Min ${currencySymbol}`} className={compactInput}
                 defaultValue={typeof current.min === "string" ? current.min : ""} />
             </label>
             <span aria-hidden>–</span>
             <label className="min-w-0 flex-1">
               <span className="sr-only">Maximum price in taka</span>
-              <input name="max" type="number" min={0} step={1} inputMode="numeric" placeholder={`Max ${currencySymbol ?? "৳"}`} className={compactInput}
+              <input name="max" type="number" min={0} step={1} inputMode="numeric" placeholder={`Max ${currencySymbol}`} className={compactInput}
                 defaultValue={typeof current.max === "string" ? current.max : ""} />
             </label>
           </div>
@@ -236,8 +236,8 @@ export function ArchiveFilters({ categories, brands, tags, price, sizes, colours
           beneath read as covered, not overlapped; the scroll container's
           scroll-pb-24 (ShopFilters) lets the last row clear this bar. */}
       <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t border-border bg-background px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-10px_24px_rgb(0_0_0/0.08)] lg:static lg:mx-0 lg:border-0 lg:px-0 lg:pb-1 lg:pt-2 lg:shadow-none">
-        <button className={buttonClasses("primary", "!h-9 min-w-0 flex-1 whitespace-nowrap rounded-md !px-4")}>Apply filters</button>
-        <a href={clearHref} className={buttonClasses("outline", "!h-9 flex-none shrink-0 whitespace-nowrap rounded-md !px-4")}>Clear all</a>
+        <button className={buttonClasses("primary", "!h-10 min-w-0 flex-1 whitespace-nowrap rounded-md !px-4")}>Apply filters</button>
+        <a href={clearHref} className={buttonClasses("outline", "!h-10 flex-none shrink-0 whitespace-nowrap rounded-md !px-4")}>Clear all</a>
       </div>
       <script dangerouslySetInnerHTML={{ __html: `
         document.querySelectorAll('[data-facet-search]').forEach(function(inp){

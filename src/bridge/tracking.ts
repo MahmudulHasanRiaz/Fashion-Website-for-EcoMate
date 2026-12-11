@@ -12,9 +12,35 @@ export interface TrackEvent {
   numItems: number; eventId: string; contents: { id: string; name?: string; quantity: number; item_price: number }[];
 }
 export const contentId = (i: TrackItem) => i.sku?.trim() || i.externalId?.trim() || "";
-export function shouldSendEvent(name: TrackEventName, ecomateConnected: boolean): boolean {
-  if (name === "Purchase" && ecomateConnected) return false;
+/** Purchase under any platform alias (Meta Purchase, GA4 purchase,
+ *  TikTok CompletePayment) is still Purchase for suppression purposes. */
+export function isPurchaseEventName(name: string): boolean {
+  return ["purchase", "completepayment", "complete_payment"].includes(
+    name.trim().toLowerCase().replace(/[\s-]/g, "_"));
+}
+export function shouldSendEvent(name: TrackEventName | string, ecomateConnected: boolean): boolean {
+  if (isPurchaseEventName(name) && ecomateConnected) return false;
   return true;
+}
+/**
+ * Per-order suppression: when EcoMate is connected NOW the starter never
+ * sends Purchase (any pixel/topic), whatever the order's owner stamp;
+ * an order stamped EcoMate-owned stays suppressed after disconnect too.
+ */
+export function purchaseSuppressed(ecomateConnected: boolean, purchaseOwner?: string | null): boolean {
+  return ecomateConnected || purchaseOwner === "ecomate";
+}
+/** Strip credential-bearing query params (order-access token, phone)
+ *  before a URL is handed to any pixel/analytics payload. */
+export const SENSITIVE_URL_PARAMS = ["t", "phone", "token", "accessToken", "access_token"] as const;
+export function sanitizeTrackingUrl(raw: string): string {
+  try {
+    const url = new URL(raw, "https://placeholder.invalid");
+    for (const p of SENSITIVE_URL_PARAMS) url.searchParams.delete(p);
+    return raw.startsWith("http") ? url.toString() : `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return raw.split("?")[0] ?? raw;
+  }
 }
 export function buildTrackEvent(name: TrackEventName, items: TrackItem[], currency: string, eventId: string): TrackEvent {
   const contents = items.map((i) => ({ id: contentId(i), name: i.name, quantity: i.qty ?? 1, item_price: (i.pricePoisha ?? 0) / 100 })).filter((c) => c.id);

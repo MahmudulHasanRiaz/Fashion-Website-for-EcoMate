@@ -26,14 +26,13 @@ import {
 } from "@/features/catalog/variant-selection";
 import type { ShippingConfig } from "@/commerce/shipping";
 import { deliverySummaryLines, initialVariantChoice, priceRange } from "@/features/checkout/ux";
-import { isMultiColour, swatchColour } from "@/features/catalog/colour-swatch";
 import {
   colourImage,
-  colourThumbs,
   orderVariantImages,
   variantGalleryImages,
 } from "@/features/catalog/variant-images";
 import { ColourChip } from "./ColourChip";
+import { ProductPlaceholder } from "./ProductPlaceholder";
 import { buttonClasses } from "@/components/ui/classes";
 import { RichText } from "./RichText";
 import { qtyBtnCls, qtyCountCls } from "./recipes";
@@ -87,7 +86,6 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   const [ctaVisible, setCtaVisible] = useState(true);
   const [nearEnd, setNearEnd] = useState(false);
   const galleryRef = useRef<HTMLDivElement>(null);
-  const thumbStripRef = useRef<HTMLDivElement>(null);
   const ctaRef = useRef<HTMLDivElement>(null);
   // Exact combination only — never fall back to a different variant.
   const variant = findVariant(product.variants, size, colour);
@@ -124,10 +122,6 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
             product.variants,
           ),
     [product, variant, colour, hasColourVariants],
-  );
-  const thumbs = useMemo(
-    () => (hasColourVariants ? colourThumbs(product.imageMeta, colours, product.variants) : []),
-    [product, colours, hasColourVariants],
   );
   const selectColour = (c: string) => {
     setColour(c);
@@ -185,13 +179,6 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
     targets.forEach((el) => obs.observe(el));
     return () => obs.disconnect();
   }, []);
-  // Colour selector below -> keep the active colour thumb in view.
-  useEffect(() => {
-    if (!colour) return;
-    thumbStripRef.current
-      ?.querySelector<HTMLElement>(`[data-colour-thumb="${CSS.escape(colour)}"]`)
-      ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-  }, [colour]);
   useEffect(() => {
     const el = ctaRef.current;
     if (!el) return;
@@ -334,9 +321,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
                     className="absolute inset-0 h-full w-full object-cover"
                   />
                 ) : (
-                  <div className="grid h-full place-items-center px-6 text-center text-muted-foreground">
-                    {product.name}
-                  </div>
+                  <ProductPlaceholder name={product.name} />
                 )}
               </div>
               );
@@ -360,73 +345,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
             </span>
           )}
         </div>
-        {hasColourVariants ? (
-          <div
-            ref={thumbStripRef}
-            className="mt-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            role="group"
-            aria-label="Choose colour"
-          >
-            {/* w-max + min-w-full + justify-center: centred when the
-                colours fit, cleanly scrollable when they do not. */}
-            <div className="flex w-max min-w-full justify-center gap-2.5 px-1">
-              {thumbs.map(({ colour: c, image, count }) => {
-                const state = optionState(product.variants, "colour", c);
-                const selected = colour === c;
-                const hex = swatchColour(c);
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    data-colour-thumb={c}
-                    disabled={state !== "available"}
-                    aria-pressed={selected}
-                    aria-label={
-                      state === "out-of-stock"
-                        ? `Colour ${c}, out of stock`
-                        : `Colour ${c}, ${count} image${count === 1 ? "" : "s"}`
-                    }
-                    title={c}
-                    onClick={() => selectColour(c)}
-                    className={`w-14 shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed ${state === "out-of-stock" ? "opacity-50" : ""}`}
-                  >
-                    <span
-                      className={`relative block aspect-[3/4] overflow-hidden rounded-md border-2 transition-opacity duration-(--motion-fast) ${
-                        selected ? "border-brand" : "border-transparent opacity-75 hover:opacity-100"
-                      }`}
-                    >
-                      {image ? (
-                        <img src={image.url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                      ) : (
-                        <span
-                          aria-hidden
-                          className="grid h-full w-full place-items-center bg-surface text-sm font-bold text-muted-foreground"
-                          style={
-                            isMultiColour(c)
-                              ? { background: "conic-gradient(#dc2626,#facc15,#1e7d46,#2563eb,#7c3aed,#dc2626)" }
-                              : hex
-                                ? { background: hex }
-                                : undefined
-                          }
-                        >
-                          {!hex && !isMultiColour(c) ? c.slice(0, 1).toUpperCase() : null}
-                        </span>
-                      )}
-                      {count > 1 && (
-                        <span aria-hidden className="absolute bottom-1 right-1 rounded-full bg-black/60 px-1.5 py-px text-[10px] font-semibold tabular-nums text-white">
-                          {count}
-                        </span>
-                      )}
-                    </span>
-                    <span className={`mt-1 block truncate text-center text-[11px] leading-tight ${selected ? "font-semibold" : "text-muted-foreground"}`}>
-                      {c}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ) : gallery.length > 1 ? (
+        {gallery.length > 1 ? (
           <div className="mt-3 flex gap-2 overflow-x-auto pb-1" aria-label="Choose image">
             {gallery.map((image, i) => (
               <button
@@ -462,7 +381,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
           <p className="mt-1.5 text-sm tabular-nums">
             <a
               href="#reviews"
-              className="inline-flex min-h-8 items-center gap-1.5 font-medium underline-offset-2 hover:underline"
+              className="inline-flex min-h-10 items-center gap-1.5 font-medium underline-offset-2 hover:underline"
             >
               <span aria-hidden className="text-accent">
                 {"★".repeat(Math.round(info.rating ?? 0))}
@@ -518,7 +437,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
               {info.sizeChart ? (
                 <a
                   href="#pdp-size-chart"
-                  className="inline-flex min-h-8 items-center text-sm font-semibold underline underline-offset-2"
+                  className="inline-flex min-h-10 items-center text-sm font-semibold underline underline-offset-2"
                 >
                   Size chart
                 </a>
@@ -733,10 +652,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
               {deliveryLines.map((line) => (
                 <p key={line}>{line}.</p>
               ))}
-              <p>
-                Size exchange within 7 days with tags intact. Damaged or wrong items are replaced or
-                refunded.
-              </p>
+              {content.pdpExchangeLine.trim() ? <p>{content.pdpExchangeLine}.</p> : null}
               <p className="flex flex-wrap gap-x-4">
                 <Link
                   href="/pages/shipping-and-delivery"
@@ -764,7 +680,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
         <div className="fixed inset-x-0 bottom-(--bottom-nav-h) z-(--z-sticky) border-t border-border bg-background/95 px-3 py-2 backdrop-blur md:hidden print:hidden">
           <div className="flex items-center gap-2">
             <p className="min-w-0 shrink" title={stickyMeta}>
-              <span className="block max-w-28 truncate text-xs leading-tight text-muted-foreground">
+              <span className="block max-w-36 break-words text-xs leading-tight text-muted-foreground [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:2] overflow-hidden">
                 {stickyMeta}
               </span>
               <span className="block whitespace-nowrap font-bold leading-tight tabular-nums text-[clamp(0.8125rem,4vw,1rem)]">

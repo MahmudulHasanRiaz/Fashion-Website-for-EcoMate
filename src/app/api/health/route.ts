@@ -8,10 +8,19 @@ export const dynamic = "force-dynamic";
 
 /**
  * Health check for hosting panels / uptime monitors (audit O6).
- * Timeout-bounded DB probe, version stamp, outbox backlog + last cron
- * drain, config warnings (incl. TRUST_PROXY misconfiguration when
- * forwarded headers arrive untrusted). Never includes secrets.
+ * Unauthenticated callers get ONLY the coarse status (+ HTTP code) —
+ * version, outbox backlog, cron timing, config warnings and uptime are
+ * operational detail for staff sessions only. Timeout-bounded DB probe.
+ * Never includes secrets.
  */
+async function isStaff(req: Request): Promise<boolean> {
+  try {
+    const { getAuth, STAFF_ROLES } = await import("@/server/auth/auth");
+    const session = await getAuth().api.getSession({ headers: req.headers });
+    const role = (session?.user as { role?: string } | undefined)?.role;
+    return Boolean(role && (STAFF_ROLES as readonly string[]).includes(role));
+  } catch { return false; }
+}
 export async function GET(req: Request) {
   const started = Date.now();
   let database: "ok" | "unconfigured" | "error" = "unconfigured";
@@ -57,6 +66,10 @@ export async function GET(req: Request) {
   if (forwardedHeadersUntrusted(req)) warnings.push(TRUST_PROXY_WARNING);
   warnings.push(...checkEnv(process.env).warnings);
   const ok = database === "ok";
+  const headers = { "Cache-Control": "no-store" };
+  if (!(await isStaff(req)))
+    return Response.json({ status: ok ? "ok" : "degraded" },
+      { status: ok ? 200 : 503, headers });
   return Response.json(
     {
       status: ok ? "ok" : "degraded",
@@ -69,6 +82,6 @@ export async function GET(req: Request) {
       uptimeSeconds: Math.round(process.uptime()),
       responseMs: Date.now() - started,
     },
-    { status: ok ? 200 : 503, headers: { "Cache-Control": "no-store" } },
+    { status: ok ? 200 : 503, headers },
   );
 }

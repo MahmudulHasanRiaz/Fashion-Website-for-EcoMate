@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { adminButtonClasses, buttonClasses } from "./classes";
 import { SubmitButton } from "./button";
 
@@ -14,6 +14,7 @@ export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete
   variant?: "outline" | "danger" | "ghost" | "primary"; className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const uid = useId().replace(/[:]/g, "");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -52,10 +53,10 @@ export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete
           <button type="button" aria-label="Cancel" tabIndex={-1} onClick={() => setOpen(false)}
             className="animate-fade absolute inset-0 bg-black/55" />
           <div ref={dialogRef} role="alertdialog" aria-modal="true"
-            aria-labelledby="confirm-title" aria-describedby={body ? "confirm-body" : undefined}
+            aria-labelledby={`${uid}-title`} aria-describedby={body ? `${uid}-body` : undefined}
             className="animate-sheet relative w-full max-w-sm rounded-2xl border border-border bg-background p-4 shadow-lg sm:p-5">
-            <h2 id="confirm-title" className="text-base font-bold sm:text-lg">{title ?? `${label}?`}</h2>
-            {body ? <p id="confirm-body" className="mt-1.5 text-sm text-muted-foreground">{body}</p> : null}
+            <h2 id={`${uid}-title`} className="text-base font-bold sm:text-lg">{title ?? `${label}?`}</h2>
+            {body ? <p id={`${uid}-body`} className="mt-1.5 text-sm text-muted-foreground">{body}</p> : null}
             <div className="mt-4 flex flex-wrap justify-end gap-2">
               <button type="button" data-autofocus className={ghost} onClick={() => setOpen(false)}>Cancel</button>
               <SubmitButton variant="danger" admin={admin} pendingLabel="Working...">{confirmLabel}</SubmitButton>

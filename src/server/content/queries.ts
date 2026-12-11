@@ -44,20 +44,35 @@ export async function sizeChartFor(productId: string, categorySlug: string | nul
 }
 /** Sitemap rows, bounded: a single sitemap file holds 50k URLs; cap well
  *  under that and order by recency so the cap drops the stalest first. */
-export const SITEMAP_LIMIT = 45000;
+export const SITEMAP_LIMIT = 42000;
 export async function sitemapData() {
   const empty = { products: [] as { slug: string; updatedAt: Date }[],
     pages: [] as { slug: string; updatedAt: Date }[],
     categories: [] as { slug: string; updatedAt: Date }[] };
   if (!isDbConfigured()) return empty;
-  const [prods, pages, cats] = await Promise.all([
+  const [prods, pages, cats, prodCats] = await Promise.all([
     getDb().select({ slug: products.slug, updatedAt: products.updatedAt }).from(products)
       .where(eq(products.status, "published")).orderBy(desc(products.updatedAt)).limit(SITEMAP_LIMIT),
     getDb().select({ slug: cmsPages.slug, updatedAt: cmsPages.updatedAt }).from(cmsPages)
       .where(eq(cmsPages.status, "published")).orderBy(desc(cmsPages.updatedAt)).limit(1000),
-    getDb().select({ slug: categories.slug, updatedAt: categories.updatedAt }).from(categories)
-      .orderBy(desc(categories.updatedAt)).limit(5000),
+    getDb().select({ id: categories.id, parentId: categories.parentId, slug: categories.slug, updatedAt: categories.updatedAt })
+      .from(categories).orderBy(desc(categories.updatedAt)).limit(5000),
+    getDb().select({ categoryId: products.categoryId }).from(products)
+      .where(eq(products.status, "published")).limit(SITEMAP_LIMIT),
   ]);
-  return { products: prods, pages, categories: cats };
+  // Only categories that (via descendants) hold a published product:
+  // empty category archives are thin duplicates of /shop for crawlers.
+  const parentOf = new Map(cats.map((c) => [c.id, c.parentId]));
+  const withProducts = new Set<string>();
+  for (const row of prodCats) {
+    let id: string | null = row.categoryId;
+    const guard = new Set<string>();
+    while (id && !guard.has(id)) { guard.add(id); withProducts.add(id); id = parentOf.get(id) ?? null; }
+  }
+  return {
+    products: prods, pages,
+    categories: cats.filter((c) => withProducts.has(c.id))
+      .map((c) => ({ slug: c.slug, updatedAt: c.updatedAt })),
+  };
 }
 export { or };

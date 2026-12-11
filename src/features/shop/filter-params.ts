@@ -28,15 +28,19 @@ export function parsePriceRange(minRaw: unknown, maxRaw: unknown): PriceRange {
  *  still exist and win over a band when either is filled. */
 export interface PriceBand { id: string; label: string; min?: number; max?: number }
 export const PRICE_BANDS: PriceBand[] = [
-  { id: "under-500", label: "Under ৳500", max: 500 },
-  { id: "500-1000", label: "৳500 – ৳1,000", min: 500, max: 1000 },
-  { id: "1000-2000", label: "৳1,000 – ৳2,000", min: 1000, max: 2000 },
-  { id: "2000-5000", label: "৳2,000 – ৳5,000", min: 2000, max: 5000 },
-  { id: "over-5000", label: "৳5,000+", min: 5000 },
+  { id: "under-500", label: "Under 500", max: 500 },
+  { id: "500-1000", label: "500 – 1,000", min: 500, max: 1000 },
+  { id: "1000-2000", label: "1,000 – 2,000", min: 1000, max: 2000 },
+  { id: "2000-5000", label: "2,000 – 5,000", min: 2000, max: 5000 },
+  { id: "over-5000", label: "5,000+", min: 5000 },
 ];
-/** Band label in the store's currency (labels above carry ৳ as default). */
-export function priceBandLabel(band: PriceBand, symbol = "৳"): string {
-  return symbol === "৳" ? band.label : band.label.replaceAll("৳", symbol);
+/** Band label in the store's currency symbol (from settings at call sites;
+ *  default only for pure-logic tests). Generated, never hardcoded in UI. */
+export function priceBandLabel(band: PriceBand, symbol = "\u09F3"): string {
+  const n = (v: number) => `${symbol}${v.toLocaleString("en-IN")}`;
+  if (band.min !== undefined && band.max !== undefined) return `${n(band.min)} – ${n(band.max)}`;
+  if (band.max !== undefined) return `Under ${n(band.max)}`;
+  return `${n(band.min ?? 0)}+`;
 }
 export function priceBand(id: unknown): PriceBand | null {
   return PRICE_BANDS.find((b) => b.id === id) ?? null;
@@ -63,7 +67,7 @@ function hrefWithout(sp: SearchParams, key: string, value?: string): string {
   const params = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) {
     if (k === "page") continue;
-    const values = Array.isArray(v) ? v : v ? [v] : [];
+    const values = [...new Set(Array.isArray(v) ? v : v ? [v] : [])];
     for (const x of values) {
       if (k === key && (value === undefined || x === value)) continue;
       params.append(k, x);

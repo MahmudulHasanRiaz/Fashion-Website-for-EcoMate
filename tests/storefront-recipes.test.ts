@@ -47,7 +47,7 @@ describe("storefront recipes", () => {
     expect(qtyBtnCls).toContain("h-10 w-10");
     expect(qtyBtnCls).toContain("md:h-11 md:w-11");
     expect(numCls).toBe("tabular-nums");
-    expect(breadcrumbLinkCls).toContain("min-h-7");
+    expect(breadcrumbLinkCls).toContain("min-h-10");
     expect(textareaCls).toContain("!h-auto");
     expect(toolbarStickyCls).toContain("sticky");
     expect(toolbarStickyCls).toContain("z-(--z-toolbar)");

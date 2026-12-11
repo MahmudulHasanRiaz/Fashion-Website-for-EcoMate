@@ -43,15 +43,53 @@ export function shouldReleaseStock(from: string, to: string, alreadyReleased: bo
   return !alreadyReleased && isOrderStatus(from) && isOrderStatus(to) && from !== to &&
     RESTOCK_TARGETS.includes(to) && !RESTOCK_TARGETS.includes(from);
 }
-export const PAYMENT_STATUSES = ["unpaid", "pending_verification", "paid", "rejected", "refunded"] as const;
+export const PAYMENT_STATUSES = [
+  "unpaid", "pending_verification", "paid", "rejected", "refund_due", "refunded",
+] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
+  unpaid: "Unpaid", pending_verification: "Pending verification", paid: "Paid",
+  rejected: "Rejected", refund_due: "Refund due", refunded: "Refunded",
+};
+export const paymentStatusLabel = (v: string): string =>
+  PAYMENT_STATUS_LABELS[v as PaymentStatus] ?? v.replaceAll("_", " ");
 /** Payment status coupled to an order transition, or null = unchanged. */
 export function coupledPaymentStatus(
   to: OrderStatus, method: string, paymentStatus: string,
 ): PaymentStatus | null {
   if ((to === "delivered" || to === "completed") && method === "cod" && paymentStatus === "unpaid")
     return "paid"; // COD cash collected on delivery
-  if (to === "refunded" && (paymentStatus === "paid" || paymentStatus === "pending_verification"))
+  // Cancelling an order whose money was taken (or claimed sent and awaiting
+  // verification) must not strand it as "paid"/"pending": the customer is
+  // owed a refund, tracked explicitly until a manager marks it refunded.
+  if (to === "cancelled" && (paymentStatus === "paid" || paymentStatus === "pending_verification"))
+    return "refund_due";
+  if (to === "refunded" &&
+      (paymentStatus === "paid" || paymentStatus === "pending_verification" || paymentStatus === "refund_due"))
     return "refunded";
   return null;
+}
+/** cancelled -> refunded is allowed only to close out a refund_due payment
+ *  (cancelled is otherwise terminal: stock/coupon already released). */
+export function canTransitionWithPayment(from: string, to: string, paymentStatus: string): boolean {
+  if (from === "cancelled" && to === "refunded") return paymentStatus === "refund_due";
+  return canTransition(from, to);
+}
+/**
+ * Ship/deliver gate: a manual (advance) payment that is not verified paid
+ * must not leave the store unless a manager explicitly overrides. COD is
+ * collected on delivery, so it is never blocked here.
+ */
+export function unpaidManualBlock(
+  to: string, method: string, paymentStatus: string, override = false,
+): string | null {
+  if (override) return null;
+  if (!(to === "shipped" || to === "delivered" || to === "completed")) return null;
+  if (method !== "manual" || paymentStatus === "paid") return null;
+  return `Manual payment is ${paymentStatusLabel(paymentStatus).toLowerCase()} — verify the payment before shipping/delivering, or use the explicit override.`;
+}
+/** Cancel/refund are manager+ actions; staff may do other transitions. */
+export const MANAGER_ONLY_TARGETS: readonly OrderStatus[] = ["cancelled", "refunded"];
+export function transitionRequiresManager(to: string): boolean {
+  return (MANAGER_ONLY_TARGETS as readonly string[]).includes(to);
 }

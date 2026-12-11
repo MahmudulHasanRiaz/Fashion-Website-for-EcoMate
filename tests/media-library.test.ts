@@ -9,7 +9,10 @@ import { detectImageType } from "@/server/storage";
 describe("media upload validation", () => {
   it("accepts allowed raster types within caps", () => {
     expect(validateImageMeta({ mime: "image/jpeg", sizeBytes: 1000, width: 800, height: 1000 })).toBeNull();
-    expect(validateImageMeta({ mime: "image/avif", sizeBytes: 1000 })).toBeNull();
+    expect(validateImageMeta({ mime: "image/avif", sizeBytes: 1000, width: 800, height: 1000 })).toBeNull();
+    // Unverifiable dimensions are rejected for every type, AVIF included.
+    expect(validateImageMeta({ mime: "image/avif", sizeBytes: 1000 })).toMatch(/could not be verified/);
+    expect(validateImageMeta({ mime: "image/png", sizeBytes: 1000 })).toMatch(/could not be verified/);
   });
   it("rejects SVG and unknown types", () => {
     expect(validateImageMeta({ mime: "image/svg+xml", sizeBytes: 1000 })).toMatch(/no SVG/);

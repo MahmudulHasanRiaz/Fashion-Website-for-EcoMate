@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { manualGateways } from "@/server/db/schema";
 import { loadStoreConfig } from "@/server/settings/load";
@@ -16,7 +16,7 @@ export default async function NewOrderPage() {
   await requireStaffPage("manager");
   const [config, gateways] = await Promise.all([
     loadStoreConfig(),
-    getDb().select().from(manualGateways).where(eq(manualGateways.enabled, true))
+    getDb().select().from(manualGateways).where(and(eq(manualGateways.enabled, true), eq(manualGateways.isDemo, false)))
       .orderBy(manualGateways.sortOrder).limit(50),
   ]);
   return (

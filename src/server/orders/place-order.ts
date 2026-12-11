@@ -1,10 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { loadStoreConfig } from "@/server/settings/load";
-import { shippingChargeStrict } from "@/commerce/shipping";
+import { normalizeDistrictName, shippingChargeStrict } from "@/commerce/shipping";
 import { couponDiscount, type CouponRule } from "@/commerce/coupon";
-import { isValidIdempotencyKey, normalizeTransactionId, qtyError, MAX_POISHA } from "@/commerce/checkout";
+import { canonicalOrderPayload, isValidIdempotencyKey, normalizeTransactionId, qtyError, MAX_POISHA } from "@/commerce/checkout";
+import { isFakeGatewayAccount } from "@/commerce/demo";
 import { isValidBdPhone, normalizePhone } from "@/lib/phone";
 import { pickAttribution } from "@/bridge/tracking";
 import { DISTRICTS, canonicalThana } from "@/features/checkout/districts";
@@ -85,16 +86,88 @@ export async function placeOrder(
   if (input.idempotencyKey !== undefined && !isValidIdempotencyKey(input.idempotencyKey))
     return { ok: false, error: "Invalid checkout session — please reload and try again", status: 400 };
 
-  // Idempotent replay: same key + same phone returns the existing order
-  // (network retry / double tab), never a duplicate.
+  // Idempotent replay: same key + SAME payload returns the existing order
+  // (network retry / double tab), never a duplicate. Same key with a
+  // different payload (hash mismatch) is a 409, never a silent replay of
+  // an order the customer no longer intends. The payload hash is stored
+  // alongside attribution (stripped before any bridge send); legacy
+  // orders without it fall back to comparing the stored snapshot.
+  const shipForCanon = config.shipping;
+  const canonDistrict = input.district?.trim()
+    ? normalizeDistrictName(shipForCanon, input.district, DISTRICTS) ?? input.district.trim()
+    : null;
+  const incomingCanonical = (manualDiscount: number, deliveryOverride: number | null) =>
+    canonicalOrderPayload({
+      name: input.name, phone, email: input.email ?? null,
+      district: canonDistrict,
+      thana: canonDistrict && input.thana?.trim()
+        ? canonicalThana(canonDistrict, input.thana) ?? input.thana.trim() : null,
+      addressLine: input.addressLine,
+      shippingOptionId: input.shippingOptionId
+        ?? (manual && shipForCanon.mode === "options" ? shipForCanon.options[0]?.id ?? null : null),
+      paymentMethod: input.paymentMethod,
+      manualGatewayId: input.manualGatewayId ?? null,
+      transactionId: input.transactionId ?? null,
+      senderNumber: input.paymentMethod === "manual"
+        ? normalizePhone(input.senderNumber ?? "") : null,
+      couponCode: input.couponCode ?? null,
+      items: input.items,
+      source: manual?.source ?? "website",
+      note: manual?.note?.trim().slice(0, 2000) || null,
+      manualDiscount, deliveryOverride,
+    });
+  const payloadHash = (canonical: string) =>
+    createHash("sha256").update(canonical).digest("hex");
+  const idempotencyHash = input.idempotencyKey
+    ? payloadHash(incomingCanonical(manual?.manualDiscount ?? 0, manual?.deliveryOverride ?? null))
+    : null;
+  const replayOrConflict = async (existing: Row): Promise<PlaceOrderResult> => {
+    const conflict: PlaceOrderResult = { ok: false, status: 409,
+      error: "This checkout session was already used for a different order. Please reload and try again." };
+    if (String(existing.phone) !== phone) return conflict;
+    const storedAttr = typeof existing.attribution === "string"
+      ? JSON.parse(existing.attribution || "{}") as Record<string, unknown>
+      : (existing.attribution ?? {}) as Record<string, unknown>;
+    const storedHash = typeof storedAttr._idem_hash === "string" ? storedAttr._idem_hash : null;
+    if (storedHash) {
+      return storedHash === idempotencyHash
+        ? { ok: true, number: String(existing.number), total: Number(existing.total), replayed: true }
+        : conflict;
+    }
+    // Legacy snapshot comparison (no stored hash).
+    const items = rowsOf(await db.execute(
+      sql`SELECT variant_id, qty FROM order_items WHERE order_id = ${Number(existing.id)}`));
+    const couponPart = Number(existing.discount ?? 0) - Number(existing.manual_discount ?? 0);
+    const expectedManual = Math.min(manual?.manualDiscount ?? 0,
+      Math.max(0, Number(existing.subtotal ?? 0) - couponPart));
+    const storedCanonical = canonicalOrderPayload({
+      name: String(existing.customer_name), phone: String(existing.phone),
+      email: existing.email ? String(existing.email) : null,
+      district: existing.district ? String(existing.district) : null,
+      thana: existing.thana ? String(existing.thana) : null,
+      addressLine: String(existing.address_line),
+      shippingOptionId: existing.shipping_option ? String(existing.shipping_option) : null,
+      paymentMethod: String(existing.payment_method),
+      manualGatewayId: existing.manual_gateway_id ? String(existing.manual_gateway_id) : null,
+      transactionId: existing.transaction_id ? String(existing.transaction_id) : null,
+      senderNumber: existing.sender_number ? String(existing.sender_number) : null,
+      couponCode: existing.coupon_code ? String(existing.coupon_code) : null,
+      items: items.map((i) => ({ variantId: String(i.variant_id), qty: Number(i.qty) })),
+      source: existing.source ? String(existing.source) : "website",
+      note: existing.note ? String(existing.note) : null,
+      manualDiscount: Number(existing.manual_discount ?? 0),
+      deliveryOverride: manual?.deliveryOverride != null
+        ? Number(existing.delivery_charge ?? 0) : null,
+    });
+    return payloadHash(storedCanonical) ===
+        payloadHash(incomingCanonical(expectedManual, manual?.deliveryOverride ?? null))
+      ? { ok: true, number: String(existing.number), total: Number(existing.total), replayed: true }
+      : conflict;
+  };
   if (input.idempotencyKey) {
     const existing = rowsOf(await db.execute(
-      sql`SELECT number, total, phone FROM orders WHERE idempotency_key = ${input.idempotencyKey} LIMIT 1`))[0];
-    if (existing) {
-      if (String(existing.phone) !== phone)
-        return { ok: false, error: "This checkout session was already used. Please reload and try again.", status: 409 };
-      return { ok: true, number: String(existing.number), total: Number(existing.total), replayed: true };
-    }
+      sql`SELECT * FROM orders WHERE idempotency_key = ${input.idempotencyKey} LIMIT 1`))[0];
+    if (existing) return replayOrConflict(existing);
   }
 
   const ship = config.shipping;
@@ -147,7 +220,9 @@ export async function placeOrder(
     const tracked = Boolean(v.stock_tracked);
     if (String(v.stock_status) !== "in_stock" || (tracked && Number(v.stock_qty) < qty))
       return { ok: false, error: `${String(v.name)} is out of stock`, status: 409 };
-    if (Number(v.price) < 0) return { ok: false, error: "An item in your bag is no longer available", status: 409 };
+    // Zero-price variants never sell (unset price / bad sync), free is a bug.
+    if (!Number.isInteger(Number(v.price)) || Number(v.price) <= 0)
+      return { ok: false, error: `${String(v.name)} cannot be ordered yet — its price is not set. Please contact the store.`, status: 409 };
     subtotal += Number(v.price) * qty;
     lines.push({ v, qty });
   }
@@ -174,8 +249,12 @@ export async function placeOrder(
     if (!input.senderNumber?.trim() || !isValidBdPhone(input.senderNumber))
       return { ok: false, error: "Please enter the mobile number you sent the payment from", status: 400 };
     const g = rowsOf(await db.execute(
-      sql`SELECT name FROM manual_gateways WHERE id = ${input.manualGatewayId} AND enabled = 1 LIMIT 1`))[0];
-    if (!g) return { ok: false, error: "Selected payment method is not available", status: 400 };
+      sql`SELECT name, account_number, is_demo FROM manual_gateways
+          WHERE id = ${input.manualGatewayId} AND enabled = 1 AND is_demo = 0 LIMIT 1`))[0];
+    // Demo placeholder gateways (01XXXXXXXXX) must never take real money,
+    // even if an old seed left one enabled.
+    if (!g || isFakeGatewayAccount(String(g.account_number ?? "")))
+      return { ok: false, error: "Selected payment method is not available", status: 400 };
     gatewayName = String(g.name);
     const dup = rowsOf(await db.execute(
       sql`SELECT id FROM orders WHERE manual_gateway_id = ${input.manualGatewayId} AND transaction_id = ${transactionId} LIMIT 1`));
@@ -260,7 +339,10 @@ export async function placeOrder(
             ${input.paymentMethod === "manual" ? "pending_verification" : "unpaid"},
             ${input.manualGatewayId ?? null},${gatewayName},${transactionId},${senderNumber},
             ${subtotal},${discount},${delivery},${finalTotal},${couponCode},${ship.mode},${shippingOptionId ?? null},
-            ${ip},${input.attribution ? JSON.stringify(pickAttribution(input.attribution)) : null},
+            ${ip},${input.attribution || idempotencyHash
+              ? JSON.stringify({ ...pickAttribution(input.attribution ?? {}),
+                  ...(idempotencyHash ? { _idem_hash: idempotencyHash } : {}) })
+              : null},
             ${config.ecomateConnected ? "pending" : "local"},
             ${input.idempotencyKey ?? null},${userAgent?.slice(0, 512) ?? null},
             ${config.ecomateConnected ? "ecomate" : "starter"},
@@ -287,7 +369,14 @@ export async function placeOrder(
         for (const pid of productIds) await refreshProductDenorm(pid, tx);
         await tx.execute(sql`INSERT INTO customers (id,user_id,name,phone,email,created_at,updated_at)
           VALUES (UUID(),${userId},${input.name.trim()},${phone},${input.email ?? null},${now},${now})
-          ON DUPLICATE KEY UPDATE name = VALUES(name), user_id = COALESCE(user_id, VALUES(user_id)), updated_at = VALUES(updated_at)`);
+          ON DUPLICATE KEY UPDATE name = VALUES(name), user_id = COALESCE(user_id, VALUES(user_id)),
+            is_demo = 0, updated_at = VALUES(updated_at)`);
+        // Real use clears is_demo: a demo product/coupon a real customer
+        // just bought must survive demo removal (order items reference it).
+        for (const pid of productIds)
+          await tx.execute(sql`UPDATE products SET is_demo = 0 WHERE id = ${pid} AND is_demo = 1`);
+        if (couponCode)
+          await tx.execute(sql`UPDATE coupons SET is_demo = 0 WHERE code = ${couponCode} AND is_demo = 1`);
         if (config.ecomateConnected) {
           await tx.execute(sql`INSERT INTO outbox (type,payload,status,attempts,delivery_id,next_attempt_at,created_at,updated_at)
             VALUES ('order.created',${JSON.stringify({ number })},'pending',0,${randomUUID()},${now},${now},${now})`);
@@ -299,9 +388,8 @@ export async function placeOrder(
       if ((isDup(e, "number") || isDup(e, number.toLowerCase())) && attempt < 3) continue;
       if (isDup(e, "idempotency") && input.idempotencyKey) {
         const existing = rowsOf(await db.execute(
-          sql`SELECT number, total, phone FROM orders WHERE idempotency_key = ${input.idempotencyKey} LIMIT 1`))[0];
-        if (existing && String(existing.phone) === phone)
-          return { ok: true, number: String(existing.number), total: Number(existing.total), replayed: true };
+          sql`SELECT * FROM orders WHERE idempotency_key = ${input.idempotencyKey} LIMIT 1`))[0];
+        if (existing) return replayOrConflict(existing);
         return { ok: false, error: "This checkout session was already used. Please reload and try again.", status: 409 };
       }
       if (isDup(e, "gateway_txn") || isDup(e, "transaction"))

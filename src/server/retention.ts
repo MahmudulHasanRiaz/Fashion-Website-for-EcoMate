@@ -8,11 +8,13 @@ import { logEvent } from "@/server/http";
  * each delete is indexed/bounded; failures are logged, never fatal).
  * Windows: bridge logs 90d, inbound deliveries 30d (replay window is
  * 5 min), sent outbox 30d, dead outbox 180d, expired sessions/verifications
- * immediately, converted/expired checkout leads 90d, audit log 365d.
+ * immediately, checkout-lead PII: open/synced (incomplete) leads deleted
+ * after 30d untouched, converted/expired after 90d, audit log 365d,
+ * expired rate-limit windows after 1d.
  */
 export const RETENTION_DAYS = {
   bridgeLogs: 90, bridgeDeliveries: 30, outboxSent: 30, outboxDead: 180,
-  leadsClosed: 90, auditLog: 365,
+  leadsOpen: 30, leadsClosed: 90, auditLog: 365,
 } as const;
 
 const daysAgo = (d: number) => new Date(Date.now() - d * 864e5);
@@ -28,7 +30,9 @@ export async function pruneRetention(): Promise<Record<string, number>> {
     ["outboxDead", sql`DELETE FROM outbox WHERE status = 'dead' AND updated_at < ${daysAgo(RETENTION_DAYS.outboxDead)} LIMIT 5000`],
     ["sessions", sql`DELETE FROM session WHERE expires_at < ${new Date()} LIMIT 5000`],
     ["verifications", sql`DELETE FROM verification WHERE expires_at < ${new Date()} LIMIT 5000`],
+    ["leadsOpen", sql`DELETE FROM checkout_leads WHERE status IN ('open','synced') AND updated_at < ${daysAgo(RETENTION_DAYS.leadsOpen)} LIMIT 5000`],
     ["leadsClosed", sql`DELETE FROM checkout_leads WHERE status IN ('converted','expired') AND updated_at < ${daysAgo(RETENTION_DAYS.leadsClosed)} LIMIT 5000`],
+    ["rateLimits", sql`DELETE FROM rate_limits WHERE reset_at < ${daysAgo(1)} LIMIT 5000`],
     ["auditLog", sql`DELETE FROM admin_audit_log WHERE created_at < ${daysAgo(RETENTION_DAYS.auditLog)} LIMIT 5000`],
   ];
   for (const [name, query] of jobs) {

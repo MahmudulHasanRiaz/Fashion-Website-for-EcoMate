@@ -31,7 +31,7 @@ export function FreeDeliveryProgress({
       {remaining > 0 && content.freeDeliveryAddLabel ? (
         <Link
           href="/shop"
-          className="mt-0.5 inline-flex min-h-8 items-center text-xs font-semibold underline underline-offset-2"
+          className="mt-0.5 inline-flex min-h-10 items-center text-xs font-semibold underline underline-offset-2"
         >
           {content.freeDeliveryAddLabel}
         </Link>

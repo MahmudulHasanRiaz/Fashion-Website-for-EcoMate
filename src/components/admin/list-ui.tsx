@@ -13,7 +13,7 @@ export function ResultsSummary({ page, total, noun, perPage = ADMIN_PER_PAGE }: 
   const { from, to } = pageRange(page, total, perPage);
   return (
     <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-      {total === 0 ? `No ${noun}` : `Showing ${from}–${to} of ${total} ${noun}`}
+      {total === 0 ? `No ${noun}` : `Showing ${from}–${to} of ${total} ${total === 1 ? noun.replace(/s$/, "") : noun}` }
     </p>
   );
 }

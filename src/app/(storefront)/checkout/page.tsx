@@ -9,7 +9,7 @@ import { getDb, isDbConfigured } from "@/server/db";
 import { getSession } from "@/server/auth/session";
 import { containerWide } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
-export const metadata = { robots: { index: false, follow: false }, title: "Checkout" };
+export const metadata = { robots: { index: false, follow: false }, title: "Checkout", alternates: { canonical: "/checkout" } };
 
 /** Signed-in prefill: default saved address first, then profile/customer
  *  phone. Guests get nothing here — the form restores their local draft. */
@@ -53,7 +53,7 @@ export default async function CheckoutPage() {
   let gateways: GatewayOption[] = [];
   if (isDbConfigured()) {
     const [rows] = await getDb().execute(
-      sql`SELECT id,name,account_number,account_type,instructions FROM manual_gateways WHERE enabled=1 ORDER BY sort_order`,
+      sql`SELECT id,name,account_number,account_type,instructions FROM manual_gateways WHERE enabled=1 AND is_demo=0 ORDER BY sort_order`,
     );
     gateways = (rows as unknown as Record<string, unknown>[]).map((g) => ({
       id: String(g.id),

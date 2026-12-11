@@ -78,8 +78,46 @@ export function detectImageType(buf: Buffer): { ext: string; mime: string } | nu
 export const MAX_IMAGE_DIMENSION = 8000;
 export const MAX_IMAGE_PIXELS = 40_000_000; // decode-bomb guard (audit m11)
 
-/** Parse pixel dimensions from image headers (PNG/GIF/JPEG/WebP) without
- *  decoding. Returns null when unknown (AVIF) — byte cap still applies. */
+/** AVIF dimensions from the ISOBMFF `ispe` box (meta > iprp > ipco > ispe),
+ *  walked box-by-box with bounds checks — never a blind byte scan, so a
+ *  crafted file cannot plant a fake ispe inside image data. */
+function avifDimensions(buf: Buffer): { width: number; height: number } | null {
+  const walk = (start: number, end: number, depth: number): { width: number; height: number } | null => {
+    if (depth > 6) return null;
+    let i = start;
+    for (let n = 0; n < 256 && i + 8 <= end && i + 8 <= buf.length; n++) {
+      let size = buf.readUInt32BE(i);
+      const type = buf.toString("ascii", i + 4, i + 8);
+      let header = 8;
+      if (size === 1) { // 64-bit largesize
+        if (i + 16 > buf.length) return null;
+        const big = buf.readBigUInt64BE(i + 8);
+        if (big > BigInt(buf.length)) return null;
+        size = Number(big); header = 16;
+      } else if (size === 0) size = end - i; // extends to end of parent
+      if (size < header || i + size > end + 8) return null;
+      const boxEnd = Math.min(i + size, end, buf.length);
+      if (type === "ispe") {
+        // FullBox: version/flags (4) then width/height as u32 BE.
+        if (i + header + 12 > boxEnd) return null;
+        return { width: buf.readUInt32BE(i + header + 4), height: buf.readUInt32BE(i + header + 8) };
+      }
+      if (type === "meta" || type === "iprp" || type === "ipco") {
+        const childStart = i + header + (type === "meta" ? 4 : 0); // meta is a FullBox
+        const found = walk(childStart, boxEnd, depth + 1);
+        if (found) return found;
+      }
+      i += size;
+    }
+    return null;
+  };
+  return walk(0, buf.length, 0);
+}
+
+/** Parse pixel dimensions from image headers (PNG/GIF/JPEG/WebP/AVIF)
+ *  without decoding. Returns null when the header carries no verifiable
+ *  dimensions — callers must REJECT those uploads (decode-bomb guard),
+ *  not wave them through on the byte cap alone. */
 export function imageDimensions(buf: Buffer, ext: string): { width: number; height: number } | null {
   try {
     if (ext === "png" && buf.length >= 24)
@@ -98,6 +136,7 @@ export function imageDimensions(buf: Buffer, ext: string): { width: number; heig
       }
       return null;
     }
+    if (ext === "avif") return avifDimensions(buf);
     if (ext === "jpg") {
       let i = 2;
       while (i + 9 < buf.length) {
@@ -120,8 +159,10 @@ export async function storeUpload(file: File): Promise<string> {
   const type = detectImageType(buf);
   if (!type) throw new Error("Only JPG, PNG, WebP, GIF or AVIF images are allowed.");
   const dims = imageDimensions(buf, type.ext);
-  if (dims && (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION ||
-      dims.width * dims.height > MAX_IMAGE_PIXELS))
+  if (!dims || dims.width <= 0 || dims.height <= 0)
+    throw new Error("Image dimensions could not be verified. Re-export the image and try again.");
+  if (dims.width > MAX_IMAGE_DIMENSION || dims.height > MAX_IMAGE_DIMENSION ||
+      dims.width * dims.height > MAX_IMAGE_PIXELS)
     throw new Error(`Image dimensions are too large (max ${MAX_IMAGE_DIMENSION}px per side). Resize it and try again.`);
   const name = `${randomUUID()}.${type.ext}`;
   const cfg = await loadStorageConfig();

@@ -66,7 +66,6 @@ export default async function AuditPage({ searchParams }: {
         <Field label="Search" className={filterSearchCls}>
           <input name="q" defaultValue={q} placeholder="Action, entity, detail or user" className={inputCls} />
         </Field>
-        <SubmitButton admin variant="outline">Filter</SubmitButton>
         <Field label="Action" className={filterFieldCls}>
           <select name="action" defaultValue={action} className={selectCls}>
             <option value="">All actions</option>
@@ -78,13 +77,20 @@ export default async function AuditPage({ searchParams }: {
         </Field>
         <Field label="From"><input type="date" name="from" defaultValue={sp.from ?? ""} className={inputCls} /></Field>
         <Field label="To"><input type="date" name="to" defaultValue={sp.to ?? ""} className={inputCls} /></Field>
+        <SubmitButton admin variant="outline">Filter</SubmitButton>
       </form>
       <div className="mb-2 flex items-center justify-between gap-2">
         <ResultsSummary page={page} total={total} noun="entries" />
         <ClearFilters href="/admin/audit" active={Boolean(q || action || actor || sp.from || sp.to)} />
       </div>
       {rows.length === 0 ? (
-        <AdminEmptyState title="No audit entries match" body="Sensitive actions are recorded here. Try clearing the filters." />
+        (q || action || actor || sp.from || sp.to) ? (
+          <AdminEmptyState title="No audit entries match" body="Try a different search, or clear the filters to see every entry."
+            actionHref="/admin/audit" actionLabel="Clear filters" />
+        ) : (
+          <AdminEmptyState title="No audit entries yet"
+            body="Sensitive admin actions — settings, payment verification, coupons, staff and bridge changes — will be recorded here as they happen." />
+        )
       ) : (
         <Card>
           <ul className="divide-y divide-border text-sm">

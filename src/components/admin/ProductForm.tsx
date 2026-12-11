@@ -7,6 +7,7 @@ import { AdminAlert, Card, Field, SearchableSelect, checkboxCls, fileInputCls, i
 import { GuardedForm } from "./guarded-form";
 import { MediaPicker } from "./MediaPicker";
 import { imageAssignmentValue } from "@/features/catalog/variant-images";
+import { sortSizes, sortVariantsBySize } from "@/features/catalog/size-order";
 
 interface Opt { value: string; label: string }
 export interface ProductImage { id: string; url: string; colour?: string | null; variantId?: string | null }
@@ -19,9 +20,9 @@ export interface ProductFormData {
 }
 const splitList = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 
-export function ProductForm({ data, categories, brands, tags, images = [], error }: {
+export function ProductForm({ data, categories, brands, tags, images = [], error, currencySymbol }: {
   data: ProductFormData; categories: Opt[]; brands: Opt[]; tags: Opt[];
-  images?: ProductImage[]; error?: string;
+  images?: ProductImage[]; error?: string; currencySymbol: string;
 }) {
   const [sizes, setSizes] = useState(data.sizes);
   const [colours, setColours] = useState(data.colours);
@@ -30,7 +31,7 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
   const [newPreviews, setNewPreviews] = useState<string[]>([]);
   const readOnly = data.source === "ecomate";
   const combos = useMemo(() => {
-    const s = splitList(sizes); const c = splitList(colours);
+    const s = sortSizes(splitList(sizes)); const c = splitList(colours);
     return (s.length ? s : ["—"]).flatMap((size) => (c.length ? c : ["—"]).map((colour) => ({ size, colour })));
   }, [sizes, colours]);
   const priceMissing = status === "published" && !(Number(price) > 0);
@@ -92,16 +93,16 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Sizes (comma separated)"><input name="sizes" value={sizes} onChange={(e) => setSizes(e.target.value)} placeholder="S, M, L, XL" className={inputCls} /></Field>
                 <Field label="Colours (comma separated)"><input name="colours" value={colours} onChange={(e) => setColours(e.target.value)} placeholder="Black, White" className={inputCls} /></Field>
-                <Field label="Price (৳)" required={status === "published"}
-                  error={priceMissing ? "A published product needs a price above ৳0 — otherwise it is saved as draft." : undefined}>
+                <Field label={`Price (${currencySymbol})`} required={status === "published"}
+                  error={priceMissing ? `A published product needs a price above ${currencySymbol}0 — otherwise it is saved as draft.` : undefined}>
                   <input name="price" type="number" step="0.01" min="0" inputMode="decimal" placeholder="e.g. 1450"
                     value={price} onChange={(e) => setPrice(e.target.value)}
                     aria-invalid={priceMissing || undefined} className={`${inputCls} tabular-nums`} />
                 </Field>
-                <Field label="Compare-at price (৳)" hint="Shown struck through when higher than the price.">
+                <Field label={`Compare-at price (${currencySymbol})`} hint="Shown struck through when higher than the price.">
                   <input name="compareAtPrice" type="number" step="0.01" min="0" inputMode="decimal" defaultValue={data.compareAtPrice ? data.compareAtPrice / 100 : ""} className={`${inputCls} tabular-nums`} />
                 </Field>
-                <Field label="Cost price (৳)" hint="Private. Never shown to customers.">
+                <Field label={`Cost price (${currencySymbol})`} hint="Private. Never shown to customers.">
                   <input name="costPrice" type="number" step="0.01" min="0" inputMode="decimal" placeholder="Optional"
                     defaultValue={data.costPrice ? data.costPrice / 100 : ""} className={`${inputCls} tabular-nums`} />
                 </Field>
@@ -115,13 +116,13 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
               {(data.variants?.length ?? 0) > 0 && (
                 <div className="mt-3 grid gap-2">
                   <p className="text-sm font-semibold">Per-variant price &amp; stock</p>
-                  {data.variants!.map((v, i) => (
+                  {sortVariantsBySize(data.variants!).map((v, i) => (
                     <div key={v.id}
                       className={`grid grid-cols-[minmax(0,1fr)_6.5rem_5.5rem] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_110px_110px] ${i > 0 ? "[&_label>span:first-child]:sr-only" : ""}`}>
                       <span className="truncate pb-2.5 text-sm" title={[v.size, v.colour].filter(Boolean).join(" / ") || "Default"}>
                         {[v.size, v.colour].filter(Boolean).join(" / ") || "Default"}
                       </span>
-                      <Field label="Price (৳)">
+                      <Field label={`Price (${currencySymbol})`}>
                         <input name={`variantPrice_${v.id}`} type="number" min="0" step="0.01" inputMode="decimal"
                           defaultValue={v.price / 100} className={`${inputCls} text-right tabular-nums`} />
                       </Field>
@@ -143,12 +144,6 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                   ))}
                   {combos.length > 24 && <span className="px-1 py-1 text-xs text-muted-foreground">+{combos.length - 24} more</span>}
                 </div>
-              </div>
-            </Card>
-            <Card title="SEO">
-              <div className="grid gap-3">
-                <Field label="SEO title"><input name="seoTitle" defaultValue={data.seoTitle} className={inputCls} /></Field>
-                <Field label="SEO description"><textarea name="seoDescription" rows={2} defaultValue={data.seoDescription} className={textareaCls} /></Field>
               </div>
             </Card>
           </div>
@@ -223,6 +218,12 @@ export function ProductForm({ data, categories, brands, tags, images = [], error
                 <MediaPicker name="imageUrl" multiple label="Or choose from media library"
                   hint="Picked images are added when you save." />
                 <Field label="Or add image URL"><input autoComplete="url" type="url" name="imageUrl" className={inputCls} placeholder="https://…" /></Field>
+              </div>
+            </Card>
+            <Card title="SEO">
+              <div className="grid gap-3">
+                <Field label="SEO title"><input name="seoTitle" defaultValue={data.seoTitle} className={inputCls} /></Field>
+                <Field label="SEO description"><textarea name="seoDescription" rows={2} defaultValue={data.seoDescription} className={textareaCls} /></Field>
               </div>
             </Card>
           </div>

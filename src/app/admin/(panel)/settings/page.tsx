@@ -62,7 +62,7 @@ export default async function SettingsPage({ searchParams }: {
                 <Field label="Phone"><input autoComplete="tel" type="tel" name="storePhone" defaultValue={config.storePhone} className={inputCls} /></Field>
               </div>
               <Field label="Order number prefix (optional)" hint="Empty = 261212-0001. With a prefix, e.g. EF, orders look like EF-261212-0001.">
-                <input autoComplete="off" name="orderPrefix" maxLength={4} defaultValue={config.orderPrefix} placeholder="None" className={`${inputCls} uppercase`} /></Field>
+                <input autoComplete="off" name="orderPrefix" maxLength={4} defaultValue={config.orderPrefix} placeholder="No prefix" className={`${inputCls} uppercase`} /></Field>
               <Field label="Address"><input autoComplete="street-address" name="storeAddress" defaultValue={config.storeAddress} className={inputCls} /></Field>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Currency code"><input name="currencyCode" defaultValue={config.currency.code} className={inputCls} /></Field>
@@ -76,6 +76,9 @@ export default async function SettingsPage({ searchParams }: {
               </label>
               <label className={checkboxRowCls}>
                 <input type="checkbox" name="trustInspect" defaultChecked={config.trust.inspect} className={checkboxCls} /> Show check-before-paying claim
+              </label>
+              <label className={checkboxRowCls}>
+                <input type="checkbox" name="trustDelivery" defaultChecked={config.trust.delivery} className={checkboxCls} /> Show nationwide-delivery claim
               </label>
               <Field label="SEO title"><input name="seoTitle" defaultValue={config.seo.title} className={inputCls} /></Field>
               <Field label="SEO description"><textarea name="seoDescription" rows={2} defaultValue={config.seo.description} className={textareaCls} /></Field>
@@ -100,7 +103,7 @@ export default async function SettingsPage({ searchParams }: {
           <Card title="Theme">
             <GuardedForm action={saveThemeSettings} encType="multipart/form-data" saveLabel="Save theme" className="grid gap-3">
               <ThemeFields storeName={config.storeName} brandColor={config.theme.brandColor}
-                accentColor={config.theme.accentColor} mode={config.theme.mode} ratio={config.theme.productImageRatio}>
+                accentColor={config.theme.accentColor} mode={config.theme.mode} ratio={config.theme.productImageRatio} currencySymbol={config.currency.symbol}>
                 <Field label="Font" hint="Curated fonts, loaded automatically. Editorial options use a serif for headings.">
                   <SearchableSelect name="font" options={[...FONT_OPTIONS]} defaultValue={config.theme.font} placeholder="Select font" />
                 </Field>
@@ -133,8 +136,8 @@ export default async function SettingsPage({ searchParams }: {
                     <option value="options">Customer picks option</option>
                   </select></Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Default charge (৳)"><input name="defaultCharge" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.defaultCharge / 100} className={`${inputCls} tabular-nums`} /></Field>
-                  <Field label="Free delivery above (৳, 0 = off)"><input name="freeDeliveryMin" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.freeDeliveryMin / 100} className={`${inputCls} tabular-nums`} /></Field>
+                  <Field label={`Default charge (${config.currency.symbol})`}><input name="defaultCharge" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.defaultCharge / 100} className={`${inputCls} tabular-nums`} /></Field>
+                  <Field label={`Free delivery above (${config.currency.symbol}, 0 = off)`}><input name="freeDeliveryMin" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.freeDeliveryMin / 100} className={`${inputCls} tabular-nums`} /></Field>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-4">
                   <Field label="Other areas label"><input name="otherAreaLabel" defaultValue={config.shipping.otherAreaLabel} className={inputCls} /></Field>
@@ -142,7 +145,7 @@ export default async function SettingsPage({ searchParams }: {
                   <Field label="to"><input name="defaultEtaMax" type="number" min="0" defaultValue={config.shipping.defaultEta.max} className={`${inputCls} tabular-nums`} /></Field>
                   <Field label="Unit"><select name="defaultEtaUnit" defaultValue={config.shipping.defaultEta.unit} className={selectCls}><option value="days">days</option><option value="hours">hours</option></select></Field>
                 </div>
-                <DistrictChargesEditor initial={Object.entries(config.shipping.districtCharges).map(([district, charge]) => ({
+                <DistrictChargesEditor currencySymbol={config.currency.symbol} initial={Object.entries(config.shipping.districtCharges).map(([district, charge]) => ({
                   district, charge, label: config.shipping.districtLabels[district],
                   etaMin: config.shipping.districtEtas[district]?.min, etaMax: config.shipping.districtEtas[district]?.max,
                   etaUnit: config.shipping.districtEtas[district]?.unit, freeMin: config.shipping.districtFreeMins[district],
@@ -161,20 +164,20 @@ export default async function SettingsPage({ searchParams }: {
               <p className="mb-3 text-sm text-muted-foreground">Used when shipping mode is “Customer picks option”.</p>
               <div className="grid gap-2">
                 {zones.map((z) => (
-                  <RowEditor key={z.id} title={z.name} meta={`Charge ৳${z.charge / 100}${z.etaMax ? ` · ${z.etaMin ?? z.etaMax}–${z.etaMax} ${z.etaUnit ?? "days"}` : ""}${z.freeMin ? ` · free over ৳${z.freeMin / 100}` : ""}`}
+                  <RowEditor key={z.id} title={z.name} meta={`Charge ${config.currency.symbol}${z.charge / 100}${z.etaMax ? ` · ${z.etaMin ?? z.etaMax}–${z.etaMax} ${z.etaUnit ?? "days"}` : ""}${z.freeMin ? ` · free over ${config.currency.symbol}${z.freeMin / 100}` : ""}`}
                     actions={(
                       <form action={deleteDeliveryZone}>
                         <input type="hidden" name="id" value={z.id} />
                         <ConfirmButton title={`Delete zone “${z.name}”?`} body="Customers will no longer see this delivery option." />
                       </form>
                     )}>
-                    <ZoneFields zone={z} />
+                    <ZoneFields zone={z} currencySymbol={config.currency.symbol} />
                   </RowEditor>
                 ))}
                 {zones.length === 0 && <AdminEmptyState title="No delivery zones" body="Add zones like Inside Dhaka and Outside Dhaka for options mode." />}
                 <div className="border-t border-border pt-4">
                   <h3 className="mb-3 text-sm font-bold">Add zone</h3>
-                  <ZoneFields />
+                  <ZoneFields currencySymbol={config.currency.symbol} />
                 </div>
               </div>
             </Card>
@@ -300,21 +303,21 @@ export default async function SettingsPage({ searchParams }: {
   );
 }
 
-function ZoneFields({ zone }: { zone?: typeof deliveryZones.$inferSelect }) {
+function ZoneFields({ zone, currencySymbol }: { zone?: typeof deliveryZones.$inferSelect; currencySymbol: string }) {
   return (
     <form action={saveDeliveryZone} className="grid gap-3 sm:grid-cols-2">
       {zone && <input type="hidden" name="id" value={zone.id} />}
       <Field label="Zone name" required>
         <input autoComplete="off" name="name" required defaultValue={zone?.name ?? ""} placeholder="Inside Dhaka" className={inputCls} />
       </Field>
-      <Field label="Charge (৳)" required>
+      <Field label={`Charge (${currencySymbol})`} required>
         <input name="charge" type="number" min="0" step="0.01" inputMode="decimal" required
           defaultValue={zone ? zone.charge / 100 : ""} className={`${inputCls} tabular-nums`} />
       </Field>
       <Field label="ETA from"><input name="etaMin" type="number" min="0" defaultValue={zone?.etaMin ?? ""} className={`${inputCls} tabular-nums`} /></Field>
       <Field label="ETA to"><input name="etaMax" type="number" min="0" defaultValue={zone?.etaMax ?? ""} className={`${inputCls} tabular-nums`} /></Field>
       <Field label="ETA unit"><select name="etaUnit" defaultValue={zone?.etaUnit ?? "days"} className={selectCls}><option value="days">days</option><option value="hours">hours</option></select></Field>
-      <Field label="Free above (৳, blank = global)"><input name="freeMin" type="number" min="0" step="0.01" defaultValue={zone?.freeMin ? zone.freeMin / 100 : ""} className={`${inputCls} tabular-nums`} /></Field>
+      <Field label={`Free above (${currencySymbol}, blank = global)`}><input name="freeMin" type="number" min="0" step="0.01" defaultValue={zone?.freeMin ? zone.freeMin / 100 : ""} className={`${inputCls} tabular-nums`} /></Field>
       <div><SubmitButton admin>{zone ? "Save zone" : "Add zone"}</SubmitButton></div>
     </form>
   );

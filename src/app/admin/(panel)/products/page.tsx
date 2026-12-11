@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { and, count, desc, eq, like, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, like, or } from "drizzle-orm";
 import { getDb } from "@/server/db";
-import { products, categories } from "@/server/db/schema";
+import { products, categories, media, variants } from "@/server/db/schema";
 import { deleteProduct, duplicateProduct, setProductStatus } from "@/server/admin/actions";
 import { requireStaff } from "@/server/auth/session";
 export const metadata = { title: "Products" };
@@ -35,11 +35,39 @@ export default async function ProductsPage({ searchParams }: {
   const rows = await db.select().from(products).where(where)
     .orderBy(desc(products.createdAt)).limit(ADMIN_PER_PAGE).offset((page - 1) * ADMIN_PER_PAGE);
   const catName = new Map(cats.map((c) => [c.id, c.name]));
+  // Thumbs + variant count + total stock for just this page of products.
+  const thumbBy = new Map<string, string>();
+  const variantStats = new Map<string, { count: number; stock: number }>();
+  if (rows.length) {
+    const ids = rows.map((r) => r.id);
+    const [mediaRows, variantRows] = await Promise.all([
+      db.select({ productId: media.productId, url: media.url }).from(media)
+        .where(inArray(media.productId, ids)).orderBy(media.sortOrder),
+      db.select({ productId: variants.productId, stockQty: variants.stockQty }).from(variants)
+        .where(inArray(variants.productId, ids)),
+    ]);
+    for (const m of mediaRows) if (m.productId && !thumbBy.has(m.productId)) thumbBy.set(m.productId, m.url);
+    for (const v of variantRows) {
+      const s = variantStats.get(v.productId) ?? { count: 0, stock: 0 };
+      s.count += 1; s.stock += v.stockQty; variantStats.set(v.productId, s);
+    }
+  }
+  const thumb = (p: typeof rows[number], cls: string) => thumbBy.get(p.id)
+    ? <img src={thumbBy.get(p.id)} alt="" loading="lazy" className={`${cls} shrink-0 rounded-md border border-border object-cover`} />
+    : <span aria-hidden className={`${cls} grid shrink-0 place-items-center rounded-md border border-border bg-surface text-xs font-bold text-muted-foreground`}>{p.name.trim().slice(0, 1).toUpperCase() || "·"}</span>;
+  const variantLabel = (p: typeof rows[number]) => {
+    const s = variantStats.get(p.id);
+    return s ? `${s.count} variant${s.count === 1 ? "" : "s"} · ${s.stock} in stock` : "No variants";
+  };
   await requireStaff().catch(() => null);
   const filtersActive = Boolean(q || status || category || stock);
   const params = { q, status, category, stock };
-  const stockBadge = (p: typeof rows[number]) => p.inStock
-    ? <Badge tone="success">In stock</Badge> : <Badge tone="danger">Out of stock</Badge>;
+  const stockBadge = (p: typeof rows[number]) => {
+    const stock = variantStats.get(p.id)?.stock;
+    return p.inStock
+      ? <Badge tone="success">In stock{stock !== undefined ? ` · ${stock}` : ""}</Badge>
+      : <Badge tone="danger">Out of stock</Badge>;
+  };
   const statusBadge = (p: typeof rows[number]) => (
     <Badge tone={p.status === "published" ? "success" : "neutral"}>{p.status}</Badge>
   );
@@ -72,7 +100,7 @@ export default async function ProductsPage({ searchParams }: {
       <SavedBanner saved={saved} />
       {error === "price-needed" && (
         <AdminAlert tone="danger">
-          Product saved as draft: a published product needs a price above ৳0. Set a price, then publish.
+          Product saved as draft: a published product needs a price above {config.currency.symbol}0. Set a price, then publish.
         </AdminAlert>
       )}
       {error === "synced-readonly" && (
@@ -120,12 +148,13 @@ export default async function ProductsPage({ searchParams }: {
           <div className="grid gap-2 md:hidden">
             {rows.map((p) => (
               <MobileCard key={p.id}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                <div className="flex items-start gap-3">
+                  {thumb(p, "h-14 w-11")}
+                  <div className="min-w-0 flex-1">
                     <Link href={`/admin/products/${p.id}`} className="block truncate font-semibold hover:underline" title={p.name}>{p.name}</Link>
                     <p className="truncate text-xs text-muted-foreground">
                       {p.sku}{p.isDemo ? " · demo" : ""}{p.source === "ecomate" ? " · EcoMate" : ""}
-                      {p.categoryId ? ` · ${catName.get(p.categoryId) ?? ""}` : ""}
+                      {p.categoryId ? ` · ${catName.get(p.categoryId) ?? ""}` : ""} · {variantLabel(p)}
                     </p>
                   </div>
                   <p className="shrink-0 font-bold tabular-nums">{formatMoney(p.price, config.currency.symbol)}</p>
@@ -148,8 +177,10 @@ export default async function ProductsPage({ searchParams }: {
               <tbody>
                 {rows.map((p) => (
                   <tr key={p.id} className={trCls}>
-                    <td className={tdCls}><Link href={`/admin/products/${p.id}`} className="block truncate font-semibold hover:underline" title={p.name}>{p.name}</Link>
-                      <span className="block truncate text-xs text-muted-foreground">{p.sku}{p.isDemo ? " · demo" : ""}{p.source === "ecomate" ? " · EcoMate" : ""}</span></td>
+                    <td className={tdCls}><span className="flex items-center gap-2.5">{thumb(p, "h-11 w-9")}<span className="min-w-0">
+                      <Link href={`/admin/products/${p.id}`} className="block truncate font-semibold hover:underline" title={p.name}>{p.name}</Link>
+                      <span className="block truncate text-xs text-muted-foreground">{p.sku}{p.isDemo ? " · demo" : ""}{p.source === "ecomate" ? " · EcoMate" : ""} · {variantLabel(p)}</span>
+                    </span></span></td>
                     <td className={`${tdCls} truncate`}>{p.categoryId ? catName.get(p.categoryId) ?? "—" : "—"}</td>
                     <td className={`${tdNumCls} font-semibold`}>{formatMoney(p.price, config.currency.symbol)}</td>
                     <td className={tdCls}>{stockBadge(p)}</td>

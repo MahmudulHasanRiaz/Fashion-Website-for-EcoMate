@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { cache } from "react";
 import { getDb, isDbConfigured } from "@/server/db";
 import { settings as settingsTable } from "@/server/db/schema";
@@ -8,6 +8,7 @@ import { normalizeFont, type FontId } from "@/theme/fonts";
 import { normalizeBrandLogo, type BrandLogoSettings } from "@/theme/logo";
 import { DEFAULT_SITE_CONTENT, mergeSiteContent, type SiteContent } from "@/features/content/site-content";
 import { DEFAULT_CHECKOUT_FIELD_ORDER, normalizeCheckoutFieldOrder, type CheckoutFieldKey } from "@/features/checkout/field-order";
+import { sanitizeTrackingIds } from "@/lib/validate";
 
 export interface ThemeSettings extends BrandLogoSettings { brandColor: string; accentColor: string; mode: "light" | "dark" | "system"; productImageRatio: string; font: FontId }
 export interface StoreConfig {
@@ -27,7 +28,7 @@ export interface StoreConfig {
   /** Optional order-number prefix; empty = plain 261212-0001. */
   orderPrefix: string;
   /** Merchant-enabled trust claims; never assumed. */
-  trust: { exchange: boolean; inspect: boolean };
+  trust: { exchange: boolean; inspect: boolean; delivery: boolean };
 }
 const FALLBACK: StoreConfig = {
   storeName: DEFAULT_SETTINGS.storeName, storeEmail: "", storePhone: "", storeAddress: "",
@@ -39,7 +40,7 @@ const FALLBACK: StoreConfig = {
   tracking: { metaPixelId: "", tiktokPixelId: "", ga4Id: "" },
   content: { ...DEFAULT_SITE_CONTENT },
   checkoutFieldOrder: [...DEFAULT_CHECKOUT_FIELD_ORDER],
-  trust: { exchange: false, inspect: false }, orderPrefix: "",
+  trust: { exchange: false, inspect: false, delivery: false }, orderPrefix: "",
 };
 /* Config is read on nearly every request (root layout, storefront layout,
  * page, metadata). Memoise per request with React cache() and keep a short
@@ -59,10 +60,22 @@ export const loadStoreConfig = cache(async (): Promise<StoreConfig> => {
   return value;
 });
 
+/** Only the keys StoreConfig actually reads. Secret-bearing rows
+ *  (bridge_config, smtp, storage, security, ...) are never loaded on
+ *  storefront paths — they are fetched one at a time via loadRawSetting
+ *  by the server code that needs (and decrypts) them. */
+export const STORE_CONFIG_KEYS = [
+  "store_name", "store_email", "store_phone", "store_address", "currency",
+  "theme", "shipping", "cod_enabled", "ecomate_connected", "seo", "tracking",
+  "social", "opening_hours", "site_content", "checkout_field_order",
+  "order_prefix", "trust_claims",
+] as const;
+
 async function loadStoreConfigUncached(): Promise<StoreConfig> {
   if (!isDbConfigured()) return FALLBACK;
   try {
-    const rows = await getDb().select().from(settingsTable);
+    const rows = await getDb().select().from(settingsTable)
+      .where(inArray(settingsTable.key, [...STORE_CONFIG_KEYS]));
     const map = new Map(rows.map((r) => [r.key, r.value]));
     const get = <T,>(key: string, fallback: T): T => (map.has(key) ? (map.get(key) as T) : fallback);
     return {
@@ -76,7 +89,7 @@ async function loadStoreConfigUncached(): Promise<StoreConfig> {
       codEnabled: get("cod_enabled", true),
       ecomateConnected: get("ecomate_connected", false),
       seo: { ...FALLBACK.seo, ...get("seo", {}) },
-      tracking: { ...FALLBACK.tracking, ...get("tracking", {}) },
+      tracking: sanitizeTrackingIds(get("tracking", {})),
       social: { ...FALLBACK.social, ...get("social", {}) },
       openingHours: get("opening_hours", ""),
       // Stored copy wins per-field (incl. deliberately emptied); defaults
@@ -84,9 +97,10 @@ async function loadStoreConfigUncached(): Promise<StoreConfig> {
       content: mergeSiteContent(map.get("site_content")),
       checkoutFieldOrder: normalizeCheckoutFieldOrder(map.get("checkout_field_order")),
       orderPrefix: (() => { const v = get<unknown>("order_prefix", "");
-        return typeof v === "string" ? v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) : ""; })(),
+        const clean = typeof v === "string" ? v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) : "";
+        return clean === "NONE" ? "" : clean; })(),
       trust: (() => { const t = get<Record<string, unknown>>("trust_claims", {});
-        return { exchange: t.exchange === true, inspect: t.inspect === true }; })(),
+        return { exchange: t.exchange === true, inspect: t.inspect === true, delivery: t.delivery === true }; })(),
     };
   } catch (e) {
     // Fail loud in logs (audit O4): silent defaults would change prices/

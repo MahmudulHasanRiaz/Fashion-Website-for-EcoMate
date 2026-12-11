@@ -34,7 +34,7 @@ describe("SEO origin + JSON-LD safety", () => {
   });
   it("sitemap includes categories and is cached", () => {
     const sm = read("src/app/sitemap.ts");
-    expect(sm).toContain("categories.map");
+    expect(sm).toContain("categories.flatMap");
     expect(sm).toContain("export const revalidate = 3600");
   });
 });
