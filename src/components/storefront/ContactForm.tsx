@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { fetchJson } from "@/lib/fetch-json";
 import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
-import { buttonClasses, inputCls as sharedInputCls } from "@/components/ui/classes";
+import { buttonClasses, inputCls, labelCls } from "@/components/ui/classes";
+import { alertCls, textareaCls } from "./recipes";
 
 /** Contact form — sends to the store email via admin SMTP settings.
  *  If email is not set up, the API says so plainly and the page's phone /
@@ -15,7 +16,6 @@ export function ContactForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
-  const inputCls = `mt-1 ${sharedInputCls}`;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -39,7 +39,7 @@ export function ContactForm() {
 
   if (sent) {
     return (
-      <div role="status" className="rounded-xl border border-success bg-success-surface p-5 text-sm">
+      <div role="status" className={alertCls("success", "p-4 sm:p-5")}>
         <p className="font-semibold">Message sent. Thank you, {name.split(" ")[0]}.</p>
         <p className="mt-1 text-muted-foreground">We will reply as soon as we can. For anything urgent, WhatsApp or call us.</p>
         <button onClick={() => { setSent(false); setMessage(""); }}
@@ -51,24 +51,24 @@ export function ContactForm() {
     <form onSubmit={submit} noValidate className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="contact-name" className="block text-sm font-medium">Name</label>
+          <label htmlFor="contact-name" className={labelCls}>Name</label>
           <input id="contact-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="Your name" />
         </div>
         <div>
-          <label htmlFor="contact-phone" className="block text-sm font-medium">Mobile number</label>
+          <label htmlFor="contact-phone" className={labelCls}>Mobile number</label>
           <input id="contact-phone" autoComplete="tel" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} placeholder="01XXXXXXXXX" />
         </div>
       </div>
       <div>
-        <label htmlFor="contact-email" className="block text-sm font-medium">Email (optional)</label>
+        <label htmlFor="contact-email" className={labelCls}>Email (optional)</label>
         <input id="contact-email" autoComplete="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} placeholder="you@example.com" />
       </div>
       <div>
-        <label htmlFor="contact-message" className="block text-sm font-medium">Message</label>
+        <label htmlFor="contact-message" className={labelCls}>Message</label>
         <textarea id="contact-message" rows={4} value={message} onChange={(e) => setMessage(e.target.value)}
-          className={inputCls} placeholder="How can we help? Include your order number if you have one." />
+          className={textareaCls} placeholder="How can we help? Include your order number if you have one." />
       </div>
-      {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+      {error ? <p role="alert" className={alertCls("danger", "font-medium")}>{error}</p> : null}
       <button disabled={busy}
         className={buttonClasses("primary")}>
         {busy ? "Sending..." : "Send message"}

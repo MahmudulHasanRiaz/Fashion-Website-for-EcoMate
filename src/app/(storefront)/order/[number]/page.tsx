@@ -10,6 +10,7 @@ import { buttonClasses } from "@/components/ui/classes";
 import { Check } from "lucide-react";
 import { deliveryEstimate, orderTimeline } from "@/features/orders/timeline";
 import { normalizePhone } from "@/lib/phone";
+import { alertCls, cardCls, containerTransactional } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ number: string }> }) {
   const { number } = await params;
@@ -29,7 +30,7 @@ export default async function OrderPage({ params, searchParams }: {
   const candidate = t ? await getOrderByNumber(number).catch(() => null) : null;
   const order = candidate && verifyOrderAccessToken(number, candidate.phone, t) ? candidate : null;
   if (!order) return (
-    <div className="mx-auto max-w-xl px-4 py-16 text-center">
+    <div className={`${containerTransactional} py-16 text-center`}>
       <h1 className="font-bold">Order not found</h1>
       <p className="mt-2 text-sm text-muted-foreground">Check the order number and mobile number, then try again.</p>
       <Link href="/orders" className={buttonClasses("primary", "mt-4")}>Track order</Link>
@@ -43,9 +44,9 @@ export default async function OrderPage({ params, searchParams }: {
     ? `https://wa.me/${normalizePhone(config.storePhone).replace("+", "")}?text=${encodeURIComponent(`Hi, I need help with order ${order.number}`)}`
     : null;
   return (
-    <div className="mx-auto max-w-xl px-4 py-8">
+    <div className={`${containerTransactional} py-6 sm:py-8`}>
       <PurchaseTrack orderNumber={order.number} status={order.status} totalPoisha={order.total} deliveryPoisha={order.deliveryCharge} coupon={order.couponCode} items={order.items.map((i) => ({ sku: i.sku, name: i.name, pricePoisha: i.price, qty: i.qty }))} currency={config.currency.code} ecomateConnected={config.ecomateConnected} purchaseOwner={order.purchaseOwner} />
-      <div className="rounded-2xl bg-surface p-6 text-center">
+      <div className="rounded-lg bg-surface p-5 text-center sm:p-6">
         <p className="text-sm font-semibold uppercase tracking-widest text-accent">{label}</p>
         <h1 className="mt-2 font-bold">
           {order.status === "delivered" || order.status === "completed"
@@ -60,8 +61,8 @@ export default async function OrderPage({ params, searchParams }: {
                     ? "Your order is on its way"
                     : `Thank you, ${order.customerName.split(" ")[0]}!`}
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">Order <span className="font-bold text-foreground">{order.number}</span> · {label}</p>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">Order <span className="font-bold tabular-nums text-foreground">{order.number}</span> · {label}</p>
+        <p className="mt-1 text-sm tabular-nums text-muted-foreground">
           {["delivered", "completed", "cancelled", "returned", "refunded"].includes(order.status)
             ? "Need help with this order? Contact the store with your order number."
             : order.paymentMethod === "cod"
@@ -70,14 +71,14 @@ export default async function OrderPage({ params, searchParams }: {
         </p>
       </div>
       {timeline.length > 0 && (
-        <section aria-label="Order progress" className="mt-4 rounded-2xl border border-border p-5">
+        <section aria-label="Order progress" className={`${cardCls} mt-4`}>
           <ol className="grid">
             {timeline.map((step, i) => (
-              <li key={step.key} className="relative flex gap-3 pb-5 last:pb-0">
+              <li key={step.key} className="relative flex gap-3 pb-4 last:pb-0">
                 {i < timeline.length - 1 && (
-                  <span aria-hidden className={`absolute left-[13px] top-7 h-[calc(100%-1.5rem)] w-0.5 ${step.state === "done" ? "bg-success" : "bg-border"}`} />
+                  <span aria-hidden className={`absolute left-[11px] top-6 h-[calc(100%-1.25rem)] w-0.5 ${step.state === "done" ? "bg-success" : "bg-border"}`} />
                 )}
-                <span aria-hidden className={`z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 ${
+                <span aria-hidden className={`z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${
                   step.state === "done" ? "border-success bg-success text-success-foreground"
                     : step.state === "current" ? "border-brand bg-brand text-brand-foreground"
                     : "border-border-strong bg-background text-muted-foreground"}`}>
@@ -86,21 +87,21 @@ export default async function OrderPage({ params, searchParams }: {
                 <span className={step.state === "upcoming" ? "text-muted-foreground" : "font-semibold"}>
                   {step.label}
                   {step.state === "current" && order.status === "on_hold" ? <span className="block text-sm font-normal text-warning">On hold — we will contact you if anything is needed.</span> : null}
-                  {i === 0 ? <span className="block text-xs font-normal text-muted-foreground">
+                  {i === 0 ? <span className="block text-xs font-normal tabular-nums text-muted-foreground">
                     {new Date(order.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
                   </span> : null}
                 </span>
               </li>
             ))}
           </ol>
-          {estimate ? <p className="mt-4 rounded-xl bg-surface p-3 text-sm font-medium">{estimate}</p> : null}
+          {estimate ? <p className={alertCls("info", "mt-4 font-medium")}>{estimate}</p> : null}
         </section>
       )}
       {(order.courierName || order.courierTrackingId || order.statusNote) && (
-        <div className="mt-4 rounded-2xl bg-surface p-5 text-sm">
+        <div className={`${cardCls} mt-4 text-sm`}>
           <p className="font-bold">Delivery update</p>
           {order.courierName && <p className="mt-1 text-muted-foreground">Courier: <span className="font-medium text-foreground">{order.courierName}</span></p>}
-          {order.courierTrackingId && <p className="mt-0.5 text-muted-foreground">Tracking ID: <span className="font-medium text-foreground">{order.courierTrackingId}</span></p>}
+          {order.courierTrackingId && <p className="mt-0.5 text-muted-foreground [overflow-wrap:anywhere]">Tracking ID: <span className="font-medium tabular-nums text-foreground">{order.courierTrackingId}</span></p>}
           {order.statusNote && <p className="mt-1 text-muted-foreground">{order.statusNote}</p>}
           {order.courierTrackingUrl && (
             <a href={order.courierTrackingUrl} target="_blank" rel="noopener noreferrer"
@@ -118,19 +119,19 @@ export default async function OrderPage({ params, searchParams }: {
               {i.slug
                 ? <Link href={`/product/${i.slug}`} className="font-medium hover:underline">{i.name}</Link>
                 : <span className="font-medium">{i.name}</span>}
-              <span className="block text-muted-foreground">{[i.size, i.colour].filter(Boolean).join(" · ")} × {i.qty}</span>
+              <span className="block tabular-nums text-muted-foreground">{[i.size, i.colour].filter(Boolean).join(" · ")} × {i.qty}</span>
             </span>
-            <span className="shrink-0 font-medium">{formatMoney(i.price * i.qty)}</span>
+            <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.price * i.qty)}</span>
           </li>
         ))}
       </ul>
-      <dl className="mt-4 space-y-1.5 border-t border-border pt-4 text-sm">
+      <dl className="mt-4 space-y-1.5 border-t border-border pt-4 text-sm tabular-nums">
         <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatMoney(order.subtotal)}</dd></div>
         {order.discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd>−{formatMoney(order.discount)}</dd></div>}
         <div className="flex justify-between"><dt>Delivery</dt><dd>{order.deliveryCharge === 0 ? "Free" : formatMoney(order.deliveryCharge)}</dd></div>
         <div className="flex justify-between border-t border-border pt-2 font-bold"><dt>Total</dt><dd>{formatMoney(order.total)}</dd></div>
       </dl>
-      <p className="mt-4 text-sm text-muted-foreground">Deliver to: {order.addressLine}{order.thana ? `, ${order.thana}` : ""}{order.district ? `, ${order.district}` : ""} · {order.phone}</p>
+      <p className="mt-4 text-sm tabular-nums text-muted-foreground [overflow-wrap:anywhere]">Deliver to: {order.addressLine}{order.thana ? `, ${order.thana}` : ""}{order.district ? `, ${order.district}` : ""} · {order.phone}</p>
       <div className="mt-6 grid gap-2">
         <Link href="/shop" className={buttonClasses("primary", "w-full")}>Continue shopping</Link>
         <div className="flex flex-wrap justify-center gap-x-5">

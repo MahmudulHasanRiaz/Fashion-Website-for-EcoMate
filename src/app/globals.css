@@ -1,6 +1,15 @@
 @import "tailwindcss";
 @import "../theme/tokens.css";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* Radius scale (ASOS geometry): controls/cards <= 10px, panels 12px max.
+   Overrides Tailwind defaults (xl was 12px, 2xl 16px) everywhere. */
+@theme {
+  --radius-sm: 0.375rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+}
 @theme inline {
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
@@ -39,7 +48,15 @@
   --shadow-lg: var(--shadow-lg);
 }
 @layer base {
-  html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
+  html {
+    scroll-behavior: smooth; -webkit-tap-highlight-color: transparent;
+    /* Anchors/focus never hide under the sticky header (mobile header
+       includes the search row). */
+    scroll-padding-top: calc(7.25rem + env(safe-area-inset-top));
+  }
+  @media (min-width: 768px) {
+    html { scroll-padding-top: calc(4.5rem + env(safe-area-inset-top)); }
+  }
   body {
     background: var(--background); color: var(--foreground);
     font-family: var(--font-sans); font-size: var(--text-body);
@@ -65,6 +82,8 @@
     border-radius: var(--radius-sm);
   }
   ::selection { background: var(--surface-hover); }
+  /* Placeholder must read as placeholder, not as a value (dark mode). */
+  ::placeholder { color: color-mix(in srgb, var(--muted-foreground) 72%, transparent); opacity: 1; }
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     *, *::before, *::after {

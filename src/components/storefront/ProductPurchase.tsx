@@ -11,6 +11,8 @@ import {
 import { isMultiColour, swatchColour } from "@/features/catalog/colour-swatch";
 import { buttonClasses } from "@/components/ui/classes";
 import { RichText } from "./RichText";
+import { qtyBtnCls, qtyCountCls } from "./recipes";
+import { sortSizes, sortVariantsBySize } from "./size-order";
 import { track } from "./track";
 
 export interface PurchaseInfo {
@@ -20,9 +22,13 @@ export interface PurchaseInfo {
 
 export function ProductPurchase({ product, info }: { product: ProductDetail; info: PurchaseInfo }) {
   const { add, wishlist, toggleWishlist } = useCart();
-  const sizes = useMemo(() => [...new Set(product.variants.map((v) => v.size).filter(Boolean))] as string[], [product]);
-  const colours = useMemo(() => [...new Set(product.variants.map((v) => v.colour).filter(Boolean))] as string[], [product]);
-  const initial = useMemo(() => firstInStockVariant(product.variants), [product]);
+  // Canonical size order (S, M, L, XL…), not SQL alphabetical (L, M, S, XL);
+  // the default selection is the first in-stock variant in that same order,
+  // so the preselected size/price always match the first option shown.
+  const sortedVariants = useMemo(() => sortVariantsBySize(product.variants), [product]);
+  const sizes = useMemo(() => sortSizes([...new Set(product.variants.map((v) => v.size).filter(Boolean))] as string[]), [product]);
+  const colours = useMemo(() => [...new Set(sortedVariants.map((v) => v.colour).filter(Boolean))] as string[], [sortedVariants]);
+  const initial = useMemo(() => firstInStockVariant(sortedVariants), [sortedVariants]);
   const [size, setSize] = useState<string | null>(initial?.size ?? null);
   const [colour, setColour] = useState<string | null>(initial?.colour ?? null);
   const [qty, setQty] = useState(1);
@@ -85,12 +91,12 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   const summaryCls = "flex min-h-11 cursor-pointer list-none items-center justify-between py-2 font-semibold [&::-webkit-details-marker]:hidden";
 
   return (
-    <div className="grid gap-8 pb-20 md:grid-cols-2 md:pb-0">
-      <div className="min-w-0">
+    <div className="grid gap-5 pb-24 md:grid-cols-2 md:gap-8 md:pb-0 lg:grid-cols-[minmax(0,34rem)_1fr] lg:gap-10">
+      <div className="min-w-0 self-start lg:sticky lg:top-20">
         <div className="relative">
           <div ref={galleryRef}
             onScroll={(e) => setImg(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
-            className="flex snap-x snap-mandatory overflow-x-auto rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="-mx-4 flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] sm:mx-0 sm:rounded-lg [&::-webkit-scrollbar]:hidden"
             aria-label="Product images">
             {(product.images.length ? product.images : [""]).map((src, i) => (
               <div key={src || i} className="product-image relative w-full shrink-0 snap-center overflow-hidden bg-surface">
@@ -104,12 +110,12 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
           </div>
           {product.images.length > 0 && (
             <button aria-label="Zoom image" onClick={() => { setZoomOpen(true); setZoomed(false); }}
-              className="absolute bottom-3 right-3 grid min-h-11 min-w-11 place-items-center rounded-full bg-background/90 shadow-sm hover:bg-background focus-visible:outline-2 focus-visible:outline-ring">
+              className="absolute bottom-3 right-3 grid min-h-11 min-w-11 place-items-center rounded-full bg-background/90 hover:bg-background focus-visible:outline-2 focus-visible:outline-ring">
               <ZoomIn size={18} aria-hidden />
             </button>
           )}
           {product.images.length > 1 && (
-            <span className="absolute bottom-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white">
+            <span className="absolute bottom-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold tabular-nums text-white">
               {img + 1} / {product.images.length}
             </span>
           )}
@@ -129,13 +135,12 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
       <div>
         {product.brand ? <p className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{product.brand}</p> : null}
         <h1 className="mt-1 font-bold">{product.name}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">SKU: {variant?.sku ?? product.sku}</p>
-        <p className="mt-3 flex flex-wrap items-baseline gap-2">
+        <p className="mt-2 flex flex-wrap items-baseline gap-2 tabular-nums">
           <span className="text-2xl font-bold">{formatMoney(variant?.price ?? product.price)}</span>
           {variant?.compareAtPrice ? <span className="text-muted-foreground line-through">{formatMoney(variant.compareAtPrice)}</span> : null}
           {off ? <span className="rounded bg-accent px-1.5 py-0.5 text-xs font-bold text-accent-foreground">-{off}%</span> : null}
         </p>
-        <p role="status" className={`mt-2 text-sm font-medium ${inStock ? "text-success" : "text-danger"}`}>
+        <p role="status" className={`mt-2 text-sm font-medium tabular-nums ${inStock ? "text-success" : "text-danger"}`}>
           {comboMissing
             ? "This size and colour combination is not available. Please choose another size or colour."
             : inStock
@@ -181,9 +186,9 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
                     aria-label={state === "out-of-stock" ? `Colour ${c}, out of stock` : `Colour ${c}`}
                     title={c}
                     onClick={() => { setColour(c); setQty(1); }}
-                    className={`flex min-h-11 flex-col items-center gap-1 rounded-lg px-1.5 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed ${state === "out-of-stock" ? "opacity-50" : ""}`}>
+                    className={`grid h-11 w-11 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed ${state === "out-of-stock" ? "opacity-50" : ""}`}>
                     <span aria-hidden
-                      className={`relative grid h-9 w-9 place-items-center overflow-hidden rounded-full border text-xs font-bold ${
+                      className={`relative grid h-8 w-8 place-items-center overflow-hidden rounded-full border text-xs font-bold ${
                         selected ? "ring-2 ring-brand ring-offset-2 ring-offset-background" : "border-border-strong"}`}
                       style={isMultiColour(c)
                         ? { background: "conic-gradient(#dc2626,#facc15,#1e7d46,#2563eb,#7c3aed,#dc2626)" }
@@ -193,7 +198,6 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
                         <span className="absolute inset-0" style={{ background: "linear-gradient(to top right, transparent 46%, var(--danger) 46%, var(--danger) 54%, transparent 54%)" }} />
                       ) : null}
                     </span>
-                    <span className={`max-w-16 truncate text-[11px] ${selected ? "font-bold" : "text-muted-foreground"} ${state === "out-of-stock" ? "line-through" : ""}`}>{c}</span>
                   </button>
                 );
               })}
@@ -202,35 +206,36 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
         )}
 
         <div ref={ctaRef} className="mt-6 flex items-center gap-3">
-          <div className="flex items-center rounded-full border border-border">
+          <div className="flex shrink-0 items-center gap-1">
             <button aria-label="Decrease quantity" disabled={qty <= 1} onClick={() => setQty(Math.max(1, qty - 1))}
-              className="grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">−</button>
-            <span className="min-w-6 text-center text-sm font-semibold" aria-live="polite" aria-label={`Quantity ${qty}`}>{qty}</span>
+              className={qtyBtnCls}>−</button>
+            <span className={qtyCountCls} aria-live="polite" aria-label={`Quantity ${qty}`}>{qty}</span>
             <button aria-label="Increase quantity" disabled={qty >= maxQty} onClick={() => setQty(Math.min(maxQty, qty + 1))}
-              className="grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">+</button>
+              className={qtyBtnCls}>+</button>
           </div>
           <button disabled={!inStock || !variant} onClick={(e) => addToBag(e.currentTarget)}
-            className={buttonClasses("primary", "flex-1")}>
-            <ShoppingBag size={17} aria-hidden /> {ctaLabel}
+            className={buttonClasses("primary", "min-w-0 flex-1")}>
+            <ShoppingBag size={16} aria-hidden className="shrink-0" />
+            <span className="truncate">{ctaLabel}</span>
           </button>
           <button aria-label={wished ? "Remove from wishlist" : "Add to wishlist"} aria-pressed={wished}
             onClick={() => toggleWishlist(product.id)}
-            className="grid min-h-11 min-w-11 place-items-center rounded-full border border-border hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-            <Heart size={17} className={wished ? "fill-accent text-accent" : ""} />
+            className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full border border-border hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+            <Heart size={16} className={wished ? "fill-accent text-accent" : ""} />
           </button>
         </div>
         {qty >= maxQty && inStock && variant && variant.stockQty > 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">Maximum available quantity selected.</p>
         ) : null}
 
-        <ul className="mt-6 grid gap-2 rounded-xl bg-surface/70 p-4 text-sm">
-          <li className="flex items-center gap-2.5"><Truck size={16} aria-hidden className="shrink-0 text-success" />
+        <ul className="mt-6 divide-y divide-border border-y border-border text-sm tabular-nums">
+          <li className="flex items-center gap-2.5 py-2.5"><Truck size={16} aria-hidden className="shrink-0 text-muted-foreground" />
             Delivery all over Bangladesh{info.freeDeliveryMin > 0 ? ` · free over ${formatMoney(info.freeDeliveryMin)}` : ""}</li>
           {info.codEnabled ? (
-            <li className="flex items-center gap-2.5"><Banknote size={16} aria-hidden className="shrink-0 text-success" />
+            <li className="flex items-center gap-2.5 py-2.5"><Banknote size={16} aria-hidden className="shrink-0 text-muted-foreground" />
               Cash on delivery — pay when your parcel arrives</li>
           ) : null}
-          <li className="flex items-center gap-2.5"><RotateCcw size={16} aria-hidden className="shrink-0 text-success" />
+          <li className="flex items-center gap-2.5 py-2.5"><RotateCcw size={16} aria-hidden className="shrink-0 text-muted-foreground" />
             Easy size exchange within 7 days</li>
         </ul>
 
@@ -243,7 +248,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
           ) : null}
           <details className={accordionCls}>
             <summary className={summaryCls}>Details <span aria-hidden className="text-muted-foreground">▾</span></summary>
-            <dl className="grid gap-1.5 pb-4 text-sm">
+            <dl className="grid gap-1.5 pb-4 text-sm [overflow-wrap:anywhere]">
               <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted-foreground">SKU</dt><dd>{variant?.sku ?? product.sku}</dd></div>
               {product.brand ? <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted-foreground">Brand</dt><dd>{product.brand}</dd></div> : null}
               {product.category ? <div className="flex gap-2"><dt className="w-24 shrink-0 text-muted-foreground">Category</dt><dd>{product.category}</dd></div> : null}
@@ -266,15 +271,16 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
 
       {/* Sticky mobile add-to-bag (above bottom nav, hides when main CTA visible) */}
       {!ctaVisible && (
-        <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-(--z-sticky) border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur md:hidden print:hidden">
+        <div className="fixed inset-x-0 bottom-(--bottom-nav-h) z-(--z-sticky) border-t border-border bg-background/95 px-4 py-2.5 backdrop-blur md:hidden print:hidden">
           <div className="flex items-center gap-3">
             <p className="min-w-0">
               <span className="block truncate text-xs text-muted-foreground">{[size, colour].filter(Boolean).join(" · ") || product.name}</span>
-              <span className="block font-bold leading-tight">{formatMoney((variant?.price ?? product.price) * qty)}</span>
+              <span className="block font-bold leading-tight tabular-nums">{formatMoney((variant?.price ?? product.price) * qty)}</span>
             </p>
             <button disabled={!inStock || !variant} onClick={(e) => addToBag(e.currentTarget)}
-              className={buttonClasses("primary", "flex-1")}>
-              <ShoppingBag size={17} aria-hidden /> {ctaLabel}
+              className={buttonClasses("primary", "min-w-0 flex-1")}>
+              <ShoppingBag size={16} aria-hidden className="shrink-0" />
+              <span className="truncate">{ctaLabel}</span>
             </button>
           </div>
         </div>

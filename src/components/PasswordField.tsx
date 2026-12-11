@@ -21,7 +21,7 @@ export function PasswordField({
   return (
     <div>
       <label htmlFor={id} className={labelCls}>{label}</label>
-      <div className="relative mt-1">
+      <div className="relative">
         <input
           id={id}
           type={visible ? "text" : "password"}

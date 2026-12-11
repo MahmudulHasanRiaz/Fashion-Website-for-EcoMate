@@ -18,6 +18,11 @@ possible by changing this layer + components/ without touching commerce/ or brid
 - Theme mode: store setting (system/light/dark) is the default, resolved
   pre-paint; the discreet toggle (header/footer/admin) overrides per visitor
   and persists in localStorage `theme-preference`.
+- Storefront recipes (container scale wide/content/transactional/narrow,
+  card, summary, alert, chip, breadcrumb, pagination, qty stepper,
+  tabular-nums) live in `src/components/storefront/recipes.ts`; per-page
+  loading mirrors in `src/components/storefront/skeletons.tsx`. Radius
+  scale is mapped in `globals.css` @theme (<=10px controls/cards).
 - Primitives live in `src/components/ui/` (Button/SubmitButton, Input, Field,
   Card, Badge, EmptyState, Skeleton, Toast/FeedbackBanner, ConfirmButton
   dialog, SearchableSelect combobox, ThemeToggle; shared classes in

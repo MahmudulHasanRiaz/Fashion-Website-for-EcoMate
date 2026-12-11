@@ -64,6 +64,13 @@
       "when": 1797200000000,
       "tag": "0008_phase3-audit",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1797300000000,
+      "tag": "0009_media-library",
+      "breakpoints": true
     }
   ]
 }

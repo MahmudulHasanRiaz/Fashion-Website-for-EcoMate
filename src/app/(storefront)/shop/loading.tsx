@@ -1,2 +1,2 @@
-import { ProductGridSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <ProductGridSkeleton />; }
+import { ShopPageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <ShopPageSkeleton />; }

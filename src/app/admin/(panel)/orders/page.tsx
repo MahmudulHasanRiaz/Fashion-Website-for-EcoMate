@@ -6,7 +6,7 @@ import { ORDER_STATUSES, ORDER_STATUS_LABELS } from "@/commerce/order-status";
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
-import { Badge, EmptyState, Field, PageHeader, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminEmptyState, Badge, Field, PageHeader, SearchableSelect, filterBarCls, filterFieldCls, filterSearchCls, inputCls, tableCls, tableWrapCls, tdCls, tdNumCls, thCls, thNumCls, trCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 import { requireStaff } from "@/server/auth/session";
 import { maskPhone } from "@/lib/validate";
@@ -57,51 +57,53 @@ export default async function OrdersPage({ searchParams }: {
   return (
     <div>
       <PageHeader title="Orders" />
-      <form className="mb-4 flex flex-wrap items-end gap-2" role="search">
-        <Field label="Search" className="min-w-44 flex-1 sm:max-w-xs">
+      <form className={filterBarCls} role="search">
+        <Field label="Search" className={filterSearchCls}>
           <input autoComplete="off" name="q" defaultValue={q} placeholder="Order no, phone or name" className={inputCls} />
         </Field>
-        <Field label="Status" className="w-44">
+        <SubmitButton admin variant="outline">Filter</SubmitButton>
+        <Field label="Status" className={filterFieldCls}>
           <SearchableSelect name="status" defaultValue={status} placeholder="All status"
             options={ORDER_STATUSES.map((s) => ({ value: s, label: ORDER_STATUS_LABELS[s] }))} />
         </Field>
-        <Field label="Payment" className="w-44">
+        <Field label="Payment" className={filterFieldCls}>
           <SearchableSelect name="payment" defaultValue={payment} placeholder="All payments" options={PAYMENT_STATUSES} />
         </Field>
-        <Field label="From" className="w-40">
-          <input name="from" type="date" defaultValue={from} className={inputCls} />
+        <Field label="From" className={filterFieldCls}>
+          <input name="from" type="date" defaultValue={from} className={`${inputCls} tabular-nums`} />
         </Field>
-        <Field label="To" className="w-40">
-          <input name="to" type="date" defaultValue={to} className={inputCls} />
+        <Field label="To" className={filterFieldCls}>
+          <input name="to" type="date" defaultValue={to} className={`${inputCls} tabular-nums`} />
         </Field>
-        <SubmitButton admin variant="outline">Filter</SubmitButton>
-        <ClearFilters href="/admin/orders" active={filtersActive} />
       </form>
-      <div className="mb-3"><ResultsSummary page={page} total={total} noun="orders" /></div>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <ResultsSummary page={page} total={total} noun="orders" />
+        <ClearFilters href="/admin/orders" active={filtersActive} />
+      </div>
       {rows.length === 0 ? (
         filtersActive ? (
-          <EmptyState title="No orders match these filters"
+          <AdminEmptyState title="No orders match these filters"
             body="Try widening the date range or clearing the filters."
             actionHref="/admin/orders" actionLabel="Clear filters" />
         ) : (
-          <EmptyState title="No orders yet"
+          <AdminEmptyState title="No orders yet"
             body="Orders from your storefront will appear here as soon as customers check out."
             actionHref="/" actionLabel="View store" />
         )
       ) : (
         <>
-          <div className="grid gap-3 md:hidden">
+          <div className="grid gap-2 md:hidden">
             {rows.map((o) => (
               <MobileCard key={o.id}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <Link href={`/admin/orders/${o.number}`} className="font-semibold hover:underline">#{o.number}</Link>
-                    <p className="truncate text-xs text-muted-foreground">{o.customerName} · {phoneOf(o.phone)}</p>
-                    <p className="text-xs text-muted-foreground">{o.createdAt.toLocaleString("en-GB")}</p>
+                    <Link href={`/admin/orders/${o.number}`} className="font-semibold tabular-nums hover:underline">#{o.number}</Link>
+                    <p className="truncate text-xs text-muted-foreground">{o.customerName} · <span className="tabular-nums">{phoneOf(o.phone)}</span></p>
+                    <p className="text-xs text-muted-foreground tabular-nums">{o.createdAt.toLocaleString("en-GB")}</p>
                   </div>
-                  <p className="shrink-0 font-bold">{formatMoney(o.total, config.currency.symbol)}</p>
+                  <p className="shrink-0 font-bold tabular-nums">{formatMoney(o.total, config.currency.symbol)}</p>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   {statusBadge(o)}
                   <span className="capitalize">{paymentText(o)}</span>
                   <span className="capitalize">Sync: {o.syncState}</span>
@@ -109,22 +111,24 @@ export default async function OrdersPage({ searchParams }: {
               </MobileCard>
             ))}
           </div>
-          <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead><tr className="border-b border-border bg-surface text-left">
-                <th scope="col" className="p-3">Order</th><th scope="col" className="p-3">Customer</th>
-                <th scope="col" className="p-3">Total</th><th scope="col" className="p-3">Payment</th>
-                <th scope="col" className="p-3">Status</th><th scope="col" className="p-3">Sync</th>
+          <div className={tableWrapCls}>
+            <table className={tableCls}>
+              <colgroup><col className="w-[18%]" /><col /><col className="w-[13%]" /><col className="w-[20%]" /><col className="w-[16%]" /><col className="w-[10%]" /></colgroup>
+              <thead><tr className="border-b border-border bg-surface">
+                <th scope="col" className={thCls}>Order</th><th scope="col" className={thCls}>Customer</th>
+                <th scope="col" className={thNumCls}>Total</th><th scope="col" className={thCls}>Payment</th>
+                <th scope="col" className={thCls}>Status</th><th scope="col" className={thCls}>Sync</th>
               </tr></thead>
               <tbody>{rows.map((o) => (
-                <tr key={o.id} className="border-b border-border last:border-0">
-                  <td className="p-3"><Link href={`/admin/orders/${o.number}`} className="font-semibold hover:underline">#{o.number}</Link>
-                    <span className="block text-xs text-muted-foreground">{o.createdAt.toLocaleString("en-GB")}</span></td>
-                  <td className="p-3">{o.customerName}<span className="block text-xs text-muted-foreground">{phoneOf(o.phone)}</span></td>
-                  <td className="p-3">{formatMoney(o.total, config.currency.symbol)}</td>
-                  <td className="p-3 capitalize">{paymentText(o)}</td>
-                  <td className="p-3">{statusBadge(o)}</td>
-                  <td className="p-3 capitalize">{o.syncState}</td>
+                <tr key={o.id} className={trCls}>
+                  <td className={tdCls}><Link href={`/admin/orders/${o.number}`} className="font-semibold tabular-nums hover:underline">#{o.number}</Link>
+                    <span className="block truncate text-xs text-muted-foreground tabular-nums">{o.createdAt.toLocaleString("en-GB")}</span></td>
+                  <td className={tdCls}><span className="block truncate" title={o.customerName}>{o.customerName}</span>
+                    <span className="block truncate text-xs text-muted-foreground tabular-nums">{phoneOf(o.phone)}</span></td>
+                  <td className={`${tdNumCls} font-semibold`}>{formatMoney(o.total, config.currency.symbol)}</td>
+                  <td className={`${tdCls} truncate capitalize`} title={paymentText(o)}>{paymentText(o)}</td>
+                  <td className={tdCls}>{statusBadge(o)}</td>
+                  <td className={`${tdCls} truncate capitalize`}>{o.syncState}</td>
                 </tr>
               ))}</tbody>
             </table>

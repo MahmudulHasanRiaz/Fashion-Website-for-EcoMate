@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { CART_COUNT_COOKIE, parseCartCountCookie } from "@/features/cart/cart-storage";
 import { Header } from "@/components/storefront/Header";
 import { BottomNav } from "@/components/storefront/BottomNav";
 import { Footer } from "@/components/storefront/Footer";
@@ -19,8 +22,8 @@ export default async function StorefrontLayout({ children }: { children: React.R
   const { state, error } = await getSetupState();
   if (state === "needs-setup" || state === "error") {
     return (
-      <main className="grid min-h-screen place-items-center px-4">
-        <div className="w-full max-w-md rounded-2xl border border-border p-6 text-center">
+      <main className="grid min-h-dvh place-items-center px-4 py-6">
+        <div className="w-full max-w-md rounded-lg border border-border bg-surface-raised p-5 text-center sm:p-6">
           <h1 className="font-bold">Almost there</h1>
           <p className="mt-3 text-sm text-muted-foreground">
             {state === "error"
@@ -40,15 +43,21 @@ export default async function StorefrontLayout({ children }: { children: React.R
     loadStoreConfig(), categoryTree().catch(() => []), ensureLegalPages(),
   ]);
   const slugById = new Map(categories.map((c) => [c.id, c.slug]));
+  // Bag badge count mirrored in a cookie by CartProvider: rendering it
+  // server-side keeps the badge correct on first paint after reload.
+  const initialCartCount = parseCartCountCookie((await cookies()).get(CART_COUNT_COOKIE)?.value);
   return (
-    <CartProvider freeDeliveryMin={config.shipping.freeDeliveryMin}>
+    <CartProvider freeDeliveryMin={config.shipping.freeDeliveryMin} initialCount={initialCartCount}>
       <TrackingPixels metaPixelId={config.tracking.metaPixelId} tiktokPixelId={config.tracking.tiktokPixelId} ga4Id={config.tracking.ga4Id} />
       <TrackingInit currency={config.currency.code} ecomateConnected={config.ecomateConnected} />
-      <Header storeName={config.storeName}
-        categories={categories.map((c) => ({
-          slug: c.slug, name: c.name, count: c.count,
-          parentSlug: c.parentId ? (slugById.get(c.parentId) ?? null) : null,
-        }))} />
+      {/* Suspense: Header reads useSearchParams for active nav state. */}
+      <Suspense>
+        <Header storeName={config.storeName}
+          categories={categories.map((c) => ({
+            slug: c.slug, name: c.name, count: c.count,
+            parentSlug: c.parentId ? (slugById.get(c.parentId) ?? null) : null,
+          }))} />
+      </Suspense>
       <main>{children}</main>
       <Footer />
       <BottomNav />

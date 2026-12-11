@@ -54,7 +54,7 @@ export function SearchableField({
   return (
     <div className="relative">
       <label htmlFor={id} className={labelCls}>{label}</label>
-      <div className="relative mt-1">
+      <div className="relative">
         <input
           ref={inputRef}
           id={id}
@@ -78,7 +78,7 @@ export function SearchableField({
       </div>
       {open && (
         <ul id={listId} role="listbox" aria-label={label}
-          className="animate-fade absolute z-(--z-dropdown) mt-1 max-h-64 w-full overflow-auto rounded-xl border border-border bg-background py-1 shadow-lg">
+          className="animate-fade absolute z-(--z-dropdown) mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-background py-1 shadow-lg">
           {filtered.length === 0 && (
             <li className="px-3 py-3 text-sm text-muted-foreground">No match found</li>
           )}

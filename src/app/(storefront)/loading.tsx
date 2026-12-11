@@ -1,2 +1,2 @@
-import { HomeSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <HomeSkeleton />; }
+import { HomePageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <HomePageSkeleton />; }

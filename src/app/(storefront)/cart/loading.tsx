@@ -1,2 +1,2 @@
-import { ListSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <ListSkeleton label="Loading bag" />; }
+import { CartPageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <CartPageSkeleton />; }

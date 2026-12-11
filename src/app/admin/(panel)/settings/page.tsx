@@ -10,8 +10,9 @@ import {
 import { loadRawSetting, loadStoreConfig } from "@/server/settings/load";
 import { loadStorageConfig } from "@/server/storage";
 import { maskSecret } from "@/lib/crypto";
-import { Badge, Card, ConfirmButton, EmptyState, FeedbackBanner, Field, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminEmptyState, Badge, Card, ConfirmButton, FeedbackBanner, Field, PageHeader, SavedBanner, SearchableSelect, checkboxCls, checkboxRowCls, chipCls, fileInputCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
 import { RowEditor } from "@/components/admin/list-ui";
+import { MediaPicker } from "@/components/admin/MediaPicker";
 import { GuardedForm } from "@/components/admin/guarded-form";
 import { StepUpField } from "@/components/admin/step-up-field";
 import { DistrictChargesEditor, StorageDriverFields, ThemeFields } from "@/components/admin/settings-controls";
@@ -40,18 +41,19 @@ export default async function SettingsPage({ searchParams }: {
     <div>
       <PageHeader title="Settings" /><SavedBanner saved={sp.saved} />
       {sp.msg && <FeedbackBanner show={sp.msg} message={sp.msg} tone="info" />}
-      <nav aria-label="Settings sections" className="-mx-4 mb-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <div className="flex gap-1.5 pb-1">
+      <div className="max-w-3xl">
+      <nav aria-label="Settings sections"
+        className="-mx-3 mb-4 overflow-x-auto px-3 [scrollbar-width:none] sm:-mx-4 sm:px-4 md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
+        <div className="flex gap-1.5">
           {TABS.map(([value, label]) => (
             <Link key={value} href={`/admin/settings?tab=${value}`}
               aria-current={tab === value ? "page" : undefined}
-              className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring ${tab === value ? "bg-brand text-brand-foreground" : "border border-border-strong hover:bg-surface"}`}>
+              className={chipCls(tab === value)}>
               {label}
             </Link>
           ))}
         </div>
       </nav>
-      <div className="max-w-3xl">
         {tab === "store" && (
           <Card title="Store">
             <GuardedForm action={saveStoreSettings} saveLabel="Save store settings" className="grid gap-3">
@@ -65,11 +67,11 @@ export default async function SettingsPage({ searchParams }: {
                 <Field label="Currency code"><input name="currencyCode" defaultValue={config.currency.code} className={inputCls} /></Field>
                 <Field label="Currency symbol"><input name="currencySymbol" defaultValue={config.currency.symbol} className={inputCls} /></Field>
               </div>
-              <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-                <input type="checkbox" name="codEnabled" defaultChecked={config.codEnabled} className="h-5 w-5" /> Cash on delivery enabled
+              <label className={checkboxRowCls}>
+                <input type="checkbox" name="codEnabled" defaultChecked={config.codEnabled} className={checkboxCls} /> Cash on delivery enabled
               </label>
               <Field label="SEO title"><input name="seoTitle" defaultValue={config.seo.title} className={inputCls} /></Field>
-              <Field label="SEO description"><textarea name="seoDescription" rows={2} defaultValue={config.seo.description} className={inputCls} /></Field>
+              <Field label="SEO description"><textarea name="seoDescription" rows={2} defaultValue={config.seo.description} className={textareaCls} /></Field>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Meta Pixel ID"><input autoComplete="off" name="metaPixelId" defaultValue={config.tracking.metaPixelId} className={inputCls} /></Field>
                 <Field label="TikTok Pixel ID"><input autoComplete="off" name="tiktokPixelId" defaultValue={config.tracking.tiktokPixelId} className={inputCls} /></Field>
@@ -96,10 +98,10 @@ export default async function SettingsPage({ searchParams }: {
                   <SearchableSelect name="font" options={[...FONT_OPTIONS]} defaultValue={config.theme.font} placeholder="Select font" />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Logo upload"><input name="logoFile" type="file" accept="image/*" className="min-h-11 w-full text-sm" /></Field>
-                  <Field label="Favicon upload"><input name="faviconFile" type="file" accept="image/*" className="min-h-11 w-full text-sm" /></Field>
-                  <Field label="Logo URL"><input autoComplete="url" type="url" name="logo" defaultValue={config.theme.logo} className={inputCls} /></Field>
-                  <Field label="Favicon URL"><input autoComplete="url" type="url" name="favicon" defaultValue={config.theme.favicon} className={inputCls} /></Field>
+                  <Field label="Logo upload"><input name="logoFile" type="file" accept="image/*" className={fileInputCls} /></Field>
+                  <Field label="Favicon upload"><input name="faviconFile" type="file" accept="image/*" className={fileInputCls} /></Field>
+                  <MediaPicker name="logo" label="Logo (library)" defaultValue={config.theme.logo} />
+                  <MediaPicker name="favicon" label="Favicon (library)" defaultValue={config.theme.favicon} />
                 </div>
                 {(config.theme.logo || config.theme.favicon) && (
                   <div className="flex flex-wrap items-center gap-4">
@@ -124,26 +126,26 @@ export default async function SettingsPage({ searchParams }: {
             <Card title="Delivery charges">
               <GuardedForm action={saveShippingSettings} saveLabel="Save delivery" className="grid gap-3">
                 <Field label="Shipping mode">
-                  <select name="mode" defaultValue={config.shipping.mode} className={inputCls}>
+                  <select name="mode" defaultValue={config.shipping.mode} className={selectCls}>
                     <option value="auto_district">Auto by district</option>
                     <option value="options">Customer picks option</option>
                   </select></Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="Default charge (৳)"><input name="defaultCharge" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.defaultCharge / 100} className={inputCls} /></Field>
-                  <Field label="Free delivery above (৳, 0 = off)"><input name="freeDeliveryMin" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.freeDeliveryMin / 100} className={inputCls} /></Field>
+                  <Field label="Default charge (৳)"><input name="defaultCharge" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.defaultCharge / 100} className={`${inputCls} tabular-nums`} /></Field>
+                  <Field label="Free delivery above (৳, 0 = off)"><input name="freeDeliveryMin" type="number" min="0" step="0.01" inputMode="decimal" defaultValue={config.shipping.freeDeliveryMin / 100} className={`${inputCls} tabular-nums`} /></Field>
                 </div>
                 <DistrictChargesEditor initial={Object.entries(config.shipping.districtCharges).map(([district, charge]) => ({ district, charge }))} />
                 <div className="grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
-                  <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="districtEnabled" defaultChecked={config.shipping.districtEnabled} className="h-5 w-5" /> District enabled</label>
-                  <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="districtRequired" defaultChecked={config.shipping.districtRequired} className="h-5 w-5" /> District required</label>
-                  <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="thanaEnabled" defaultChecked={config.shipping.thanaEnabled} className="h-5 w-5" /> Thana enabled</label>
-                  <label className="flex min-h-11 items-center gap-2"><input type="checkbox" name="thanaRequired" defaultChecked={config.shipping.thanaRequired} className="h-5 w-5" /> Thana required</label>
+                  <label className={checkboxRowCls}><input type="checkbox" name="districtEnabled" defaultChecked={config.shipping.districtEnabled} className={checkboxCls} /> District enabled</label>
+                  <label className={checkboxRowCls}><input type="checkbox" name="districtRequired" defaultChecked={config.shipping.districtRequired} className={checkboxCls} /> District required</label>
+                  <label className={checkboxRowCls}><input type="checkbox" name="thanaEnabled" defaultChecked={config.shipping.thanaEnabled} className={checkboxCls} /> Thana enabled</label>
+                  <label className={checkboxRowCls}><input type="checkbox" name="thanaRequired" defaultChecked={config.shipping.thanaRequired} className={checkboxCls} /> Thana required</label>
                 </div>
               </GuardedForm>
             </Card>
             <Card title={`Delivery zones (${zones.length})`}>
               <p className="mb-3 text-sm text-muted-foreground">Used when shipping mode is “Customer picks option”.</p>
-              <div className="grid gap-3">
+              <div className="grid gap-2">
                 {zones.map((z) => (
                   <RowEditor key={z.id} title={z.name} meta={`Charge ৳${z.charge / 100}`}
                     actions={(
@@ -155,7 +157,7 @@ export default async function SettingsPage({ searchParams }: {
                     <ZoneFields zone={z} />
                   </RowEditor>
                 ))}
-                {zones.length === 0 && <EmptyState title="No delivery zones" body="Add zones like Inside Dhaka and Outside Dhaka for options mode." />}
+                {zones.length === 0 && <AdminEmptyState title="No delivery zones" body="Add zones like Inside Dhaka and Outside Dhaka for options mode." />}
                 <div className="border-t border-border pt-4">
                   <h3 className="mb-3 text-sm font-bold">Add zone</h3>
                   <ZoneFields />
@@ -172,7 +174,7 @@ export default async function SettingsPage({ searchParams }: {
                 ? " EcoMate is connected: payment verification happens in EcoMate and syncs back here."
                 : " You verify each payment from the order page."}
             </p>
-            <div className="grid gap-3">
+            <div className="grid gap-2">
               {gateways.map((g) => (
                 <RowEditor key={g.id} title={g.name}
                   meta={`${g.accountNumber}${g.accountType ? ` · ${g.accountType}` : ""}`}
@@ -187,7 +189,7 @@ export default async function SettingsPage({ searchParams }: {
                 </RowEditor>
               ))}
               {gateways.length === 0 && (
-                <EmptyState title="No manual gateways" body="Add bKash or Nagad so customers can pay in advance. Cash on delivery is set in the Store tab." />
+                <AdminEmptyState title="No manual gateways" body="Add bKash or Nagad so customers can pay in advance. Cash on delivery is set in the Store tab." />
               )}
               <div className="border-t border-border pt-4">
                 <h3 className="mb-3 text-sm font-bold">Add gateway</h3>
@@ -225,7 +227,7 @@ export default async function SettingsPage({ searchParams }: {
             <GuardedForm action={saveSmtpSettings} saveLabel="Save SMTP" className="grid gap-3">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Host"><input autoComplete="off" name="host" defaultValue={smtp?.host ?? ""} placeholder="smtp.example.com" className={inputCls} /></Field>
-                <Field label="Port"><input name="port" type="number" min="1" max="65535" step="1" inputMode="numeric" defaultValue={smtp?.port ?? 587} className={inputCls} /></Field>
+                <Field label="Port"><input name="port" type="number" min="1" max="65535" step="1" inputMode="numeric" defaultValue={smtp?.port ?? 587} className={`${inputCls} tabular-nums`} /></Field>
                 <Field label="Username"><input autoComplete="username" name="user" defaultValue={smtp?.user ?? ""} className={inputCls} /></Field>
                 <Field label="Password"
                   hint={smtp?.passEnc
@@ -236,8 +238,8 @@ export default async function SettingsPage({ searchParams }: {
                 </Field>
               </div>
               <Field label="From"><input name="from" defaultValue={smtp?.from ?? ""} placeholder="Store <no-reply@example.com>" className={inputCls} /></Field>
-              <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input type="checkbox" name="secure" defaultChecked={smtp?.secure ?? false} className="h-5 w-5" /> Secure (SSL)
+              <label className={checkboxRowCls}>
+                <input type="checkbox" name="secure" defaultChecked={smtp?.secure ?? false} className={checkboxCls} /> Secure (SSL)
               </label>
               <p className="text-xs text-muted-foreground">Without SSL, STARTTLS is required — credentials are never sent in plaintext.</p>
               <StepUpField />
@@ -264,7 +266,7 @@ function ZoneFields({ zone }: { zone?: typeof deliveryZones.$inferSelect }) {
       </Field>
       <Field label="Charge (৳)" required>
         <input name="charge" type="number" min="0" step="0.01" inputMode="decimal" required
-          defaultValue={zone ? zone.charge / 100 : ""} className={inputCls} />
+          defaultValue={zone ? zone.charge / 100 : ""} className={`${inputCls} tabular-nums`} />
       </Field>
       <div><SubmitButton admin>{zone ? "Save zone" : "Add zone"}</SubmitButton></div>
     </form>
@@ -280,15 +282,15 @@ function GatewayFields({ gateway }: { gateway?: typeof manualGateways.$inferSele
           <input autoComplete="off" name="name" required defaultValue={gateway?.name ?? ""} placeholder="bKash" className={inputCls} />
         </Field>
         <Field label="Account number" required>
-          <input autoComplete="off" type="tel" name="accountNumber" required defaultValue={gateway?.accountNumber ?? ""} placeholder="01XXXXXXXXX" className={inputCls} />
+          <input autoComplete="off" type="tel" name="accountNumber" required defaultValue={gateway?.accountNumber ?? ""} placeholder="01XXXXXXXXX" className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label="Account type">
-          <select name="accountType" defaultValue={gateway?.accountType ?? "Personal"} className={inputCls}>
+          <select name="accountType" defaultValue={gateway?.accountType ?? "Personal"} className={selectCls}>
             <option value="Personal">Personal</option><option value="Agent">Agent</option><option value="Merchant">Merchant</option>
           </select>
         </Field>
-        <label className="flex min-h-11 items-end gap-2 pb-1 text-sm font-medium">
-          <input type="checkbox" name="enabled" defaultChecked={gateway?.enabled ?? true} className="h-5 w-5" /> Enabled at checkout
+        <label className={`${checkboxRowCls} self-end`}>
+          <input type="checkbox" name="enabled" defaultChecked={gateway?.enabled ?? true} className={checkboxCls} /> Enabled at checkout
         </label>
       </div>
       <Field label="Instructions for customer">

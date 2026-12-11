@@ -145,3 +145,26 @@ export async function storeUpload(file: File): Promise<string> {
   return `/uploads/${name}`;
 }
 
+/** Delete a previously stored upload by object key (media library orphan
+ *  cleanup). Caller MUST usage-check first — this deletes the file.
+ *  Key is validated to uploads/<file> so it can never escape the uploads
+ *  dir / bucket prefix. Missing local file is not an error. */
+export async function deleteStoredUpload(storageKey: string, driver: string): Promise<void> {
+  if (!/^uploads\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(storageKey) || storageKey.includes(".."))
+    throw new Error("Invalid storage key.");
+  if (driver === "r2") {
+    const cfg = await loadStorageConfig();
+    if (cfg.driver !== "r2" || r2ConfigError(cfg))
+      throw new Error("R2 storage is not configured; cannot delete the remote file.");
+    await assertPublicUrl(cfg.endpoint!);
+    const { url, headers } = sigV4Headers(cfg, "DELETE", storageKey,
+      createHash("sha256").update("").digest("hex"));
+    const res = await fetch(url, { method: "DELETE", headers, redirect: "error", signal: AbortSignal.timeout(30_000) });
+    if (!res.ok && res.status !== 404) throw new Error(`R2 delete failed (${res.status})`);
+    return;
+  }
+  const { unlink } = await import("node:fs/promises");
+  await unlink(path.join(process.cwd(), "public", storageKey)).catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== "ENOENT") throw e;
+  });
+}

@@ -5,7 +5,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div>
       <header className="mx-auto flex min-h-14 w-full max-w-7xl items-center justify-between px-4">
-        <Link href="/" className="text-base font-bold focus-visible:outline-2 focus-visible:outline-ring">Store</Link>
+        <Link href="/" className="truncate text-base font-bold focus-visible:outline-2 focus-visible:outline-ring">Store Admin</Link>
         <span className="flex items-center gap-2 text-sm font-medium"><ThemeToggle />Appearance</span>
       </header>
       {children}

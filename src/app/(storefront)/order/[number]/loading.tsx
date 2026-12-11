@@ -1,2 +1,2 @@
-import { ListSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <ListSkeleton label="Loading order" />; }
+import { OrderPageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <OrderPageSkeleton />; }

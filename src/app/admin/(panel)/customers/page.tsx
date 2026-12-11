@@ -6,7 +6,7 @@ import { deleteBlocked, saveBlocked } from "@/server/admin/actions";
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
-import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, alertCls, filterBarCls, filterFieldCls, filterSearchCls, inputCls, selectCls, tableCls, tableWrapCls, tdCls, tdNumCls, thCls, thNumCls, trCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Customers" };
@@ -48,32 +48,34 @@ export default async function CustomersPage({ searchParams }: {
   return (
     <div>
       <PageHeader title="Customers" /><SavedBanner saved={saved} />
-      <form className="mb-4 flex flex-wrap items-end gap-2" role="search">
-        <Field label="Search" className="min-w-44 flex-1 sm:max-w-xs">
+      <form className={filterBarCls} role="search">
+        <Field label="Search" className={filterSearchCls}>
           <input autoComplete="off" name="q" defaultValue={q} placeholder="Name, phone or email" className={inputCls} />
         </Field>
-        <Field label="Account" className="w-40">
-          <select name="account" defaultValue={account} className={inputCls}>
+        <SubmitButton admin variant="outline">Search</SubmitButton>
+        <Field label="Account" className={filterFieldCls}>
+          <select name="account" defaultValue={account} className={selectCls}>
             <option value="">All customers</option><option value="yes">Has account</option><option value="guest">Guest checkout</option>
           </select>
         </Field>
-        <SubmitButton admin variant="outline">Search</SubmitButton>
-        <ClearFilters href="/admin/customers" active={filtersActive} />
       </form>
       <div className="grid items-start gap-4 xl:grid-cols-3">
         <div className="xl:col-span-2">
-          <div className="mb-3"><ResultsSummary page={page} total={total} noun="customers" /></div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <ResultsSummary page={page} total={total} noun="customers" />
+            <ClearFilters href="/admin/customers" active={filtersActive} />
+          </div>
           {rows.length === 0 ? (
             filtersActive ? (
-              <EmptyState title="No customers match" body="Try a different search or clear the filters."
+              <AdminEmptyState title="No customers match" body="Try a different search or clear the filters."
                 actionHref="/admin/customers" actionLabel="Clear filters" />
             ) : (
-              <EmptyState title="No customers yet"
+              <AdminEmptyState title="No customers yet"
                 body="Customers appear here after their first order or when they create an account." />
             )
           ) : (
             <>
-              <div className="grid gap-3 md:hidden">
+              <div className="grid gap-2 md:hidden">
                 {rows.map((c) => (
                   <MobileCard key={c.id}>
                     <div className="flex items-start justify-between gap-3">
@@ -83,25 +85,26 @@ export default async function CustomersPage({ searchParams }: {
                       </div>
                       <Badge>{c.userId ? "Account" : "Guest"}</Badge>
                     </div>
-                    <p className="mt-2 text-sm text-muted-foreground">
+                    <p className="mt-2 text-sm text-muted-foreground tabular-nums">
                       {stats.get(c.phone)?.count ?? 0} orders · {formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)} spent
                     </p>
                   </MobileCard>
                 ))}
               </div>
-              <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
-                <table className="w-full min-w-[560px] text-sm">
-                  <thead><tr className="border-b border-border bg-surface text-left">
-                    <th scope="col" className="p-3">Customer</th><th scope="col" className="p-3">Orders</th>
-                    <th scope="col" className="p-3">Spent</th><th scope="col" className="p-3">Account</th>
+              <div className={tableWrapCls}>
+                <table className={tableCls}>
+                  <colgroup><col /><col className="w-[14%]" /><col className="w-[16%]" /><col className="w-[16%]" /></colgroup>
+                  <thead><tr className="border-b border-border bg-surface">
+                    <th scope="col" className={thCls}>Customer</th><th scope="col" className={thNumCls}>Orders</th>
+                    <th scope="col" className={thNumCls}>Spent</th><th scope="col" className={thCls}>Account</th>
                   </tr></thead>
                   <tbody>{rows.map((c) => (
-                    <tr key={c.id} className="border-b border-border last:border-0">
-                      <td className="p-3"><span className="font-semibold">{c.name}</span>
-                        <span className="block text-xs text-muted-foreground">{c.phone}{c.email ? ` · ${c.email}` : ""}</span></td>
-                      <td className="p-3">{stats.get(c.phone)?.count ?? 0}</td>
-                      <td className="p-3">{formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}</td>
-                      <td className="p-3">{c.userId ? "Yes" : "Guest"}</td>
+                    <tr key={c.id} className={trCls}>
+                      <td className={tdCls}><span className="block truncate font-semibold" title={c.name}>{c.name}</span>
+                        <span className="block truncate text-xs text-muted-foreground tabular-nums">{c.phone}{c.email ? ` · ${c.email}` : ""}</span></td>
+                      <td className={tdNumCls}>{stats.get(c.phone)?.count ?? 0}</td>
+                      <td className={`${tdNumCls} font-semibold`}>{formatMoney(stats.get(c.phone)?.total ?? 0, config.currency.symbol)}</td>
+                      <td className={tdCls}>{c.userId ? "Yes" : "Guest"}</td>
                     </tr>
                   ))}</tbody>
                 </table>
@@ -112,7 +115,7 @@ export default async function CustomersPage({ searchParams }: {
             page={page} total={total} label="Customer pages" />
         </div>
         <Card title="Blocked phone / IP">
-          <p className="mb-3 rounded-md bg-warning-surface px-3 py-2 text-xs font-medium">
+          <p className={`mb-3 ${alertCls("warning")} text-xs`}>
             Blocking stops checkout from that phone number or IP address. Use it only for
             repeat fake orders — a shared IP (office, hostel) can block real customers too.
           </p>
@@ -132,11 +135,11 @@ export default async function CustomersPage({ searchParams }: {
           </details>
           <div className="mt-4 border-t border-border pt-3">
             <ResultsSummary page={bpage} total={blockedTotal} noun="blocked contacts" />
-            <div className="mt-2 grid gap-2 text-sm">
+            <div className="mt-2 grid gap-1 text-sm">
               {blocked.map((b) => (
                 <form key={b.id} action={deleteBlocked} className="flex items-center justify-between gap-2">
                   <input type="hidden" name="id" value={b.id} />
-                  <span className="min-w-0 truncate">{b.phone ?? b.ip}
+                  <span className="min-w-0 truncate tabular-nums" title={b.phone ?? b.ip ?? undefined}>{b.phone ?? b.ip}
                     {b.reason ? <span className="block truncate text-xs text-muted-foreground">{b.reason}</span> : null}</span>
                   <ConfirmButton label="Unblock" confirmLabel="Confirm unblock"
                     title={`Unblock ${b.phone ?? b.ip}?`} body="This phone / IP will be able to check out again." />

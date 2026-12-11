@@ -11,6 +11,7 @@ import { saveSetting, loadRawSetting } from "@/server/settings/load";
 import { normalizeFont } from "@/theme/fonts";
 import { encryptSecret } from "@/lib/crypto";
 import { storeUpload, testStorage, type StorageConfig } from "@/server/storage";
+import { registerUploadedAsset } from "@/server/media/service";
 import { sendStoreEmail, type SmtpConfig } from "@/server/mail";
 import { parseDistrictCharges } from "@/lib/admin-list";
 import { validateCouponRule } from "@/commerce/coupon";
@@ -58,7 +59,7 @@ function fail(path: string, error: string): never {
 
 /* ---------- Products ---------- */
 export async function saveProduct(f: FormData) {
-  await guard();
+  const actor = await guard();
   const db = getDb(); const id = str(f, "id") || randomUUID();
   const name = str(f, "name"); const price = taka(f, "price");
   const compare = f.get("compareAtPrice") ? taka(f, "compareAtPrice") : null;
@@ -109,6 +110,7 @@ export async function saveProduct(f: FormData) {
   for (const file of files) {
     const url = await storeUpload(file);
     uploaded.push(url);
+    await registerUploadedAsset(url, file, actor.id);
   }
 
   await db.transaction(async (tx) => {
@@ -318,11 +320,12 @@ export async function deleteCmsPage(f: FormData) {
   await guard(); await getDb().delete(t.cmsPages).where(eq(t.cmsPages.id, str(f, "id"))); done("/admin/content");
 }
 export async function saveContentBlock(f: FormData) {
-  await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
+  const actor = await guard(); const db = getDb(); const id = str(f, "id") || randomUUID();
   let image = str(f, "image") || null;
   const file = f.get("imageFile");
   if (file instanceof File && file.size > 0) {
     image = await storeUpload(file);
+    await registerUploadedAsset(image, file, actor.id);
   }
   const blockType = ["hero", "section", "testimonial", "location", "banner"].includes(str(f, "type"))
     ? str(f, "type") : "section";
@@ -460,12 +463,12 @@ export async function saveStoreSettings(f: FormData) {
   done("/admin/settings?tab=store");
 }
 export async function saveThemeSettings(f: FormData) {
-  await guard("owner");
+  const actor = await guard("owner");
   let logo = sanitizeImageUrl(str(f, "logo")); let favicon = sanitizeImageUrl(str(f, "favicon"));
   const lf = f.get("logoFile");
-  if (lf instanceof File && lf.size > 0) logo = await storeUpload(lf);
+  if (lf instanceof File && lf.size > 0) { logo = await storeUpload(lf); await registerUploadedAsset(logo, lf, actor.id); }
   const ff = f.get("faviconFile");
-  if (ff instanceof File && ff.size > 0) favicon = await storeUpload(ff);
+  if (ff instanceof File && ff.size > 0) { favicon = await storeUpload(ff); await registerUploadedAsset(favicon, ff, actor.id); }
   await saveSetting("theme", {
     brandColor: str(f, "brandColor") || "#111111", accentColor: str(f, "accentColor") || "#b91c1c",
     mode: str(f, "mode") || "system", productImageRatio: str(f, "productImageRatio") || "3 / 4",

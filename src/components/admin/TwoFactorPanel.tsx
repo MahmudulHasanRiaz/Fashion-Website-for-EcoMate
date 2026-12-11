@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { authClient } from "@/server/auth/client";
 import { encodeQr } from "@/lib/qr";
-import { Field, btnCls, btnGhost, inputCls } from "./ui";
+import { Field, adminButtonClasses, alertCls, btnCls, btnGhost, inputCls } from "./ui";
 
 /** QR rendered locally as SVG from the otpauth URI — no external service. */
 function QrCode({ value }: { value: string }) {
@@ -77,7 +77,7 @@ export function TwoFactorPanel({ enabled }: { enabled: boolean }) {
           onChange={(e) => setPassword(e.target.value)} className={inputCls} />
       </Field>
       {totpURI && (
-        <div className="grid justify-items-start gap-3 rounded-xl border border-border bg-surface p-4">
+        <div className="grid justify-items-center gap-3 rounded-lg border border-border bg-surface p-4 sm:justify-items-start">
           {qrFits ? <QrCode value={totpURI} /> : (
             <p className="text-sm font-medium">This setup link is too long for a QR code — enter the secret manually instead.</p>
           )}
@@ -92,7 +92,7 @@ export function TwoFactorPanel({ enabled }: { enabled: boolean }) {
       {backupCodes.length > 0 && (
         <div className="rounded-md bg-surface p-3 text-xs">
           <p className="font-semibold">Backup codes (shown once — store them safely):</p>
-          <p className="mt-1 grid grid-cols-2 gap-1 font-mono">{backupCodes.map((c) => <span key={c}>{c}</span>)}</p>
+          <p className="mt-1 grid grid-cols-2 gap-1 font-mono tabular-nums">{backupCodes.map((c) => <span key={c}>{c}</span>)}</p>
         </div>
       )}
       {totpURI && (
@@ -120,7 +120,7 @@ export function TwoFactorPanel({ enabled }: { enabled: boolean }) {
       </div>
       {enabled && confirmDisable && (
         <div role="alertdialog" aria-label="Confirm disabling two-factor authentication"
-          className="rounded-xl border border-danger bg-danger-surface p-4">
+          className="rounded-lg border border-danger bg-danger-surface p-4">
           <p className="font-semibold">Disable two-factor authentication?</p>
           <p className="mt-1 text-muted-foreground">
             Your account will be protected by password only. Enter your password above, then confirm.
@@ -128,13 +128,13 @@ export function TwoFactorPanel({ enabled }: { enabled: boolean }) {
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => setConfirmDisable(false)} className={btnGhost}>Keep 2FA on</button>
             <button type="button" onClick={disable} disabled={busy || !password}
-              className="inline-flex min-h-11 items-center rounded-md bg-danger px-4 text-sm font-semibold text-danger-foreground disabled:opacity-60">
+              className={`${adminButtonClasses("danger")} disabled:opacity-60`}>
               {busy ? "Working…" : "Confirm disable"}
             </button>
           </div>
         </div>
       )}
-      {msg && <p role="status" className="font-medium">{msg}</p>}
+      {msg && <p role="status" className={alertCls("neutral")}>{msg}</p>}
     </div>
   );
 }

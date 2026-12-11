@@ -7,7 +7,7 @@ import { StepUpField } from "@/components/admin/step-up-field";
 import { loadRawSetting } from "@/server/settings/load";
 import { requireStaff } from "@/server/auth/session";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
-import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminAlert, AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, checkboxCls, filterBarCls, inputCls, selectCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 import { TwoFactorPanel } from "@/components/admin/TwoFactorPanel";
 export const dynamic = "force-dynamic";
@@ -43,51 +43,55 @@ export default async function UsersPage({ searchParams }: {
     <div>
       <PageHeader title="Users & security" /><SavedBanner saved={saved} />
       {error && (
-        <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">
+        <AdminAlert tone="danger">
           {error === "last-owner"
             ? "The last Owner cannot be demoted or deactivated — promote another Owner first."
             : "That role change was not valid."}
-        </p>
+        </AdminAlert>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card title="Staff">
-          <form className="mb-4 flex flex-wrap items-end gap-2" role="search">
+          <form className={filterBarCls} role="search">
             <Field label="Search" className="min-w-40 flex-1">
               <input autoComplete="off" name="q" defaultValue={q} placeholder="Name or email" className={inputCls} />
             </Field>
-            <Field label="Role" className="w-36">
-              <select name="role" defaultValue={role} className={inputCls}>
+            <SubmitButton admin variant="outline">Filter</SubmitButton>
+            <Field label="Role" className="min-w-0 flex-1 sm:flex-none sm:w-36">
+              <select name="role" defaultValue={role} className={selectCls}>
                 <option value="">All roles</option><option value="owner">Owner</option>
                 <option value="manager">Manager</option><option value="staff">Staff</option>
               </select>
             </Field>
-            <SubmitButton admin variant="outline">Filter</SubmitButton>
-            <ClearFilters href="/admin/users" active={filtersActive} />
           </form>
-          <div className="mb-3"><ResultsSummary page={page} total={total} noun="staff users" /></div>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <ResultsSummary page={page} total={total} noun="staff users" />
+            <ClearFilters href="/admin/users" active={filtersActive} />
+          </div>
           {staff.length === 0 ? (
-            <EmptyState title="No staff match" body="Try a different search or clear the filters."
+            <AdminEmptyState title="No staff match" body="Try a different search or clear the filters."
               actionHref="/admin/users" actionLabel="Clear filters" />
           ) : (
-            <div className="grid gap-3">
+            <div className="grid gap-2">
               {staff.map((u) => (
-                <div key={u.id} className="rounded-xl border border-border p-3.5">
+                <div key={u.id} className="rounded-lg border border-border bg-background p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="min-w-0 flex-1 text-sm">
-                      <span className="font-semibold">{u.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{u.email}</span>
+                      <span className="block truncate font-semibold" title={u.name}>{u.name}</span>
+                      <span className="block truncate text-xs text-muted-foreground" title={u.email}>{u.email}</span>
                     </p>
                     <Badge tone={u.role === "owner" ? "accent" : "neutral"}>{u.role}</Badge>
                     <Badge tone={u.twoFactorEnabled ? "success" : "neutral"}>2FA {u.twoFactorEnabled ? "on" : "off"}</Badge>
-                    <span className="text-xs text-muted-foreground">{sessionCount.get(u.id) ?? 0} sessions</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{sessionCount.get(u.id) ?? 0} sessions</span>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-2 flex flex-wrap gap-2">
                     <form action={updateStaff} className="flex flex-wrap gap-2">
                       <input type="hidden" name="id" value={u.id} />
                       <label className="sr-only" htmlFor={`role-${u.id}`}>Role for {u.name}</label>
-                      <select id={`role-${u.id}`} name="role" defaultValue={u.role} className={`${inputCls} w-32`}>
+                      <span className="w-32 shrink-0">
+                        <select id={`role-${u.id}`} name="role" defaultValue={u.role} className={selectCls}>
                         <option value="owner">Owner</option><option value="manager">Manager</option><option value="staff">Staff</option>
-                      </select>
+                        </select>
+                      </span>
                       <ConfirmButton label="Set role" confirmLabel="Confirm role change"
                         title={`Change ${u.name}'s role?`}
                         body="Their admin access changes immediately on their next page load." />
@@ -121,7 +125,7 @@ export default async function UsersPage({ searchParams }: {
               <Field label="Temporary password" required hint="Share it securely; they should change it after first sign-in.">
                 <input autoComplete="new-password" name="password" type="password" required minLength={10} className={inputCls} />
               </Field>
-              <Field label="Role"><select name="role" className={inputCls}>
+              <Field label="Role"><select name="role" className={selectCls}>
                 <option value="staff">Staff</option><option value="manager">Manager</option><option value="owner">Owner</option></select></Field>
             </div>
             <StepUpField />
@@ -130,15 +134,15 @@ export default async function UsersPage({ searchParams }: {
         </Card>
         <Card title="My security">
           {!(me as { twoFactorEnabled?: boolean } | null)?.twoFactorEnabled && (
-            <p role="alert" className="mb-3 rounded-md border border-warning bg-warning-surface px-3 py-2 text-sm font-medium">
+            <AdminAlert tone="warning" className="mb-3">
               Owner account without two-factor authentication: enable 2FA below.
               A stolen password alone should never control payments and secrets.
-            </p>
+            </AdminAlert>
           )}
           <TwoFactorPanel enabled={Boolean((me as { twoFactorEnabled?: boolean } | null)?.twoFactorEnabled)} />
           <form action={saveSecuritySettings} className="mt-4 grid gap-3 border-t border-border pt-4">
             <label className="flex min-h-11 items-center gap-2 text-sm">
-              <input type="checkbox" name="requireOwner2fa" defaultChecked={Boolean(security?.requireOwner2fa)} className="h-5 w-5" />
+              <input type="checkbox" name="requireOwner2fa" defaultChecked={Boolean(security?.requireOwner2fa)} className={checkboxCls} />
               Require 2FA for Owner sensitive actions (secret reveal, key regeneration, staff creation, storage/SMTP changes)
             </label>
             <StepUpField />

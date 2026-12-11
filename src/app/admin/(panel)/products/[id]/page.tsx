@@ -10,7 +10,7 @@ export const metadata = { title: "Edit product" };
 export default async function EditProductPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }>;
 }) {
-  await requireStaffPage("manager"); // page guard matches action guard
+  await requireStaffPage("manager");
   const { id } = await params; const { error } = await searchParams; const db = getDb();
   const [rows, cats, brs, tgs, vars, pts, imgs] = await Promise.all([
     db.select().from(products).where(eq(products.id, id)).limit(1),

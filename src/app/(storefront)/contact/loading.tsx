@@ -1,2 +1,2 @@
-import { FormSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <FormSkeleton label="Loading contact" />; }
+import { ContactPageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <ContactPageSkeleton />; }

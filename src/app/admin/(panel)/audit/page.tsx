@@ -3,7 +3,7 @@ import { getDb } from "@/server/db";
 import { adminAuditLog } from "@/server/db/schema";
 import { requireStaffPage } from "@/server/auth/session";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
-import { Card, PageHeader } from "@/components/admin/ui";
+import { AdminEmptyState, Card, PageHeader } from "@/components/admin/ui";
 import { Pagination, ResultsSummary } from "@/components/admin/list-ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Audit log" };
@@ -32,9 +32,8 @@ export default async function AuditPage({ searchParams }: {
     return (
       <div>
         <PageHeader title="Audit log" />
-        <Card><p className="text-sm text-muted-foreground">
-          Audit log unavailable: the audit table is created by the latest database migration — reload after the update finishes migrating.
-        </p></Card>
+        <AdminEmptyState title="Audit log unavailable"
+          body="The audit table is created by the latest database migration — reload after the update finishes migrating." />
       </div>
     );
   }
@@ -47,7 +46,7 @@ export default async function AuditPage({ searchParams }: {
       </p>
       <div className="mb-2"><ResultsSummary page={page} total={total} noun="entries" /></div>
       {rows.length === 0 ? (
-        <Card><p className="text-sm text-muted-foreground">No audit entries yet. Sensitive actions will be recorded here.</p></Card>
+        <AdminEmptyState title="No audit entries yet" body="Sensitive actions will be recorded here." />
       ) : (
         <Card>
           <ul className="divide-y divide-border text-sm">

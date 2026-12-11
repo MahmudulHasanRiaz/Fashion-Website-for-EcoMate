@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { DISTRICTS } from "@/features/checkout/districts";
-import { Field, SearchableSelect, inputCls } from "./ui";
+import { Field, SearchableSelect, alertCls, btnCompactCls, inputCls, selectCls } from "./ui";
 import { adminButtonClasses } from "@/components/ui/classes";
 
 /**
@@ -20,23 +20,23 @@ export function DistrictChargesEditor({ initial }: { initial: { district: string
         <p className="text-sm text-muted-foreground">No district-specific charges — the default charge applies everywhere.</p>
       )}
       {rows.map((row) => (
-        <div key={row.id} className="flex flex-wrap items-end gap-2">
-          <div className="min-w-44 flex-1">
+        <div key={row.id} className="flex items-end gap-2">
+          <div className="min-w-0 flex-1">
             <Field label="District">
               <SearchableSelect name="districtName" defaultValue={row.district}
                 options={DISTRICTS.map((d) => ({ value: d, label: d }))} placeholder="Select district" />
             </Field>
           </div>
-          <div className="w-32">
+          <div className="w-28 shrink-0 sm:w-32">
             <Field label="Charge (৳)">
               <input name="districtCharge" type="number" min="0" step="0.01" inputMode="decimal"
-                defaultValue={row.charge / 100} className={inputCls} />
+                defaultValue={row.charge / 100} className={`${inputCls} text-right tabular-nums`} />
             </Field>
           </div>
           <button type="button" aria-label={`Remove ${row.district || "district"} charge`}
             onClick={() => setRows((r) => r.filter((x) => x.id !== row.id))}
-            className={adminButtonClasses("ghost", "px-3")}>
-            <Trash2 size={16} aria-hidden /> Remove
+            className={btnCompactCls("ghost", "shrink-0")}>
+            <Trash2 size={16} aria-hidden /><span className="sr-only sm:not-sr-only">Remove</span>
           </button>
         </div>
       ))}
@@ -59,13 +59,13 @@ export function StorageDriverFields({ initialDriver, children }: {
   return (
     <>
       <Field label="Driver">
-        <select name="driver" value={driver} onChange={(e) => setDriver(e.target.value)} className={inputCls}>
+        <select name="driver" value={driver} onChange={(e) => setDriver(e.target.value)} className={selectCls}>
           <option value="local">Local storage (default)</option>
           <option value="r2">Cloudflare R2 / S3 compatible</option>
         </select>
       </Field>
       {driver === "local" && (
-        <p className="rounded-md bg-surface px-3 py-2 text-sm text-muted-foreground">
+        <p className={`${alertCls("neutral")} text-muted-foreground`}>
           Uploads are stored on this server. The R2/S3 fields below are disabled — switch the
           driver to Cloudflare R2 to edit them. Previously saved R2 values are kept.
         </p>
@@ -95,27 +95,27 @@ export function ThemeFields({ storeName, brandColor, accentColor, mode, ratio, c
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Brand colour">
           <input name="brandColor" type="color" value={brand} onChange={(e) => setBrand(e.target.value)}
-            className="min-h-11 w-full rounded-md border border-border-strong bg-background p-1" />
+            className="h-11 w-full rounded-md border border-border-strong bg-background p-1" />
         </Field>
         <Field label="Accent colour">
           <input name="accentColor" type="color" value={accent} onChange={(e) => setAccent(e.target.value)}
-            className="min-h-11 w-full rounded-md border border-border-strong bg-background p-1" />
+            className="h-11 w-full rounded-md border border-border-strong bg-background p-1" />
         </Field>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Colour mode">
-          <select name="mode" value={modeValue} onChange={(e) => setModeValue(e.target.value)} className={inputCls}>
+          <select name="mode" value={modeValue} onChange={(e) => setModeValue(e.target.value)} className={selectCls}>
             <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
           </select>
         </Field>
         <Field label="Product image ratio">
-          <select name="productImageRatio" value={ratioValue} onChange={(e) => setRatioValue(e.target.value)} className={inputCls}>
+          <select name="productImageRatio" value={ratioValue} onChange={(e) => setRatioValue(e.target.value)} className={selectCls}>
             <option value="3 / 4">3:4 portrait</option><option value="1 / 1">1:1 square</option>
             <option value="4 / 5">4:5</option><option value="2 / 3">2:3</option>
           </select>
         </Field>
       </div>
-      <div aria-label="Live theme preview" className="overflow-hidden rounded-xl border border-border" style={{ background: previewBg, color: previewFg }}>
+      <div aria-label="Live theme preview" className="overflow-hidden rounded-lg border border-border" style={{ background: previewBg, color: previewFg }}>
         <div className="flex items-center justify-between px-4 py-3">
           <span className="truncate font-bold">{storeName}</span>
           <span className="rounded-full px-2 py-0.5 text-xs font-bold text-white" style={{ background: accent }}>Sale</span>
@@ -125,7 +125,7 @@ export function ThemeFields({ storeName, brandColor, accentColor, mode, ratio, c
             <div key={i}>
               <div className="w-full rounded-lg" style={{ background: previewSurface, aspectRatio: ratioValue }} />
               <p className="mt-2 truncate text-sm font-medium">Sample product</p>
-              <p className="text-sm font-bold" style={{ color: accent }}>৳1,450</p>
+              <p className="text-sm font-bold tabular-nums" style={{ color: accent }}>৳1,450</p>
             </div>
           ))}
         </div>

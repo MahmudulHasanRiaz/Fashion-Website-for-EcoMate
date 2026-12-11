@@ -32,14 +32,14 @@ export function GuardedForm({ action, children, saveLabel = "Save", cancelHref, 
       onInput={() => setDirty(true)} onChange={() => setDirty(true)}
       onSubmit={() => { submitted.current = true; }}>
       {children}
-      <div className="sticky bottom-[max(4.5rem,env(safe-area-inset-bottom))] z-(--z-sticky) mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-border bg-background/95 p-3 shadow-md backdrop-blur md:bottom-4">
+      <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-(--z-sticky) mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/95 p-2.5 shadow-md backdrop-blur md:bottom-4">
         <SubmitButton admin>{saveLabel}</SubmitButton>
         {cancelHref ? (
           <a href={cancelHref} className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
             {cancelLabel}
           </a>
         ) : null}
-        <span role="status" className={`text-sm ${dirty ? "font-medium text-warning" : "text-muted-foreground"}`}>
+        <span role="status" className={`ml-auto truncate text-xs sm:text-sm ${dirty ? "font-medium text-warning" : "text-muted-foreground"}`}>
           {dirty ? "Unsaved changes" : "All changes saved"}
         </span>
       </div>

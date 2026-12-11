@@ -3,8 +3,9 @@ import { asc } from "drizzle-orm";
 import { getDb } from "@/server/db";
 import { brands, categories, tags } from "@/server/db/schema";
 import { deleteTaxonomy, saveTaxonomy } from "@/server/admin/actions";
-import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
 import { RowEditor } from "@/components/admin/list-ui";
+import { MediaPicker } from "@/components/admin/MediaPicker";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Categories" };
 
@@ -33,10 +34,7 @@ function TaxonomyFields({ kind, singular, row, parents }: {
         </Field>
       )}
       {kind === "category" && (
-        <Field label="Tile image URL (optional)">
-          <input autoComplete="url" type="url" name="image" defaultValue={row?.image ?? ""}
-            placeholder="https://…" className={inputCls} />
-        </Field>
+        <MediaPicker name="image" label="Tile image (optional)" defaultValue={row?.image ?? ""} />
       )}
       <div><SubmitButton admin>{row ? `Save ${singular}` : `Add ${singular}`}</SubmitButton></div>
     </form>
@@ -49,7 +47,7 @@ function Section({ title, kind, singular, rows, parents, parentName }: {
 }) {
   return (
     <Card title={`${title} (${rows.length})`}>
-      <div className="grid gap-3">
+      <div className="grid gap-2">
         {rows.map((r) => (
           <RowEditor key={r.id} title={r.name}
             meta={[
@@ -71,7 +69,7 @@ function Section({ title, kind, singular, rows, parents, parentName }: {
           </RowEditor>
         ))}
         {rows.length === 0 && (
-          <EmptyState title={`No ${title.toLowerCase()} yet`} body={`Add your first ${singular} below.`} />
+          <AdminEmptyState title={`No ${title.toLowerCase()} yet`} body={`Add your first ${singular} below.`} />
         )}
         <div className="border-t border-border pt-4">
           <h3 className="mb-3 text-sm font-bold">Add {singular}</h3>
@@ -95,7 +93,7 @@ export default async function TaxonomyPage({ searchParams }: { searchParams: Pro
   return (
     <div>
       <PageHeader title="Categories, brands & tags" /><SavedBanner saved={saved} />
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <Section title="Categories" kind="category" singular="category" rows={cats}
           parents={catOptions} parentName={new Map(cats.map((c) => [c.id, c.name]))} />
         <Section title="Brands" kind="brand" singular="brand" rows={brs} />

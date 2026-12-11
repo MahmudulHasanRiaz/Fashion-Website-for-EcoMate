@@ -7,9 +7,9 @@ import { cmsPages, contentBlocks } from "@/server/db/schema";
 import { deleteCmsPage, deleteContentBlock, saveCmsPage, saveContentBlock } from "@/server/admin/actions";
 import { ensureLegalPages } from "@/server/content/legal-seed";
 import { LEGAL_SLUGS } from "@/features/content/legal-pages";
-import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, btnCompactCls, checkboxCls, checkboxRowCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
 import { RowEditor } from "@/components/admin/list-ui";
-import { adminButtonClasses } from "@/components/ui/classes";
+import { MediaPicker } from "@/components/admin/MediaPicker";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Content" };
 const TYPES = [["hero", "Hero slide"], ["section", "Homepage section"], ["testimonial", "Testimonial"], ["location", "Store location"], ["banner", "Banner"]] as const;
@@ -28,18 +28,18 @@ function PageFields({ page }: { page?: typeof cmsPages.$inferSelect }) {
         </Field>
       </div>
       <Field label="Content" hint="Formatting: ## heading, - bullet list, 1. numbered list, **bold**, [link text](/shop), ![alt](image-url).">
-        <textarea name="body" rows={6} defaultValue={page?.body ?? ""} className={inputCls} />
+        <textarea name="body" rows={6} defaultValue={page?.body ?? ""} className={textareaCls} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="SEO title"><input name="seoTitle" defaultValue={page?.seoTitle ?? ""} className={inputCls} /></Field>
         <Field label="Status">
-          <select name="status" defaultValue={page?.status ?? "draft"} className={inputCls}>
+          <select name="status" defaultValue={page?.status ?? "draft"} className={selectCls}>
             <option value="published">Published</option><option value="draft">Draft</option>
           </select>
         </Field>
       </div>
       <Field label="SEO description">
-        <textarea name="seoDescription" rows={2} defaultValue={page?.seoDescription ?? ""} className={inputCls} />
+        <textarea name="seoDescription" rows={2} defaultValue={page?.seoDescription ?? ""} className={textareaCls} />
       </Field>
       <div><SubmitButton admin>{page ? "Save page" : "Add page"}</SubmitButton></div>
     </form>
@@ -52,7 +52,7 @@ function BlockFields({ block }: { block?: typeof contentBlocks.$inferSelect }) {
       {block && <input type="hidden" name="id" value={block.id} />}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Type">
-          <select name="type" defaultValue={block?.type ?? "hero"} className={inputCls}>
+          <select name="type" defaultValue={block?.type ?? "hero"} className={selectCls}>
             {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </Field>
@@ -61,21 +61,20 @@ function BlockFields({ block }: { block?: typeof contentBlocks.$inferSelect }) {
         </Field>
       </div>
       <Field label="Text">
-        <textarea name="body" rows={3} defaultValue={block?.body ?? ""} className={inputCls} />
+        <textarea name="body" rows={3} defaultValue={block?.body ?? ""} className={textareaCls} />
       </Field>
       {block?.image && (
         <img src={block.image} alt="" className="h-24 w-full rounded-lg object-cover" />
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Link"><input autoComplete="url" type="url" name="link" defaultValue={block?.link ?? ""} placeholder="https://… or /shop" className={inputCls} /></Field>
-        <Field label="Image URL"><input autoComplete="url" type="url" name="image" defaultValue={block?.image ?? ""} placeholder="https://…" className={inputCls} /></Field>
-        <Field label="Upload image instead"><input name="imageFile" type="file" accept="image/*" className="min-h-11 w-full text-sm" /></Field>
+        <MediaPicker name="image" label="Image" defaultValue={block?.image ?? ""} />
         <Field label="Sort order" hint="Lower numbers show first within the same type.">
-          <input name="sortOrder" type="number" step="1" defaultValue={block?.sortOrder ?? 0} className={inputCls} />
+          <input name="sortOrder" type="number" step="1" defaultValue={block?.sortOrder ?? 0} className={`${inputCls} tabular-nums`} />
         </Field>
       </div>
-      <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-        <input type="checkbox" name="active" defaultChecked={block?.active ?? true} className="h-5 w-5" /> Active (visible on storefront)
+      <label className={checkboxRowCls}>
+        <input type="checkbox" name="active" defaultChecked={block?.active ?? true} className={checkboxCls} /> Active (visible on storefront)
       </label>
       <div><SubmitButton admin>{block ? "Save block" : "Add block"}</SubmitButton></div>
     </form>
@@ -101,7 +100,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
           <p className="mb-3 text-sm text-muted-foreground">
             Store pages including the legal/policy pages. Edit any page inline; drafts stay hidden from customers.
           </p>
-          <div className="grid gap-3">
+          <div className="grid gap-2">
             {pages.map((p) => (
               <RowEditor key={p.id} title={p.title}
                 meta={`/pages/${p.slug}`}
@@ -114,8 +113,8 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
                 actions={(
                   <>
                     <Link href={`/pages/${p.slug}`} target="_blank" rel="noreferrer"
-                      className={adminButtonClasses("ghost", "px-3")} aria-label={`Preview ${p.title}`}>
-                      <ExternalLink size={15} aria-hidden /> Preview
+                      className={btnCompactCls("ghost", "shrink-0")} aria-label={`Preview ${p.title}`}>
+                      <ExternalLink size={16} aria-hidden /><span className="hidden min-[420px]:inline">Preview</span>
                     </Link>
                     <form action={deleteCmsPage}>
                       <input type="hidden" name="id" value={p.id} />
@@ -130,7 +129,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
               </RowEditor>
             ))}
             {pages.length === 0 && (
-              <EmptyState title="No pages yet" body="Add your first page below — for example an About page." />
+              <AdminEmptyState title="No pages yet" body="Add your first page below — for example an About page." />
             )}
             <div className="border-t border-border pt-4">
               <h3 className="mb-3 text-sm font-bold">Add a page</h3>
@@ -144,7 +143,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
             Shop now destination. Add several hero slides for a carousel. A banner block shows as
             the promo strip under the hero.
           </p>
-          <div className="grid gap-3">
+          <div className="grid gap-2">
             {blocks.map((b) => (
               <RowEditor key={b.id} title={b.title}
                 meta={`${typeLabel(b.type)} · order ${b.sortOrder}`}
@@ -159,7 +158,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
               </RowEditor>
             ))}
             {blocks.length === 0 && (
-              <EmptyState title="No homepage blocks yet"
+              <AdminEmptyState title="No homepage blocks yet"
                 body="Add a hero slide below so the homepage opens with your best offer." />
             )}
             <div className="border-t border-border pt-4">

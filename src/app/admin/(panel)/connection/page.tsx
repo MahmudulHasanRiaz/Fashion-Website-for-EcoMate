@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { getDb, isDbConfigured } from "@/server/db";
 import { loadStoreConfig } from "@/server/settings/load";
 import { loadBridgeConfig, manifest, type BridgeConfig } from "@/bridge/config";
-import { Card, ConfirmButton, PageHeader, SavedBanner, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminAlert, Badge, Card, ConfirmButton, PageHeader, SavedBanner, alertCls, fieldLabelCls, inputCls, SubmitButton } from "@/components/admin/ui";
 import { StepUpField } from "@/components/admin/step-up-field";
 import { CopyField, SecretField, TestConnection, WaitingRefresh } from "@/components/admin/connection-ui";
 import { disconnectBridge, generateBridgeKeys, retryOutbox, saveBridgeConnection } from "@/server/admin/bridge-actions";
@@ -31,20 +31,24 @@ export default async function ConnectionPage({ searchParams }: { searchParams: P
   const lastOk = logs.find((l) => l.status === "ok" && !String(l.topic).startsWith("admin."));
   const connected = Boolean(bridge?.webhookUrl) && config.ecomateConnected;
 
-  return (
-    <div>
+  const header = (
+    <>
       <PageHeader title="EcoMate connection" />
       <SavedBanner saved={saved} />
-      {error && <p className="mb-4 rounded-md bg-surface px-3 py-2 text-sm font-medium">{{
+      {error && <AdminAlert tone="danger">{{
         "generate-first": "Generate keys first (Step 1).",
         "https-required": "EcoMate API base URL must start with https://.",
         "bad-url": "EcoMate API base URL is not valid.",
         "rate-limited": "Too many attempts. Wait a while and try again.",
-      }[error] ?? "Something went wrong. Try again."}</p>}
-      {connected
-        ? <ManageView bridge={bridge!} config={config} origin={origin} logs={logs} outbox={outbox} lastOk={lastOk} />
-        : <ConnectFlow bridge={bridge} origin={origin} logs={logs} />}
-    </div>
+      }[error] ?? "Something went wrong. Try again."}</AdminAlert>}
+    </>
+  );
+  // Connect flow is a centred max-w-2xl column — the header shares its
+  // left edge instead of sitting full-width 168px away at 1280.
+  return connected ? (
+    <div>{header}<ManageView bridge={bridge!} config={config} origin={origin} logs={logs} outbox={outbox} lastOk={lastOk} /></div>
+  ) : (
+    <div className="mx-auto max-w-2xl">{header}<ConnectFlow bridge={bridge} origin={origin} logs={logs} /></div>
   );
 }
 
@@ -52,13 +56,13 @@ export default async function ConnectionPage({ searchParams }: { searchParams: P
 
 function Step({ n, title, state, children }: { n: number; title: string; state: "done" | "current" | "pending"; children?: React.ReactNode }) {
   return (
-    <section className={`rounded-xl border bg-background p-4 ${state === "current" ? "border-accent shadow-sm" : state === "done" ? "border-success/50" : "border-border"} ${state === "pending" ? "opacity-60" : ""}`}>
+    <section className={`rounded-lg border bg-background p-3.5 sm:p-4 ${state === "current" ? "border-accent shadow-sm" : state === "done" ? "border-success/50" : "border-border"} ${state === "pending" ? "opacity-60" : ""}`}>
       <div className="flex items-center gap-2.5">
         <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${state === "done" ? "bg-success text-success-foreground" : state === "current" ? "bg-accent text-accent-foreground" : "bg-surface text-muted-foreground"}`}>
           {state === "done" ? <Check size={14} /> : n}
         </span>
-        <h2 className="text-sm font-bold">{title}</h2>
-        <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${state === "done" ? "bg-success-surface text-success" : state === "current" ? "bg-accent text-accent-foreground" : "bg-surface text-muted-foreground"}`}>{state === "done" ? "Done" : state === "current" ? "Now" : "Next"}</span>
+        <h2 className="min-w-0 truncate text-sm font-bold">{title}</h2>
+        <span className="ml-auto shrink-0"><Badge tone={state === "done" ? "success" : state === "current" ? "accent" : "neutral"}>{state === "done" ? "Done" : state === "current" ? "Now" : "Next"}</Badge></span>
       </div>
       {children && <div className="mt-3 sm:pl-8.5">{children}</div>}
     </section>
@@ -74,8 +78,8 @@ function ConnectFlow({ bridge, origin, logs }: { bridge: BridgeConfig | null; or
     n < current || (n === 3 && registered) ? "done" : n === current || (n === 3 && current === 2) ? "current" : "pending";
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3">
-      <div className="rounded-xl border border-border bg-surface px-4 py-3 text-sm" role="status">
+    <div className="space-y-3">
+      <div className={`${alertCls("neutral")} px-3.5 py-3`} role="status">
         <span className="font-bold">Standalone mode.</span>{" "}
         <span className="text-muted-foreground">Connect this store to EcoMate in five short steps. Until then the store runs standalone — nothing breaks.</span>
       </div>
@@ -118,9 +122,9 @@ function ConnectFlow({ bridge, origin, logs }: { bridge: BridgeConfig | null; or
           From the same EcoMate screen, copy the API base URL and store key back here. This enables blocked-contact checks at checkout.
         </p>
         <form action={saveBridgeConnection} className="space-y-3">
-          <label className="block text-sm"><span className="mb-1 block font-medium">EcoMate API base URL</span>
+          <label className="block"><span className={fieldLabelCls}>EcoMate API base URL</span>
             <input autoComplete="url" name="ecomateApiBase" defaultValue={bridge?.ecomateApiBase ?? ""} placeholder="https://api.staging.ecomate.bd" className={inputCls} disabled={!hasKeys} /></label>
-          <label className="block text-sm"><span className="mb-1 block font-medium">Store key (EcoMate Store ID)</span>
+          <label className="block"><span className={fieldLabelCls}>Store key (EcoMate Store ID)</span>
             <input name="storeKey" defaultValue={bridge?.storeKey ?? ""} className={inputCls} disabled={!hasKeys} /></label>
           <SubmitButton admin disabled={!hasKeys}>Save</SubmitButton>
         </form>
@@ -145,9 +149,9 @@ function ManageView({ bridge, config, origin, logs, outbox, lastOk }: {
   const caps = manifest(bridge.storeId, config.storeName).capabilities;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-success/50 bg-success-surface/40 p-4">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-success/50 bg-success-surface/40 p-3.5 sm:p-4">
         <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground"><Check size={14} /></span>
-        <p className="text-sm"><span className="font-bold">Connected to EcoMate.</span>{" "}
+        <p className="min-w-0 flex-1 text-sm"><span className="font-bold">Connected to EcoMate.</span>{" "}
           <span className="text-muted-foreground">
             Since {fmt(bridge.connectedAt)} · last successful activity {fmt(lastOk?.created_at)}.
             Synced catalogue is managed in EcoMate; orders and Purchase tracking follow EcoMate.
@@ -168,16 +172,16 @@ function ManageView({ bridge, config, origin, logs, outbox, lastOk }: {
           <TestConnection />
           <div className="mt-4 border-t border-border pt-3 text-sm">
             <p className="font-medium">Webhook outbox</p>
-            <p className="text-muted-foreground">{outbox.length ? outbox.map((o) => `${o.status}: ${o.c}`).join(" · ") : "No deliveries yet."}</p>
+            <p className="text-muted-foreground tabular-nums">{outbox.length ? outbox.map((o) => `${o.status}: ${o.c}`).join(" · ") : "No deliveries yet."}</p>
             <form action={retryOutbox} className="mt-2"><SubmitButton admin variant="outline">Retry failed now</SubmitButton></form>
           </div>
         </Card>
 
         <Card title="EcoMate API (contact-check)">
           <form action={saveBridgeConnection} className="space-y-3">
-            <label className="block text-sm"><span className="mb-1 block font-medium">EcoMate API base URL</span>
+            <label className="block"><span className={fieldLabelCls}>EcoMate API base URL</span>
               <input autoComplete="url" name="ecomateApiBase" defaultValue={bridge.ecomateApiBase} placeholder="https://api.staging.ecomate.bd" className={inputCls} /></label>
-            <label className="block text-sm"><span className="mb-1 block font-medium">Store key (EcoMate Store ID)</span>
+            <label className="block"><span className={fieldLabelCls}>Store key (EcoMate Store ID)</span>
               <input name="storeKey" defaultValue={bridge.storeKey} className={inputCls} /></label>
             <SubmitButton admin>Save</SubmitButton>
           </form>
@@ -227,11 +231,11 @@ function LogCard({ logs }: { logs: Row[] }) {
       {logs.length ? (
         <ul className="divide-y divide-border text-sm">
           {logs.map((l) => (
-            <li key={String(l.id)} className="flex flex-wrap gap-x-3 py-1.5">
-              <span className="font-medium">{String(l.direction)}</span><span>{String(l.topic)}</span>
+            <li key={String(l.id)} className="flex flex-wrap gap-x-3 gap-y-0.5 py-1.5">
+              <span className="font-medium">{String(l.direction)}</span><span className="min-w-0 break-words">{String(l.topic)}</span>
               <span className={l.status === "ok" ? "text-success" : "text-danger"}>{String(l.status)}</span>
-              <span className="text-muted-foreground">{String(l.detail ?? "")}</span>
-              <span className="ml-auto text-xs text-muted-foreground">{fmt(l.created_at)}</span>
+              <span className="min-w-0 break-words text-muted-foreground">{String(l.detail ?? "")}</span>
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{fmt(l.created_at)}</span>
             </li>
           ))}
         </ul>

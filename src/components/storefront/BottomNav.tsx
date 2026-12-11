@@ -30,7 +30,7 @@ export function BottomNav() {
           onClick={() => setDrawerOpen(true)} className={cls(bagActive)}>
           <span className="relative">
             <ShoppingBag size={20} aria-hidden />
-            {count > 0 ? <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-0.5 text-[10px] font-bold text-accent-foreground">{count}</span> : null}
+            {count > 0 ? <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-0.5 text-[10px] font-bold tabular-nums text-accent-foreground">{count}</span> : null}
           </span>
           Bag
           {bagActive ? <span aria-hidden className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-accent" /> : null}

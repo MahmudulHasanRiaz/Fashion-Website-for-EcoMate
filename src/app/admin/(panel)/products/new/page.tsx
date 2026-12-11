@@ -6,7 +6,7 @@ import { ProductForm } from "@/components/admin/ProductForm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New product" };
 export default async function NewProductPage() {
-  await requireStaffPage("manager"); // page guard matches action guard
+  await requireStaffPage("manager");
   const db = getDb();
   const [cats, brs, tgs] = await Promise.all([db.select().from(categories), db.select().from(brands), db.select().from(tags)]);
   return <div><PageHeader title="New product" />

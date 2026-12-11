@@ -26,7 +26,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed inset-x-4 bottom-[max(5.5rem,env(safe-area-inset-bottom))] z-(--z-toast) flex flex-col items-center gap-2 md:bottom-6" aria-live="polite">
+      <div className="pointer-events-none fixed inset-x-4 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-(--z-toast) flex flex-col items-center gap-2 md:bottom-24" aria-live="polite">
         {toasts.map((t) => {
           const Icon = ToneIcon[t.tone];
           return (

@@ -51,8 +51,8 @@ export function RichText({ body, className = "" }: { body: string; className?: s
         const heading = /^(#{1,3})\s+(.*)$/.exec(lines[0] ?? "");
         if (heading && lines.length === 1) {
           const text = renderInline(heading[2]!, `b${bi}`);
-          if (heading[1]!.length === 1) return <h2 key={bi} className="mt-2 text-2xl font-bold">{text}</h2>;
-          if (heading[1]!.length === 2) return <h3 key={bi} className="mt-2 text-xl font-bold">{text}</h3>;
+          if (heading[1]!.length === 1) return <h2 key={bi} className="mt-2 text-xl font-bold sm:text-2xl">{text}</h2>;
+          if (heading[1]!.length === 2) return <h3 key={bi} className="mt-2 text-lg font-bold">{text}</h3>;
           return <h4 key={bi} className="mt-1 text-base font-bold">{text}</h4>;
         }
         if (lines.every((l) => /^[-*•]\s+/.test(l))) {
@@ -78,7 +78,7 @@ export function RichText({ body, className = "" }: { body: string; className?: s
         }
         const imgOnly = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(block);
         if (imgOnly && isSafeUrl(imgOnly[2]!)) {
-          return <img key={bi} src={imgOnly[2]} alt={imgOnly[1]} loading="lazy" decoding="async" className="max-w-full rounded-xl" />;
+          return <img key={bi} src={imgOnly[2]} alt={imgOnly[1]} loading="lazy" decoding="async" className="max-w-full rounded-lg" />;
         }
         return (
           <p key={bi}>

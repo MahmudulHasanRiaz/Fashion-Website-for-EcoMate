@@ -28,21 +28,21 @@ export default async function ReportsPage() {
       <a href="/api/admin/export?type=orders" className={`${btnGhost} flex-1 sm:flex-none`}>Orders CSV</a>
       <a href="/api/admin/export?type=customers" className={`${btnGhost} flex-1 sm:flex-none`}>Customers CSV</a>
     </PageHeader>
-    <div className="grid gap-4 sm:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-3">
       {cards.map(([label, s]) => <Card key={label} title={label}>
-        <p className="text-2xl font-bold">{m(s.revenue)}</p><p className="text-sm text-muted-foreground">{s.orders} orders</p></Card>)}
+        <p className="truncate text-xl font-bold tabular-nums sm:text-2xl">{m(s.revenue)}</p><p className="text-sm text-muted-foreground tabular-nums">{s.orders} orders</p></Card>)}
     </div>
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
       <Card title="Top products (30 days)">
         <div className="grid gap-2 text-sm">
-          {top.map((p) => <div key={p.sku} className="flex justify-between"><span>{p.name} <span className="text-muted-foreground">× {p.qty}</span></span><span>{m(p.revenue)}</span></div>)}
+          {top.map((p) => <div key={p.sku} className="flex items-center justify-between gap-3"><span className="min-w-0 truncate" title={p.name}>{p.name} <span className="text-muted-foreground tabular-nums">× {p.qty}</span></span><span className="shrink-0 font-semibold tabular-nums">{m(p.revenue)}</span></div>)}
           {top.length === 0 && <p className="text-muted-foreground">No sales in the last 30 days yet.</p>}
         </div>
       </Card>
       <Card title="Needs attention">
         <div className="grid gap-2 text-sm">
-          <p><Link href="/admin/orders?status=pending" className="font-medium hover:underline">Pending orders: <strong>{pending}</strong></Link></p>
-          <p><Link href="/admin/products?stock=out&status=published" className="font-medium hover:underline">Published products out of stock: <strong>{out}</strong></Link></p>
+          <p><Link href="/admin/orders?status=pending" className="flex min-h-11 items-center justify-between gap-3 font-medium hover:underline">Pending orders <strong className="tabular-nums">{pending}</strong></Link></p>
+          <p><Link href="/admin/products?stock=out&status=published" className="flex min-h-11 items-center justify-between gap-3 font-medium hover:underline">Published products out of stock <strong className="tabular-nums">{out}</strong></Link></p>
           <p className="text-muted-foreground">Detailed analytics live in EcoMate when connected.</p>
         </div>
       </Card>

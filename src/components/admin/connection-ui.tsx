@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Copy, Eye, EyeOff, LoaderCircle, PlugZap, RefreshCw, X } from "lucide-react";
-import { btnCls, btnGhost } from "./ui";
+import { alertCls, btnCls, btnCompactCls, fieldLabelCls, inputCls } from "./ui";
 import { revealBridgeSecret, testBridgeConnection, type BridgeSecretKind } from "@/server/admin/bridge-actions";
 import type { ConnectionTestResult } from "@/bridge/connection-test";
 
@@ -18,11 +18,11 @@ export function CopyField({ label, value, hint }: { label: string; value: string
   }
   return (
     <div>
-      <span className="mb-1 block text-sm font-medium">{label}</span>
-      <div className="flex items-center gap-1.5">
-        <code className="min-w-0 flex-1 break-all rounded-md bg-surface px-2.5 py-2 font-mono text-xs">{value}</code>
-        <button type="button" onClick={copy} aria-label={`Copy ${label}`} className={`${btnGhost} flex shrink-0 items-center gap-1 px-2`}>
-          {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}
+      <span className={fieldLabelCls}>{label}</span>
+      <div className="flex items-stretch gap-1.5">
+        <code className="flex min-h-11 min-w-0 flex-1 items-center break-all rounded-md bg-surface px-2.5 py-2 font-mono text-xs">{value}</code>
+        <button type="button" onClick={copy} aria-label={`Copy ${label}`} className={btnCompactCls("outline", "shrink-0")}>
+          {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? "Copied" : "Copy"}
         </button>
       </div>
       {copyError && <p role="alert" className="mt-1 text-xs font-medium text-danger">Copy failed — select the value and copy it manually.</p>}
@@ -72,24 +72,24 @@ export function SecretField({ label, kind, hint }: { label: string; kind: Bridge
   }
   return (
     <div>
-      <span className="mb-1 block text-sm font-medium">{label}</span>
-      <div className="flex items-center gap-1.5">
-        <code className="min-w-0 flex-1 break-all rounded-md bg-surface px-2.5 py-2 font-mono text-xs" aria-label={value ? label : `${label} hidden`}>
-          {value ?? "•".repeat(40)}
+      <span className={fieldLabelCls}>{label}</span>
+      <div className="flex items-stretch gap-1.5">
+        <code className={`flex min-h-11 min-w-0 flex-1 items-center rounded-md bg-surface px-2.5 py-2 font-mono text-xs ${value ? "break-all" : "truncate"}`} aria-label={value ? label : `${label} hidden`}>
+          {value ?? "•".repeat(24)}
         </code>
-        <button type="button" onClick={toggle} disabled={busy} aria-label={value ? `Hide ${label}` : `Show ${label}`} className={`${btnGhost} shrink-0 px-2`}>
-          {value ? <EyeOff size={15} /> : <Eye size={15} />}
+        <button type="button" onClick={toggle} disabled={busy} aria-label={value ? `Hide ${label}` : `Show ${label}`} className={btnCompactCls("outline", "shrink-0")}>
+          {value ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
         </button>
-        <button type="button" onClick={copy} disabled={busy} aria-label={`Copy ${label}`} className={`${btnGhost} flex shrink-0 items-center gap-1 px-2`}>
-          {copied ? <Check size={15} /> : <Copy size={15} />}{copied ? "Copied" : "Copy"}
+        <button type="button" onClick={copy} disabled={busy} aria-label={`Copy ${label}`} className={btnCompactCls("outline", "shrink-0")}>
+          {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}{copied ? "Copied" : "Copy"}
         </button>
       </div>
       {!value && (
-        <label className="mt-2 block text-xs font-medium">
-          Confirm your password to reveal
+        <label className="mt-2 block">
+          <span className="mb-1.5 block text-xs font-medium">Confirm your password to reveal</span>
           <input type="password" autoComplete="current-password" value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 block min-h-11 w-full rounded-md border border-border bg-background px-3 text-sm" />
+            className={inputCls} />
         </label>
       )}
       {error && <p className="mt-1 text-xs font-medium text-danger">{error}</p>}
@@ -106,8 +106,8 @@ export function WaitingRefresh() {
     return () => clearInterval(t);
   }, [router]);
   return (
-    <button type="button" onClick={() => router.refresh()} className={`${btnGhost} inline-flex items-center gap-1.5`}>
-      <RefreshCw size={14} /> Check again
+    <button type="button" onClick={() => router.refresh()} className={btnCompactCls("outline")}>
+      <RefreshCw size={16} aria-hidden /> Check again
     </button>
   );
 }
@@ -128,16 +128,16 @@ export function TestConnection() {
       </form>
       {result && (
         <div className="mt-3">
-          <p role="status" className={`rounded-md px-3 py-2 text-sm font-semibold ${result.ok ? "bg-success-surface text-success" : "bg-warning-surface text-warning"}`}>{result.ok ? "All checks passed — connection is healthy." : "Some checks need attention:"}</p>
+          <p role="status" className={`${alertCls(result.ok ? "success" : "warning")} font-semibold`}>{result.ok ? "All checks passed — connection is healthy." : "Some checks need attention:"}</p>
           <ul className="mt-2 space-y-2">
             {result.checks.map((c) => (
               <li key={c.id} className="flex gap-2 text-sm">
-                <span aria-hidden className={c.ok ? "text-success" : "text-danger"}>{c.ok ? <Check size={16} /> : <X size={16} />}</span>
-                <span><span className="font-medium">{c.label}</span><span className="block text-muted-foreground">{c.detail}</span></span>
+                <span aria-hidden className={`mt-0.5 shrink-0 ${c.ok ? "text-success" : "text-danger"}`}>{c.ok ? <Check size={16} /> : <X size={16} />}</span>
+                <span className="min-w-0"><span className="font-medium">{c.label}</span><span className="block break-words text-muted-foreground">{c.detail}</span></span>
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted-foreground">Checked {new Date(result.checkedAt).toLocaleTimeString()}</p>
+          <p className="mt-2 text-xs text-muted-foreground tabular-nums">Checked {new Date(result.checkedAt).toLocaleTimeString()}</p>
         </div>
       )}
     </div>

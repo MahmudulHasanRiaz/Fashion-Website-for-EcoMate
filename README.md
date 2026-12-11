@@ -11,14 +11,23 @@ cheap to host, and connectable to EcoMate via Bridge v1. It works in two modes:
 
 Start standalone and connect later, or connect from day one — no reinstall.
 
+**Version 0.2.0** (the running version is also shown by `GET /api/health`
+and in the admin; `APP_VERSION` env, when set by a release build, wins over
+`package.json`). Requires **Node.js 24 or newer — 26 recommended** where
+the host offers it (some shared hosts cap at 24, which is fully supported),
+and MySQL 8 / MariaDB 10.6+ created as **utf8mb4 / utf8mb4_unicode_ci**
+(see [docs/getting-started.md](docs/getting-started.md)).
+
 ## Features
 
 - **Storefront** — mobile-first fashion design (clean, ASOS-inspired structure,
   Bangladesh-adapted), homepage hero/sections, shop archive with filters and
   sorting, search, product pages with variants (size/colour), gallery, size
   charts and moderated reviews, wishlist, cart, one-page guest checkout,
-  optional customer accounts, order tracking by phone + order ID, CMS pages,
-  PWA, SEO (meta/OG/sitemap/schema).
+  optional customer accounts, order tracking by phone + order ID (the phone
+  never appears in the order URL), CMS pages, PWA manifest + service worker
+  (installability depends on the favicon/icons you configure), SEO
+  (meta/OG, sitemap, robots, product JSON-LD).
 - **Checkout & payments** — Cash on delivery plus manual gateways (bKash,
   Nagad, …) configured in admin, each switchable on/off; zone/district-based
   delivery charges with free-delivery threshold; coupons; blocked phone/IP
@@ -38,9 +47,17 @@ Start standalone and connect later, or connect from day one — no reinstall.
   contact-check, and an automatic tracking switch (standalone: full tracking
   from this store; connected: pre-purchase here, Purchase from EcoMate with
   attribution on the order; `content_id` = SKU).
+- **Tracking** — PageView, ViewContent, AddToCart, InitiateCheckout and
+  Search fire from this store in both modes (Meta/TikTok/GA4 in the browser);
+  the server-side mirror is **Meta CAPI only** (TikTok/GA4 are browser-only —
+  no server token settings exist for them). Standalone also sends Purchase
+  once per order; connected mode suppresses it here and EcoMate sends it.
 - **Cheap, simple hosting** — MySQL is the only database, local file storage by
-  default (R2/S3 configurable in admin), no Redis (DB outbox + protected cron
-  endpoint), standalone Node build for shared hosting. Deployment order:
+  default (R2/S3 configurable in admin), no Redis (DB outbox + cron endpoint
+  protected by an `Authorization: Bearer` header — never a secret in the
+  URL), standalone Node build for shared hosting. Database migrations run
+  **automatically on first request** after install/update (under a database
+  advisory lock); no terminal is needed on shared hosting. Deployment order:
   shared hosting first, VPS if you want it, Cloudflare (vinext) last —
   see [docs/cloudflare-vinext.md](docs/cloudflare-vinext.md). No Vercel.
 - **Demo data** — optional seeded fashion catalogue, removable in one click
@@ -56,7 +73,7 @@ only where interaction needs it.
 ## Quick start (local development)
 
 ```bash
-npm install
+npm ci
 cp .env.example .env.local   # fill DATABASE_URL + secrets
 docker compose up -d          # local MySQL (or use your own)
 npm run db:migrate
@@ -77,7 +94,9 @@ For production on shared hosting or a VPS, follow
 | `dev` / `build` / `start` | Develop / production build (standalone) / run |
 | `lint` / `typecheck` | ESLint / TypeScript check |
 | `test` / `test:e2e` | Vitest unit tests / Playwright E2E |
-| `db:migrate` | Apply database migrations |
+| `db:migrate` | Apply database migrations (dev; production auto-migrates on first request) |
+| `db:migrate:prod` | Apply migrations manually from a repo checkout (VPS/SSH; optional) |
+| `load-test` | Checkout load-test script (see `scripts/load-test.mjs`) |
 | `db:generate` / `db:studio` | Generate migrations / Drizzle Studio |
 | `db:seed` | Load removable demo data |
 
@@ -90,7 +109,7 @@ For production on shared hosting or a VPS, follow
 - [Theme customisation](docs/theme-customisation.md) — admin branding settings
   and full theme replacement (safe folders, design tokens, light/dark).
 - [Admin guide](docs/admin-guide.md) — every admin section explained.
-- [Updating](docs/updating.md) — backup, update, migrate, verify, rollback.
+- [Updating](docs/updating.md) — backup/restore drill, update path (auto-migrate), sizing & limits, verify, rollback.
 - [Cloudflare (vinext) plan](docs/cloudflare-vinext.md) — planned last step;
   not implemented yet.
 - [Architecture](docs/architecture.md) — layers and folder structure.

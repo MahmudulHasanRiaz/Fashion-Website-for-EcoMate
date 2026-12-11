@@ -1,2 +1,2 @@
-import { PageSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <PageSkeleton label="Loading account" />; }
+import { AccountPageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <AccountPageSkeleton />; }

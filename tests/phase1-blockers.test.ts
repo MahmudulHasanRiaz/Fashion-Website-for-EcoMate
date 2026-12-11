@@ -125,5 +125,10 @@ describe("utf8mb4 migration (D1)", () => {
     const journal = JSON.parse(readFileSync(
       path.join(process.cwd(), "src/server/db/migrations/meta/_journal.json"), "utf8"));
     expect(journal.entries.map((e: { tag: string }) => e.tag)).toContain("0006_utf8mb4");
+    // New tables after 0006 must pin utf8mb4 in their own CREATE TABLE.
+    for (const f of ["0008_phase3-audit.sql", "0009_media-library.sql"]) {
+      const own = readFileSync(path.join(process.cwd(), "src/server/db/migrations", f), "utf8");
+      expect(own, f).toContain("DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
   });
 });

@@ -5,7 +5,9 @@ import { authClient } from "@/server/auth/client";
 import { formatMoney } from "@/lib/money";
 import { PasswordField, PASSWORD_HINT } from "@/components/PasswordField";
 import { fetchJson, NETWORK_ERROR } from "@/lib/fetch-json";
-import { buttonClasses, inputCls as sharedInputCls } from "@/components/ui/classes";
+import { buttonClasses, inputCls, labelCls } from "@/components/ui/classes";
+import { alertCls, cardCls, textareaCls } from "./recipes";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ORDER_STATUS_LABELS, type OrderStatus } from "@/commerce/order-status";
 import { SearchableField } from "./SearchableField";
 import { DISTRICTS } from "@/features/checkout/districts";
@@ -82,7 +84,6 @@ export function AccountPanel() {
     if (!res.ok) { setAddressError(res.error); return; }
     setAddressList((prev) => (prev ?? []).filter((a) => a.id !== id));
   }
-  const inputCls = `mt-1 ${sharedInputCls}`;
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(""); setNotice("");
     try {
@@ -97,7 +98,17 @@ export function AccountPanel() {
       setBusy(false);
     }
   }
-  if (isPending) return <p className="py-16 text-center text-sm text-muted-foreground">Loading...</p>;
+  if (isPending) return (
+    <div role="status" aria-label="Loading account" className="mx-auto max-w-sm py-8">
+      <Skeleton className="h-9 w-32" />
+      <Skeleton className="mt-1 h-5 w-64" />
+      <div className="mt-6 space-y-4">
+        <div><Skeleton className="mb-1.5 h-5 w-20" /><Skeleton className="h-11 w-full" /></div>
+        <div><Skeleton className="mb-1.5 h-5 w-24" /><Skeleton className="h-11 w-full" /></div>
+        <Skeleton className="h-11 w-full" />
+      </div>
+    </div>
+  );
   if (!session?.user) return (
     <div className="mx-auto max-w-sm py-8">
       <h1 className="font-bold">{mode === "login" ? "Sign in" : "Create account"}</h1>
@@ -105,19 +116,19 @@ export function AccountPanel() {
       <form onSubmit={submit} className="mt-6 space-y-4">
         {mode === "register" && (
           <div>
-            <label htmlFor="account-name" className="block text-sm font-medium">Name</label>
+            <label htmlFor="account-name" className={labelCls}>Name</label>
             <input id="account-name" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
           </div>
         )}
         <div>
-          <label htmlFor="account-email" className="block text-sm font-medium">Email</label>
+          <label htmlFor="account-email" className={labelCls}>Email</label>
           <input id="account-email" required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} />
         </div>
         <PasswordField id="account-password" value={password} onChange={setPassword} minLength={8}
           autoComplete={mode === "register" ? "new-password" : "current-password"}
           hint={mode === "register" ? PASSWORD_HINT : undefined} />
-        {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
-        {notice ? <p role="status" className="text-sm font-medium text-success">{notice}</p> : null}
+        {error ? <p role="alert" className={alertCls("danger", "font-medium")}>{error}</p> : null}
+        {notice ? <p role="status" className={alertCls("success", "font-medium")}>{notice}</p> : null}
         <button disabled={busy} className={buttonClasses("primary", "w-full")}>
           {busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}
         </button>
@@ -136,24 +147,26 @@ export function AccountPanel() {
     </div>
   );
   return (
-    <div className="mx-auto max-w-2xl py-6">
+    <div className="mx-auto max-w-3xl py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0"><h1 className="truncate font-bold">Hi, {session.user.name}</h1>
-        <p className="truncate text-sm text-muted-foreground">{session.user.email}</p></div>
+        <p className="truncate text-sm text-muted-foreground [overflow-wrap:anywhere]">{session.user.email}</p></div>
         <button onClick={() => authClient.signOut()}
-          className="min-h-11 rounded-full border border-border px-5 py-2 text-sm font-semibold hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">Sign out</button>
+          className={buttonClasses("outline", "shrink-0")}>Sign out</button>
       </div>
-      {notice ? <p role="status" className="mt-4 rounded-xl border border-success bg-success-surface p-4 text-sm font-medium">{notice}</p> : null}
+      {notice ? <p role="status" className={alertCls("success", "mt-4 font-medium")}>{notice}</p> : null}
 
       <h2 className="mt-8 font-bold">Your orders</h2>
       {ordersError ? (
-        <div role="alert" className="mt-3 rounded-xl border border-danger bg-danger-surface p-4 text-sm">
+        <div role="alert" className={alertCls("danger", "mt-3")}>
           <p className="font-semibold">Could not load your orders.</p>
           <button onClick={() => { setOrdersError(false); setOrders(null); setOrdersRetry((n) => n + 1); }}
             className={buttonClasses("primary", "mt-3")}>Try again</button>
         </div>
       ) : orders === null ? (
-        <p className="mt-3 text-sm text-muted-foreground" role="status">Loading your orders...</p>
+        <div className="mt-3 space-y-2" role="status" aria-label="Loading your orders">
+          {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-14 rounded-lg" />)}
+        </div>
       ) : orders.length === 0 ? (
         <div className="mt-3"><EmptyState title="No orders yet" body="Orders you place while signed in will show up here."
           actionHref="/shop" actionLabel="Start shopping" /></div>
@@ -161,14 +174,22 @@ export function AccountPanel() {
         <ul className="mt-3 space-y-2">{orders.map((o) => (
           <li key={o.number}>
             <Link href={`/order/${o.number}?t=${o.accessToken}`}
-              className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-border px-4 py-3 text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-              <span className="font-semibold">{o.number}</span>
-              <span className="text-muted-foreground">
-                {ORDER_STATUS_LABELS[o.status as OrderStatus] ?? o.status.replaceAll("_", " ")}
-                {" · "}
-                {new Date(o.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
+              className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg border border-border px-4 py-3 text-sm hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+              <span className="min-w-0">
+                <span className="block truncate font-semibold [overflow-wrap:anywhere]">{o.number}</span>
+                <span className="block text-xs tabular-nums text-muted-foreground sm:hidden">
+                  {new Date(o.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
+                </span>
               </span>
-              <span className="font-bold">{formatMoney(o.total)}</span>
+              <span className="flex items-center gap-2">
+                <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">
+                  {new Date(o.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dhaka" })}
+                </span>
+                <span className="rounded-md bg-surface px-2 py-1 text-xs font-semibold">
+                  {ORDER_STATUS_LABELS[o.status as OrderStatus] ?? o.status.replaceAll("_", " ")}
+                </span>
+              </span>
+              <span className="col-span-2 font-bold tabular-nums sm:col-span-1">{formatMoney(o.total)}</span>
             </Link>
           </li>))}
         </ul>
@@ -178,15 +199,17 @@ export function AccountPanel() {
       </p>
 
       <h2 className="mt-10 font-bold">Saved addresses</h2>
-      {addressError ? <p role="alert" className="mt-3 text-sm font-medium text-danger">{addressError}</p> : null}
+      {addressError ? <p role="alert" className={alertCls("danger", "mt-3 font-medium")}>{addressError}</p> : null}
       {addressList === null && !addressError ? (
-        <p className="mt-3 text-sm text-muted-foreground" role="status">Loading addresses...</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2" role="status" aria-label="Loading addresses">
+          {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-lg" />)}
+        </div>
       ) : addressList && addressList.length > 0 ? (
         <ul className="mt-3 grid gap-3 sm:grid-cols-2">
           {addressList.map((a) => (
-            <li key={a.id} className="rounded-xl border border-border p-4 text-sm">
+            <li key={a.id} className={`${cardCls} text-sm`}>
               <p className="font-bold">{a.label}{a.isDefault ? <span className="ml-2 rounded-full bg-success-surface px-2 py-0.5 text-xs font-semibold text-success">Default</span> : null}</p>
-              <p className="mt-1 font-medium">{a.name} · {a.phone}</p>
+              <p className="mt-1 font-medium tabular-nums [overflow-wrap:anywhere]">{a.name} · {a.phone}</p>
               <p className="mt-0.5 text-muted-foreground">{a.addressLine}{a.thana ? `, ${a.thana}` : ""}, {a.district}</p>
               <button onClick={() => deleteAddress(a.id)}
                 className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-danger underline">Remove</button>
@@ -197,18 +220,18 @@ export function AccountPanel() {
         <p className="mt-3 text-sm text-muted-foreground">No saved addresses yet. Save one to check out faster next time.</p>
       )}
       {showAddressForm ? (
-        <form onSubmit={saveAddress} className="mt-4 grid gap-4 rounded-xl border border-border p-4">
+        <form onSubmit={saveAddress} className={`${cardCls} mt-4 grid gap-4`}>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="addr-label" className="block text-sm font-medium">Label</label>
+              <label htmlFor="addr-label" className={labelCls}>Label</label>
               <input id="addr-label" value={addr.label} onChange={(e) => setAddr({ ...addr, label: e.target.value })} className={inputCls} placeholder="Home" />
             </div>
             <div>
-              <label htmlFor="addr-name" className="block text-sm font-medium">Name</label>
+              <label htmlFor="addr-name" className={labelCls}>Name</label>
               <input id="addr-name" required autoComplete="name" value={addr.name} onChange={(e) => setAddr({ ...addr, name: e.target.value })} className={inputCls} />
             </div>
             <div>
-              <label htmlFor="addr-phone" className="block text-sm font-medium">Mobile number</label>
+              <label htmlFor="addr-phone" className={labelCls}>Mobile number</label>
               <input id="addr-phone" required type="tel" inputMode="tel" autoComplete="tel" value={addr.phone}
                 onChange={(e) => setAddr({ ...addr, phone: e.target.value })} className={inputCls} placeholder="01XXXXXXXXX" />
             </div>
@@ -216,13 +239,13 @@ export function AccountPanel() {
               placeholder="Choose district" onChange={(district) => setAddr((prev) => ({ ...prev, district }))} />
           </div>
           <div>
-            <label htmlFor="addr-thana" className="block text-sm font-medium">Thana / area (optional)</label>
+            <label htmlFor="addr-thana" className={labelCls}>Thana / area (optional)</label>
             <input id="addr-thana" value={addr.thana} onChange={(e) => setAddr({ ...addr, thana: e.target.value })} className={inputCls} />
           </div>
           <div>
-            <label htmlFor="addr-line" className="block text-sm font-medium">Address</label>
+            <label htmlFor="addr-line" className={labelCls}>Address</label>
             <textarea id="addr-line" required rows={2} autoComplete="street-address" value={addr.addressLine}
-              onChange={(e) => setAddr({ ...addr, addressLine: e.target.value })} className={inputCls}
+              onChange={(e) => setAddr({ ...addr, addressLine: e.target.value })} className={textareaCls}
               placeholder="House, road, area" />
           </div>
           <div className="flex flex-wrap gap-2">
@@ -237,15 +260,15 @@ export function AccountPanel() {
       <h2 className="mt-10 font-bold">Profile</h2>
       <form onSubmit={saveProfile} className="mt-3 grid max-w-md gap-3">
         <div>
-          <label htmlFor="profile-name" className="block text-sm font-medium">Name</label>
+          <label htmlFor="profile-name" className={labelCls}>Name</label>
           <input id="profile-name" autoComplete="name" value={profileName} placeholder={session.user.name}
             onChange={(e) => setProfileName(e.target.value)} className={inputCls} />
         </div>
         <div>
-          <label htmlFor="profile-email" className="block text-sm font-medium">Email</label>
+          <label htmlFor="profile-email" className={labelCls}>Email</label>
           <input id="profile-email" value={session.user.email} disabled className={inputCls} />
         </div>
-        {profileMsg ? <p role="status" className="text-sm font-medium">{profileMsg}</p> : null}
+        {profileMsg ? <p role="status" className={alertCls("info", "font-medium")}>{profileMsg}</p> : null}
         <button disabled={!profileName.trim()} className={buttonClasses("primary", "justify-self-start")}>Save profile</button>
       </form>
       <p className="mt-8 text-sm">

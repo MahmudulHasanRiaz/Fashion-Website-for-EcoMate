@@ -1,2 +1,2 @@
-import { PageSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <PageSkeleton label="Loading admin" />; }
+import { AdminSkeleton } from "@/components/admin/list-ui";
+export default function Loading() { return <AdminSkeleton label="Loading admin" />; }

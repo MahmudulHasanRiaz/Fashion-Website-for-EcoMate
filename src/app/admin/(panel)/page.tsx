@@ -11,8 +11,7 @@ import { ORDER_STATUS_LABELS } from "@/commerce/order-status";
 import { dhakaDayStart, REVENUE_EXCLUDED_STATUSES } from "@/commerce/report";
 import { DemoBanner, DemoDataButton } from "@/components/admin/DemoDataButton";
 import { requireStaff } from "@/server/auth/session";
-import { Badge, Card, PageHeader } from "@/components/admin/ui";
-import { buttonClasses } from "@/components/ui/classes";
+import { AdminAlert, Badge, Card, PageHeader, adminButtonClasses } from "@/components/admin/ui";
 import { headers } from "next/headers";
 import { TRUST_PROXY_WARNING, forwardedHeadersUntrusted } from "@/server/rate-limit";
 import { APP_VERSION } from "@/server/version";
@@ -81,21 +80,19 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   return (
     <div>
       <PageHeader title="Dashboard" />
-      <p className="mb-3 text-xs text-muted-foreground">Store software version {APP_VERSION}</p>
-      {proxyWarning && (
-        <p role="alert" className="mb-4 rounded-md border border-warning bg-warning-surface px-3 py-2 text-sm font-medium">{TRUST_PROXY_WARNING}</p>
-      )}
+      <p className="-mt-2 mb-3 text-xs text-muted-foreground tabular-nums">Store software version {APP_VERSION}</p>
+      {proxyWarning && <AdminAlert tone="warning">{TRUST_PROXY_WARNING}</AdminAlert>}
       {ownerNeeds2fa && (
-        <p role="alert" className="mb-4 rounded-md border border-warning bg-warning-surface px-3 py-2 text-sm font-medium">
+        <AdminAlert tone="warning">
           Your Owner account has no two-factor authentication. <Link href="/admin/users" className="font-bold underline">Enable 2FA</Link> to protect payments and secrets.
-        </p>
+        </AdminAlert>
       )}
       <DemoBanner demo={demo} />
       {doneCount < steps.length && (
-        <section className="mb-5 rounded-xl border border-border bg-surface-raised p-5 shadow-sm" aria-label="Store setup checklist">
+        <section className="mb-4 rounded-lg border border-border bg-surface-raised p-4 shadow-sm sm:p-5" aria-label="Store setup checklist">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold">Finish setting up your store</h2>
-            <Badge tone={doneCount === steps.length ? "success" : "warning"}>{doneCount} of {steps.length} done</Badge>
+            <Badge tone={doneCount === steps.length ? "success" : "warning"}><span className="tabular-nums">{doneCount} of {steps.length} done</span></Badge>
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface" role="progressbar"
             aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={steps.length} aria-label="Setup progress">
@@ -121,7 +118,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
           </ul>
           {totalProducts === 0 && (
             <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-4">
-              <Link href="/admin/products/new" className={buttonClasses("primary")}>Add a product</Link>
+              <Link href="/admin/products/new" className={adminButtonClasses("primary")}>Add a product</Link>
               {isOwner && <DemoDataButton returnTo="/admin" />}
               <p className="text-xs text-muted-foreground">Demo data never overwrites your own data and can be removed in one click.</p>
             </div>
@@ -131,15 +128,15 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
       {totalProducts > 0 && demoProducts === 0 && isOwner && doneCount === steps.length && (
         <div className="mb-5"><DemoDataButton returnTo="/admin" /></div>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
         {cards.map((card) => (
           <Link key={card.label} href={card.href}
-            className="rounded-xl border border-border bg-surface-raised p-4 shadow-sm transition-colors duration-(--motion-fast) hover:border-border-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              {card.label}
+            className="rounded-lg border border-border bg-surface-raised p-3 shadow-sm transition-colors duration-(--motion-fast) hover:border-border-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring sm:p-4">
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground sm:text-sm">
+              <span className="truncate">{card.label}</span>
               {card.attention && <span aria-label="needs attention" className="h-2 w-2 shrink-0 rounded-full bg-accent" />}
             </p>
-            <p className="mt-1 truncate text-2xl font-bold">{card.value}</p>
+            <p className="mt-1 truncate text-xl font-bold tabular-nums sm:text-2xl">{card.value}</p>
           </Link>
         ))}
       </div>
@@ -150,11 +147,11 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
               {recentOrders.map((o) => (
                 <li key={o.id}>
                   <Link href={`/admin/orders/${o.number}`}
-                    className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-2 py-1.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-                    <span className="font-semibold">#{o.number}</span>
+                    className="flex min-h-11 items-center gap-x-2.5 rounded-md px-2 py-1.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                    <span className="shrink-0 font-semibold tabular-nums">#{o.number}</span>
                     <span className="min-w-0 flex-1 truncate text-muted-foreground">{o.customerName}</span>
-                    <Badge>{ORDER_STATUS_LABELS[o.status as keyof typeof ORDER_STATUS_LABELS] ?? o.status}</Badge>
-                    <span className="font-semibold">{formatMoney(o.total, config.currency.symbol)}</span>
+                    <span className="hidden shrink-0 min-[420px]:inline-flex"><Badge>{ORDER_STATUS_LABELS[o.status as keyof typeof ORDER_STATUS_LABELS] ?? o.status}</Badge></span>
+                    <span className="shrink-0 font-semibold tabular-nums">{formatMoney(o.total, config.currency.symbol)}</span>
                   </Link>
                 </li>
               ))}
@@ -168,10 +165,10 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
               {recentProducts.map((p) => (
                 <li key={p.id}>
                   <Link href={`/admin/products/${p.id}`}
-                    className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-2 py-1.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
+                    className="flex min-h-11 items-center gap-x-2.5 rounded-md px-2 py-1.5 hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
                     <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
-                    <Badge tone={p.status === "published" ? "success" : "neutral"}>{p.status}</Badge>
-                    <span className="font-semibold">{formatMoney(p.price, config.currency.symbol)}</span>
+                    <span className="shrink-0"><Badge tone={p.status === "published" ? "success" : "neutral"}>{p.status}</Badge></span>
+                    <span className="shrink-0 font-semibold tabular-nums">{formatMoney(p.price, config.currency.symbol)}</span>
                   </Link>
                 </li>
               ))}

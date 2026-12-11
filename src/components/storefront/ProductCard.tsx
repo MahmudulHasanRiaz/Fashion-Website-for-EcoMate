@@ -8,6 +8,7 @@ import { useCart } from "@/features/cart/CartProvider";
 import { canQuickAdd } from "@/features/catalog/variant-selection";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
+import { sortVariantsBySize } from "./size-order";
 /** Redesigned clean product card (Boss: ASOS mobile card rejected — clearer price/discount, no clutter). */
 interface SheetVariant { id: string; sku: string; size: string | null; colour: string | null; price: number; inStock: boolean }
 export function ProductCard({ product, layout = "grid" }: { product: ProductSummary; layout?: "grid" | "list" }) {
@@ -17,7 +18,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
   useEffect(() => {
     if (!sheetOpen || sheetVariants) return;
     fetch(`/api/products/${product.slug}/variants`).then((r) => r.json())
-      .then((d: { variants?: SheetVariant[] }) => setSheetVariants(d.variants ?? []))
+      .then((d: { variants?: SheetVariant[] }) => setSheetVariants(sortVariantsBySize(d.variants ?? [])))
       .catch(() => setSheetVariants([]));
   }, [sheetOpen, sheetVariants, product.slug]);
   const sheet = sheetOpen ? (
@@ -31,7 +32,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
           </div>
           <button aria-label="Close" onClick={() => setSheetOpen(false)}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-            <X size={19} />
+            <X size={18} />
           </button>
         </div>
         <p className="mt-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">Select size / colour</p>
@@ -45,6 +46,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
                 image: product.image, qty: 1 }, e.currentTarget); setSheetOpen(false); }}
               className="min-h-11 rounded-md border border-border-strong px-2 text-sm font-semibold hover:border-brand hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40 disabled:line-through">
               {[v.size, v.colour].filter(Boolean).join(" / ") || "Default"}
+              {v.price !== product.price ? <span className="block text-xs font-normal tabular-nums text-muted-foreground">{formatMoney(v.price as typeof product.price)}</span> : null}
             </button>
           ))}
         </div>
@@ -55,7 +57,11 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
     </div>
   ) : null;
   const toast = useToast();
-  const off = discountPercent(product.price, product.compareAtPrice);
+  // Single-variant quick-add adds the default variant: show ITS price, not a
+  // possibly different base price (default-variant mismatch).
+  const displayPrice = canQuickAdd(product.variantCount) && product.defaultVariantPrice
+    ? product.defaultVariantPrice : product.price;
+  const off = discountPercent(displayPrice, product.compareAtPrice);
   const wished = wishlist.includes(product.id);
   const quickAdd = product.inStock && product.defaultVariantId && canQuickAdd(product.variantCount) ? (
     <button aria-label={`Quick add ${product.name}`} onClick={(e) => add({
@@ -85,12 +91,12 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
           {off ? <Badge tone="accent" className="absolute left-1.5 top-1.5">-{off}%</Badge> : null}
         </Link>
         <div className="min-w-0 flex-1">
-          <Link href={`/product/${product.slug}`} className="flex min-h-11 items-center font-medium hover:text-brand hover:underline">
+          <Link href={`/product/${product.slug}`} className="block py-0.5 font-medium leading-snug hover:text-brand hover:underline">
             <span className="line-clamp-2">{product.name}</span>
           </Link>
           <p className="text-xs text-muted-foreground">{product.category ?? ""}</p>
-          <p className="mt-1.5 flex flex-wrap items-baseline gap-2">
-            <span className="text-lg font-bold">{formatMoney(product.price)}</span>
+          <p className="mt-1 flex flex-wrap items-baseline gap-2 tabular-nums">
+            <span className="text-lg font-bold">{formatMoney(displayPrice)}</span>
             {product.compareAtPrice ? <span className="text-sm text-muted-foreground line-through">{formatMoney(product.compareAtPrice)}</span> : null}
             <span className={`text-xs font-semibold ${product.inStock ? "text-success" : "text-danger"}`}>{product.inStock ? "In stock" : "Out of stock"}</span>
           </p>
@@ -117,7 +123,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
         {off ? <Badge tone="accent" className="absolute left-2 top-2">-{off}%</Badge> : null}
         {!product.inStock ? <span className="absolute inset-x-0 bottom-0 bg-black/70 py-1 text-center text-xs font-semibold text-white">Out of stock</span> : null}
         <button aria-label={wished ? "Remove from wishlist" : "Add to wishlist"} aria-pressed={wished} onClick={() => { toggleWishlist(product.id); toast(wished ? "Removed from wishlist" : "Saved to wishlist", "info"); }}
-          className="absolute right-1 top-1 grid min-h-11 min-w-11 place-items-center rounded-full bg-background/90 shadow-sm transition-[background-color,transform] duration-(--motion-fast) hover:bg-background active:scale-95 motion-reduce:transform-none">
+          className="absolute right-2 top-2 grid min-h-11 min-w-11 place-items-center rounded-full bg-background/90 transition-[background-color,transform] duration-(--motion-fast) hover:bg-background active:scale-95 motion-reduce:transform-none">
           <Heart size={16} className={wished ? "fill-accent text-accent" : ""} />
         </button>
         {product.inStock && product.defaultVariantId && canQuickAdd(product.variantCount) ? (
@@ -127,16 +133,16 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
             size: product.defaultVariantSize ?? null, colour: product.defaultVariantColour ?? null,
             price: product.defaultVariantPrice ?? product.price, image: product.image, qty: 1,
           }, e.currentTarget)}
-            className="absolute bottom-1 right-1 grid min-h-11 min-w-11 place-items-center rounded-full bg-brand text-brand-foreground transition-colors duration-(--motion-fast) hover:bg-brand-hover active:bg-brand-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Plus size={16} /></button>
+            className="absolute bottom-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-full bg-brand text-brand-foreground transition-colors duration-(--motion-fast) hover:bg-brand-hover active:bg-brand-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Plus size={16} /></button>
         ) : product.inStock ? (
           <button onClick={() => setSheetOpen(true)} aria-label={`Choose options for ${product.name}`}
-            className="absolute bottom-1 right-1 grid min-h-11 min-w-11 place-items-center rounded-md bg-brand text-brand-foreground transition-colors duration-(--motion-fast) hover:bg-brand-hover active:bg-brand-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Plus size={16} /></button>
+            className="absolute bottom-2 right-2 grid min-h-11 min-w-11 place-items-center rounded-md bg-brand text-brand-foreground transition-colors duration-(--motion-fast) hover:bg-brand-hover active:bg-brand-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"><Plus size={16} /></button>
         ) : null}
       </div>
       <div className="pt-1.5">
         <Link href={`/product/${product.slug}`} className="block py-0.5 text-sm font-medium leading-snug hover:text-brand hover:underline"><span className="line-clamp-1">{product.name}</span></Link>
         <p className="mt-1 flex flex-wrap items-baseline gap-2 text-sm tabular-nums">
-          <span className="font-bold">{formatMoney(product.price)}</span>
+          <span className="font-bold">{formatMoney(displayPrice)}</span>
           {product.compareAtPrice ? <span className="text-muted-foreground line-through">{formatMoney(product.compareAtPrice)}</span> : null}
         </p>
       </div>

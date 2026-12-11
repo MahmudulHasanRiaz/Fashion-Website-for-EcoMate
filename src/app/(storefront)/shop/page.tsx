@@ -1,11 +1,15 @@
 import Link from "next/link";
-import { LayoutGrid, List, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutGrid, List, X } from "lucide-react";
 import { ArchiveFilters } from "@/components/storefront/ArchiveFilters";
-import { ShopFilters } from "@/components/storefront/ShopFilters";
+import { AutoSubmitSelect, ShopFilters } from "@/components/storefront/ShopFilters";
+import {
+  breadcrumbCls, breadcrumbCurrentCls, breadcrumbLinkCls, chipCls, containerWide,
+  filterChipCls, pageNumCls, pageNumCurrentCls, paginationCls,
+} from "@/components/storefront/recipes";
 import { ProductCard } from "@/components/storefront/ProductCard";
 import type { Metadata } from "next";
 import { brandFacets, categoryTree, listProducts, priceRange, publishedProductCount, SORT_MODES, tagFacets, type SortMode } from "@/server/catalog/queries";
-import { buttonClasses, inputCls } from "@/components/ui/classes";
+import { buttonClasses } from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
 import { activeFilterChips, paginationWindow, parsePriceRange } from "@/features/shop/filter-params";
 import { formatMoney } from "@/lib/money";
@@ -71,34 +75,63 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
       <input key={`${k}-${i}`} type="hidden" name={k} value={x} />
     )));
   const viewBtn = (active: boolean) =>
-    `grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-brand text-brand-foreground" : "hover:bg-surface"}`;
+    `grid h-10 w-10 place-items-center rounded-sm focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-brand text-brand-foreground" : "hover:bg-surface-hover"}`;
+  // Lateral category movement without going back to the drawer (ASOS):
+  // children of the active category, or siblings when a child is active.
+  const chipCategories = activeCategory
+    ? (categories.some((c) => c.parentId === activeCategory.id)
+        ? categories.filter((c) => c.parentId === activeCategory.id)
+        : parentCategory
+          ? categories.filter((c) => c.parentId === parentCategory.id)
+          : [])
+    : [];
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center text-sm text-muted-foreground">
-        <Link href="/" className="flex min-h-11 items-center hover:underline">Home</Link>
+    <div className={`${containerWide} py-4 sm:py-6`}>
+      <nav aria-label="Breadcrumb" className={breadcrumbCls}>
+        <Link href="/" className={breadcrumbLinkCls}>Home</Link>
         <span aria-hidden className="mx-1">/</span>
         {activeCategory ? (
           <>
-            <Link href="/shop" className="flex min-h-11 items-center hover:underline">Shop</Link>
+            <Link href="/shop" className={breadcrumbLinkCls}>Shop</Link>
             {parentCategory && (
               <>
                 <span aria-hidden className="mx-1">/</span>
-                <Link href={`/shop?category=${parentCategory.slug}`} className="flex min-h-11 items-center hover:underline">{parentCategory.name}</Link>
+                <Link href={`/shop?category=${parentCategory.slug}`} className={breadcrumbLinkCls}>{parentCategory.name}</Link>
               </>
             )}
             <span aria-hidden className="mx-1">/</span>
-            <span aria-current="page" className="font-medium text-foreground">{activeCategory.name}</span>
+            <span aria-current="page" className={breadcrumbCurrentCls}>{activeCategory.name}</span>
           </>
         ) : (
-          <span aria-current="page" className="font-medium text-foreground">{heading}</span>
+          <span aria-current="page" className={breadcrumbCurrentCls}>{heading}</span>
         )}
       </nav>
-      <h1 className="font-bold">{heading}</h1>
-      <p className="mt-1 text-sm text-muted-foreground" role="status">
-        {storeEmpty ? "No products yet" : `${result.total} ${result.total === 1 ? "product" : "products"}`}
-        {price.adjusted ? " · Price range adjusted (min was above max)" : ""}
-      </p>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+        <h1 className="min-w-0 truncate font-bold">{heading}</h1>
+        <p className="text-sm tabular-nums text-muted-foreground" role="status">
+          {storeEmpty ? "No products yet" : `${result.total} ${result.total === 1 ? "product" : "products"}`}
+          {price.adjusted ? " · Price range adjusted (min was above max)" : ""}
+        </p>
+      </div>
+      {chipCategories.length > 0 && (
+        <nav aria-label="Sub-categories"
+          className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0 [&::-webkit-scrollbar]:hidden">
+          {parentCategory && activeCategory?.parentId ? (
+            <Link href={`/shop?category=${parentCategory.slug}`} className={chipCls(false)}>
+              All {parentCategory.name}
+            </Link>
+          ) : null}
+          {chipCategories.map((c) => (
+            <Link key={c.id} href={`/shop?category=${c.slug}`}
+              aria-current={activeCategory?.slug === c.slug ? "page" : undefined}
+              className={chipCls(activeCategory?.slug === c.slug)}>
+              {c.name}
+              <span className={`tabular-nums ${activeCategory?.slug === c.slug ? "opacity-80" : "text-muted-foreground"}`}>{c.count}</span>
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {storeEmpty ? (
         <div className="mt-8">
@@ -107,40 +140,43 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
             actionHref="/contact" actionLabel="Contact us" />
         </div>
       ) : (
-        <div className="mt-4 grid gap-x-8 gap-y-4 lg:grid-cols-[250px_1fr]">
-          {/* Filter panel renders once: drawer below lg, sticky sidebar above. */}
-          <ShopFilters activeCount={chips.length}>
-            <ArchiveFilters categories={categories} brands={brands} tags={tags} price={priceBounds} current={sp} />
-          </ShopFilters>
-          <div className="flex flex-wrap items-center gap-2 lg:col-start-2 lg:row-start-1">
-              <form method="get" action="/shop" className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none">
+        <div className="mt-3 grid gap-x-8 gap-y-4 lg:grid-cols-[250px_1fr]">
+          {/* Filter panel renders once: drawer below lg, sticky sidebar
+              above; toolbar (Filters + sort + view) sticks under header. */}
+          <ShopFilters activeCount={chips.length} toolbar={(
+            <>
+              <form method="get" action="/shop" className="flex min-w-0 flex-1 items-center gap-2">
                 {hiddenInputs(["sort", "page"])}
                 <label htmlFor="shop-sort" className="sr-only">Sort products</label>
-                <select id="shop-sort" name="sort" defaultValue={sort} className={`${inputCls} !w-auto min-w-0 flex-1 sm:flex-none`}>
+                {/* key: uncontrolled select must reset when sort changes via nav */}
+                <AutoSubmitSelect key={sort} id="shop-sort" name="sort" defaultValue={sort}>
                   {SORT_MODES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
-                <button className={buttonClasses("outline", "shrink-0")}>Sort</button>
+                </AutoSubmitSelect>
+                <noscript><button className={buttonClasses("outline", "shrink-0")}>Sort</button></noscript>
               </form>
-              <div className="ml-auto flex items-center gap-1 rounded-full border border-border p-0.5" role="group" aria-label="View">
+              <div className="ml-auto flex shrink-0 items-center gap-0.5 rounded-md bg-surface p-0.5" role="group" aria-label="View">
                 <Link href={hrefWith({ view: null, page: null })} aria-label="Grid view" aria-current={view === "grid" ? "true" : undefined} className={viewBtn(view === "grid")}>
-                  <LayoutGrid size={17} aria-hidden />
+                  <LayoutGrid size={16} aria-hidden />
                 </Link>
                 <Link href={hrefWith({ view: "list", page: null })} aria-label="List view" aria-current={view === "list" ? "true" : undefined} className={viewBtn(view === "list")}>
-                  <List size={17} aria-hidden />
+                  <List size={16} aria-hidden />
                 </Link>
               </div>
-          </div>
+            </>
+          )}>
+            <ArchiveFilters categories={categories} brands={brands} tags={tags} price={priceBounds} current={sp} />
+          </ShopFilters>
           <section className="min-w-0 lg:col-start-2 lg:row-start-2">
             {chips.length > 0 && (
-              <div className="mb-5 flex flex-wrap items-center gap-2" aria-label="Active filters">
-                <span className="text-sm font-semibold">{chips.length} active {chips.length === 1 ? "filter" : "filters"}:</span>
+              <div className="mb-4 flex flex-wrap items-center gap-2" aria-label="Active filters">
+                <span className="text-sm font-semibold tabular-nums">{chips.length} active {chips.length === 1 ? "filter" : "filters"}:</span>
                 {chips.map((chip) => (
                   <Link key={chip.key} href={chip.href} aria-label={`Remove filter ${chip.label}`}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-3.5 text-sm font-medium hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-ring">
+                    className={filterChipCls}>
                     {chip.label} <X size={14} aria-hidden />
                   </Link>
                 ))}
-                <Link href="/shop" className="inline-flex min-h-11 items-center px-2 text-sm font-semibold underline">Clear all</Link>
+                <Link href="/shop" className="inline-flex min-h-10 items-center px-2 text-sm font-semibold underline">Clear all</Link>
               </div>
             )}
             {result.items.length === 0 ? (
@@ -151,28 +187,29 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 actionHref={chips.length ? "/shop" : undefined}
                 actionLabel={chips.length ? "Clear all filters" : undefined} />
             ) : view === "grid" ? (
-              <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 xl:grid-cols-4 2xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 sm:gap-x-4 xl:grid-cols-4">
                 {result.items.map((p) => <ProductCard key={p.id} product={p} />)}
               </div>
             ) : (
-              <div className="grid gap-3 xl:grid-cols-2">
+              // True list: one full-width row per product at every breakpoint.
+              <div className="grid max-w-3xl">
                 {result.items.map((p) => <ProductCard key={p.id} product={p} layout="list" />)}
               </div>
             )}
             {result.pages > 1 && (
-              <nav className="mt-10 flex flex-wrap items-center justify-center gap-1.5 text-sm font-medium" aria-label="Pagination">
+              <nav className={paginationCls} aria-label="Pagination">
                 {result.page > 1
-                  ? <Link className={buttonClasses("outline")} href={hrefWith({ page: String(result.page - 1) })}>Previous</Link>
-                  : <span aria-disabled="true" className={`${buttonClasses("outline")} pointer-events-none opacity-40`}>Previous</span>}
+                  ? <Link className={buttonClasses("outline")} href={hrefWith({ page: String(result.page - 1) })} aria-label="Previous page"><ChevronLeft size={16} aria-hidden /><span className="hidden sm:inline">Previous</span></Link>
+                  : <span aria-disabled="true" className={`${buttonClasses("outline")} pointer-events-none opacity-40`}><ChevronLeft size={16} aria-hidden /><span className="hidden sm:inline">Previous</span></span>}
                 {paginationWindow(result.page, result.pages).map((n, i) => n === "…"
                   ? <span key={`e${i}`} aria-hidden className="px-1 text-muted-foreground">…</span>
                   : n === result.page
-                    ? <span key={n} aria-current="page" className="grid min-h-11 min-w-11 place-items-center rounded-full bg-brand font-bold text-brand-foreground">{n}</span>
+                    ? <span key={n} aria-current="page" className={pageNumCurrentCls}>{n}</span>
                     : <Link key={n} href={hrefWith({ page: String(n) })} aria-label={`Page ${n}`}
-                        className="grid min-h-11 min-w-11 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">{n}</Link>)}
+                        className={pageNumCls}>{n}</Link>)}
                 {result.page < result.pages
-                  ? <Link className={buttonClasses("outline")} href={hrefWith({ page: String(result.page + 1) })}>Next</Link>
-                  : <span aria-disabled="true" className={`${buttonClasses("outline")} pointer-events-none opacity-40`}>Next</span>}
+                  ? <Link className={buttonClasses("outline")} href={hrefWith({ page: String(result.page + 1) })} aria-label="Next page"><span className="hidden sm:inline">Next</span><ChevronRight size={16} aria-hidden /></Link>
+                  : <span aria-disabled="true" className={`${buttonClasses("outline")} pointer-events-none opacity-40`}><span className="hidden sm:inline">Next</span><ChevronRight size={16} aria-hidden /></span>}
               </nav>
             )}
           </section>

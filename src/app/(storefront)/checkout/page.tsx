@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { CheckoutForm, type GatewayOption } from "@/components/storefront/CheckoutForm";
 import { loadStoreConfig } from "@/server/settings/load";
 import { getDb, isDbConfigured } from "@/server/db";
+import { containerWide } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Checkout" };
 export default async function CheckoutPage() {
@@ -16,7 +17,7 @@ export default async function CheckoutPage() {
     }));
   }
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className={`${containerWide} py-4 sm:py-6`}>
       <h1 className="mb-6 font-bold">Checkout</h1>
       <CheckoutForm shipping={config.shipping} codEnabled={config.codEnabled} gateways={gateways} />
     </div>

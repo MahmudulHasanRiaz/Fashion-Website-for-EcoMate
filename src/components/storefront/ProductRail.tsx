@@ -19,7 +19,7 @@ export function ProductRail({ products, label }: { products: ProductSummary[]; l
         <button aria-label={`Scroll ${label} forward`} onClick={() => scrollBy(1)} className={btn}><ChevronRight size={18} /></button>
       </div>
       <div ref={trackRef} role="region" aria-label={label}
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:gap-4 [&::-webkit-scrollbar]:hidden">
+        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
         {products.map((p) => (
           <div key={p.id} className="w-[40vw] max-w-56 shrink-0 snap-start sm:w-52 lg:w-60">
             <ProductCard product={p} />

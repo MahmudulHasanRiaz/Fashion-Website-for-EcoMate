@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { inputCls as sharedInputCls } from "@/components/ui/classes";
+import { inputCls, labelCls } from "@/components/ui/classes";
+import { alertCls, containerNarrow } from "@/components/storefront/recipes";
 import { SubmitButton } from "@/components/ui/button";
 import { getOrder } from "@/server/orders/queries";
 import { createOrderAccessToken } from "@/server/orders/order-access";
@@ -13,19 +14,18 @@ export default async function TrackOrderPage({ searchParams }: { searchParams: P
     if (order) redirect(`/order/${encodeURIComponent(order.number)}?t=${createOrderAccessToken(order.number, order.phone)}`);
     redirect("/orders?error=not-found");
   }
-  const inputCls = `mt-1 ${sharedInputCls}`;
   return (
-    <div className="mx-auto max-w-md px-4 py-10">
+    <div className={`${containerNarrow} py-8 sm:py-10`}>
       <h1 className="font-bold">Track your order</h1>
       <p className="mt-1 text-sm text-muted-foreground">Enter your order number and mobile number.</p>
       {error ? (
-        <p role="alert" className="mt-4 rounded-xl bg-surface p-3 text-sm font-medium text-danger">
+        <p role="alert" className={alertCls("danger", "mt-4 font-medium")}>
           We could not find that order. Check the order number and mobile number, then try again.
         </p>
       ) : null}
       <form method="post" action="/api/order-access" className="mt-6 space-y-4">
-        <label className="block text-sm font-medium">Order number<input aria-label="FS-XXXXXX" name="number" required autoComplete="off" placeholder="FS-XXXXXX" className={inputCls} /></label>
-        <label className="block text-sm font-medium">Mobile number<input name="phone" required type="tel" autoComplete="tel" placeholder="01XXXXXXXXX" inputMode="tel" className={inputCls} /></label>
+        <div><label htmlFor="track-number" className={labelCls}>Order number</label><input id="track-number" name="number" required autoComplete="off" placeholder="FS-XXXXXX" className={inputCls} /></div>
+        <div><label htmlFor="track-phone" className={labelCls}>Mobile number</label><input id="track-phone" name="phone" required type="tel" autoComplete="tel" placeholder="01XXXXXXXXX" inputMode="tel" className={inputCls} /></div>
         <SubmitButton pendingLabel="Working...">Track order</SubmitButton>
       </form>
     </div>

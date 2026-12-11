@@ -10,7 +10,7 @@ export const metadata = { title: "Products" };
 import { loadStoreConfig } from "@/server/settings/load";
 import { formatMoney } from "@/lib/money";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
-import { Badge, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, SearchableSelect, btnCls, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminAlert, AdminEmptyState, Badge, ConfirmButton, Field, PageHeader, SavedBanner, SearchableSelect, btnCls, filterBarCls, filterFieldCls, filterFieldSmCls, filterSearchCls, inputCls, selectCls, tableCls, tableWrapCls, tdCls, tdNumCls, thCls, thNumCls, trCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, MobileCard, Pagination, ResultsSummary } from "@/components/admin/list-ui";
 
 export const dynamic = "force-dynamic";
@@ -68,44 +68,46 @@ export default async function ProductsPage({ searchParams }: {
       <SavedBanner saved={saved} />
       <DemoBanner demo={demo} />
       {error === "price-needed" && (
-        <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">
+        <AdminAlert tone="danger">
           Product saved as draft: a published product needs a price above ৳0. Set a price, then publish.
-        </p>
+        </AdminAlert>
       )}
       {error === "synced-readonly" && (
-        <p role="alert" className="mb-4 rounded-md border border-warning bg-warning-surface px-3 py-2 text-sm font-medium">
+        <AdminAlert tone="warning">
           This product is synced from EcoMate and is managed there. It stays sellable in this store.
-        </p>
+        </AdminAlert>
       )}
-      <form className="mb-4 flex flex-wrap items-end gap-2" role="search">
-        <Field label="Search" className="min-w-44 flex-1 sm:max-w-xs">
+      <form className={filterBarCls} role="search">
+        <Field label="Search" className={filterSearchCls}>
           <input autoComplete="off" name="q" defaultValue={q} placeholder="Name or SKU" className={inputCls} />
         </Field>
-        <Field label="Status" className="w-36">
-          <select name="status" defaultValue={status} className={inputCls}>
+        <SubmitButton admin variant="outline">Filter</SubmitButton>
+        <Field label="Status" className={filterFieldSmCls}>
+          <select name="status" defaultValue={status} className={selectCls}>
             <option value="">All status</option><option value="published">Published</option><option value="draft">Draft</option>
           </select>
         </Field>
-        <Field label="Category" className="w-44">
+        <Field label="Category" className={filterFieldCls}>
           <SearchableSelect name="category" defaultValue={category} placeholder="All categories"
             options={cats.map((c) => ({ value: c.id, label: c.name }))} />
         </Field>
-        <Field label="Stock" className="w-36">
-          <select name="stock" defaultValue={stock} className={inputCls}>
+        <Field label="Stock" className={filterFieldSmCls}>
+          <select name="stock" defaultValue={stock} className={selectCls}>
             <option value="">All stock</option><option value="in">In stock</option><option value="out">Out of stock</option>
           </select>
         </Field>
-        <SubmitButton admin variant="outline">Filter</SubmitButton>
-        <ClearFilters href="/admin/products" active={filtersActive} />
       </form>
-      <div className="mb-3"><ResultsSummary page={page} total={total} noun="products" /></div>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <ResultsSummary page={page} total={total} noun="products" />
+        <ClearFilters href="/admin/products" active={filtersActive} />
+      </div>
       {rows.length === 0 ? (
         filtersActive ? (
-          <EmptyState title="No products match these filters"
+          <AdminEmptyState title="No products match these filters"
             body="Try a different search, or clear the filters to see every product."
             actionHref="/admin/products" actionLabel="Clear filters" />
         ) : (
-          <EmptyState title="No products yet"
+          <AdminEmptyState title="No products yet"
             body={isOwner
               ? "Create your first product, or add demo data to preview the store with sample products."
               : "Create your first product to start selling."}
@@ -114,43 +116,44 @@ export default async function ProductsPage({ searchParams }: {
       ) : (
         <>
           {/* Mobile: card rows — every field and action reachable at 360px. */}
-          <div className="grid gap-3 md:hidden">
+          <div className="grid gap-2 md:hidden">
             {rows.map((p) => (
               <MobileCard key={p.id}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <Link href={`/admin/products/${p.id}`} className="font-semibold hover:underline">{p.name}</Link>
+                    <Link href={`/admin/products/${p.id}`} className="block truncate font-semibold hover:underline" title={p.name}>{p.name}</Link>
                     <p className="truncate text-xs text-muted-foreground">
                       {p.sku}{p.isDemo ? " · demo" : ""}{p.source === "ecomate" ? " · EcoMate" : ""}
                       {p.categoryId ? ` · ${catName.get(p.categoryId) ?? ""}` : ""}
                     </p>
                   </div>
-                  <p className="shrink-0 font-bold">{formatMoney(p.price, config.currency.symbol)}</p>
+                  <p className="shrink-0 font-bold tabular-nums">{formatMoney(p.price, config.currency.symbol)}</p>
                 </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
+                <div className="mt-2 flex flex-wrap items-center gap-2">
                   {statusBadge(p)}{stockBadge(p)}
                   <span className="ml-auto">{deleteAction(p)}</span>
                 </div>
               </MobileCard>
             ))}
           </div>
-          <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
-            <table className="w-full min-w-[640px] text-sm">
-              <thead><tr className="border-b border-border bg-surface text-left">
-                <th scope="col" className="p-3">Product</th><th scope="col" className="p-3">Category</th>
-                <th scope="col" className="p-3">Price</th><th scope="col" className="p-3">Stock</th>
-                <th scope="col" className="p-3">Status</th><th scope="col" className="p-3"><span className="sr-only">Actions</span></th>
+          <div className={tableWrapCls}>
+            <table className={tableCls}>
+              <colgroup><col /><col className="w-[18%]" /><col className="w-[13%]" /><col className="w-[13%]" /><col className="w-[12%]" /><col className="w-24" /></colgroup>
+              <thead><tr className="border-b border-border bg-surface">
+                <th scope="col" className={thCls}>Product</th><th scope="col" className={thCls}>Category</th>
+                <th scope="col" className={thNumCls}>Price</th><th scope="col" className={thCls}>Stock</th>
+                <th scope="col" className={thCls}>Status</th><th scope="col" className={thCls}><span className="sr-only">Actions</span></th>
               </tr></thead>
               <tbody>
                 {rows.map((p) => (
-                  <tr key={p.id} className="border-b border-border last:border-0">
-                    <td className="p-3"><Link href={`/admin/products/${p.id}`} className="font-semibold hover:underline">{p.name}</Link>
-                      <span className="block text-xs text-muted-foreground">{p.sku}{p.isDemo ? " · demo" : ""}{p.source === "ecomate" ? " · EcoMate" : ""}</span></td>
-                    <td className="p-3">{p.categoryId ? catName.get(p.categoryId) ?? "—" : "—"}</td>
-                    <td className="p-3">{formatMoney(p.price, config.currency.symbol)}</td>
-                    <td className="p-3">{stockBadge(p)}</td>
-                    <td className="p-3">{statusBadge(p)}</td>
-                    <td className="p-3 text-right">{deleteAction(p)}</td>
+                  <tr key={p.id} className={trCls}>
+                    <td className={tdCls}><Link href={`/admin/products/${p.id}`} className="block truncate font-semibold hover:underline" title={p.name}>{p.name}</Link>
+                      <span className="block truncate text-xs text-muted-foreground">{p.sku}{p.isDemo ? " · demo" : ""}{p.source === "ecomate" ? " · EcoMate" : ""}</span></td>
+                    <td className={`${tdCls} truncate`}>{p.categoryId ? catName.get(p.categoryId) ?? "—" : "—"}</td>
+                    <td className={`${tdNumCls} font-semibold`}>{formatMoney(p.price, config.currency.symbol)}</td>
+                    <td className={tdCls}>{stockBadge(p)}</td>
+                    <td className={tdCls}>{statusBadge(p)}</td>
+                    <td className={`${tdCls} text-right`}>{deleteAction(p)}</td>
                   </tr>
                 ))}
               </tbody>

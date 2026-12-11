@@ -1,2 +1,2 @@
-import { FormSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <FormSkeleton label="Loading checkout" />; }
+import { CheckoutPageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <CheckoutPageSkeleton />; }

@@ -6,6 +6,7 @@ import { PRODUCT_GRID, type ProductSummary } from "@/features/catalog/types";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { buttonClasses } from "@/components/ui/classes";
+import { alertCls, containerWide } from "@/components/storefront/recipes";
 export default function WishlistPage() {
   const { wishlist } = useCart();
   const [items, setItems] = useState<ProductSummary[] | null>(null);
@@ -24,18 +25,23 @@ export default function WishlistPage() {
     return () => { cancelled = true; };
   }, [wishlist, retry]);
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className={`${containerWide} py-4 sm:py-6`}>
       <h1 className="font-bold">Wishlist</h1>
       {error ? (
-        <div className="mt-6 rounded-xl border border-danger bg-danger-surface p-5 text-sm" role="alert">
+        <div className={alertCls("danger", "mt-6 p-4 sm:p-5")} role="alert">
           <p className="font-semibold">Could not load your wishlist.</p>
           <p className="mt-1 text-muted-foreground">Your saved items are still on this device — check your connection and try again.</p>
           <button onClick={() => { setError(false); setItems(null); setRetry((n) => n + 1); }}
             className={buttonClasses("primary", "mt-3")}>Try again</button>
         </div>
       ) : items === null ? (
-        <div className={`mt-6 ${PRODUCT_GRID}`} aria-label="Loading wishlist">
-          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="product-image w-full" />)}
+        <div className={`mt-6 ${PRODUCT_GRID}`} role="status" aria-label="Loading wishlist">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i}>
+              <Skeleton className="product-image w-full rounded-lg" />
+              <div className="pt-1.5"><Skeleton className="h-5 w-3/4" /><Skeleton className="mt-1 h-5 w-1/3" /></div>
+            </div>
+          ))}
         </div>
       ) : items.length === 0 ? (
         <div className="mt-6">
@@ -44,7 +50,7 @@ export default function WishlistPage() {
         </div>
       ) : (
         <>
-          <p className="mt-1 text-sm text-muted-foreground">{items.length} saved {items.length === 1 ? "item" : "items"}</p>
+          <p className="mt-1 text-sm tabular-nums text-muted-foreground">{items.length} saved {items.length === 1 ? "item" : "items"}</p>
           <div className={`mt-4 ${PRODUCT_GRID}`}>{items.map((p) => <ProductCard key={p.id} product={p} />)}</div>
         </>
       )}

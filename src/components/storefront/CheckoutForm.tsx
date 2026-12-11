@@ -12,10 +12,12 @@ import { fetchJson } from "@/lib/fetch-json";
 import { SearchableField } from "./SearchableField";
 import { captureAttribution, track } from "./track";
 import { buttonClasses, inputCls as sharedInputCls, labelCls } from "@/components/ui/classes";
+import { EmptyState } from "@/components/ui/empty-state";
+import { alertCls, cardCls as panelCls, chipCls, containerWide, summaryCls, textareaCls } from "./recipes";
 
 export interface GatewayOption { id: string; name: string; accountNumber: string; accountType: string | null; instructions: string | null; }
 export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: ShippingConfig; codEnabled: boolean; gateways: GatewayOption[] }) {
-  const { items, subtotal, clear, reprice } = useCart();
+  const { items, subtotal, clear, reprice, hydrated } = useCart();
   const router = useRouter();
   const [name, setName] = useState(""); const [phone, setPhone] = useState("");
   const [district, setDistrict] = useState(""); const [thana, setThana] = useState("");
@@ -53,7 +55,7 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
   const fieldError = (field: CheckoutField) =>
     errors[field] ? <p id={`checkout-${field}-error`} role="alert" className="mt-1 text-sm font-medium text-danger">{errors[field]}</p> : null;
   const cardCls = (selected: boolean) =>
-    `flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm focus-within:outline-2 transition-colors duration-(--motion-fast) hover:border-ring focus-within:outline-2 focus-within:outline-ring ${selected ? "border-brand bg-surface font-medium ring-1 ring-brand" : "border-border-strong"}`;
+    `flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 text-sm tabular-nums transition-colors duration-(--motion-fast) hover:border-ring focus-within:outline-2 focus-within:outline-ring ${selected ? "border-brand bg-surface font-medium ring-1 ring-brand" : "border-border-strong"}`;
 
   const checkoutTracked = useRef(false);
   useEffect(() => {
@@ -174,18 +176,21 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
       setBusy(false);
     }
   }
-  if (items.length === 0) return (
-    <div className="py-16 text-center">
-      <p className="text-muted-foreground">Your bag is empty.</p>
-      <Link href="/shop" className={buttonClasses("primary", "mt-4")}>Start shopping</Link>
+  if (!hydrated) return (
+    <div className="space-y-3" role="status" aria-label="Loading checkout">
+      {[0, 1, 2].map((i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-surface" />)}
     </div>
+  );
+  if (items.length === 0) return (
+    <EmptyState title="Your bag is empty" body="Add something you love and it will show up here."
+      actionHref="/shop" actionLabel="Start shopping" />
   );
   const thanaOptions = district ? THANAS[district] : undefined;
   return (
     <form ref={formRef} onSubmit={submit} noValidate className="grid gap-6 pb-40 md:pb-28 lg:grid-cols-[1fr_380px] lg:gap-8 lg:pb-0">
       <div className="space-y-6">
         <section>
-          <h2 className="font-bold">Your details</h2>
+          <h2 className="text-lg font-bold">Your details</h2>
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="checkout-name" className={labelCls}>Name</label>
@@ -205,14 +210,14 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           </div>
         </section>
         <section>
-          <h2 className="font-bold">Delivery address</h2>
+          <h2 className="text-lg font-bold">Delivery address</h2>
           {shipping.mode === "options" && (
             <div className="mt-3 space-y-2">
               {shipping.options.map((o) => (
                 <label key={o.id} className={cardCls(optionId === o.id)}>
                   <input type="radio" name="shipping-option" checked={optionId === o.id} onChange={() => setOptionId(o.id)} className="h-5 w-5 shrink-0" />
-                  <span className="flex-1">{o.label}</span>
-                  {optionId === o.id ? <Check size={17} aria-hidden /> : null}
+                  <span className="min-w-0 flex-1">{o.label}</span>
+                  <span aria-hidden className="grid w-4 shrink-0 place-items-center">{optionId === o.id ? <Check size={16} /> : null}</span>
                   <span className="font-bold">{o.charge === 0 ? "Free" : formatMoney(o.charge)}</span>
                 </label>
               ))}
@@ -252,42 +257,42 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
             <textarea id="checkout-address" autoComplete="street-address" value={address}
               onChange={(e) => setAddress(e.target.value)} rows={2}
               aria-invalid={Boolean(errors.address)} aria-describedby={errors.address ? "checkout-address-error" : undefined}
-              className={inputCls("address")} placeholder="House, road, area" />
+              className={`${textareaCls} ${errors.address ? "border-danger ring-2 ring-danger/30" : ""}`} placeholder="House, road, area" />
             {fieldError("address")}
           </div>
         </section>
         <section>
-          <h2 className="font-bold">Payment</h2>
+          <h2 className="text-lg font-bold">Payment</h2>
           <div className="mt-3 space-y-2">
             {codEnabled && (
               <label className={cardCls(payment === "cod")}>
                 <input type="radio" name="payment" checked={payment === "cod"} onChange={() => setPayment("cod")} className="h-5 w-5 shrink-0" />
-                <span className="flex-1">Cash on delivery</span>
-                {payment === "cod" ? <Check size={17} aria-hidden /> : null}
+                <span className="min-w-0 flex-1">Cash on delivery</span>
+                <span aria-hidden className="grid w-4 shrink-0 place-items-center">{payment === "cod" ? <Check size={16} /> : null}</span>
               </label>
             )}
             {gateways.length > 0 && (
               <label className={cardCls(payment === "manual")}>
                 <input type="radio" name="payment" checked={payment === "manual"} onChange={() => setPayment("manual")} className="h-5 w-5 shrink-0" />
-                <span className="flex-1">Mobile banking (bKash / Nagad)</span>
-                {payment === "manual" ? <Check size={17} aria-hidden /> : null}
+                <span className="min-w-0 flex-1">Mobile banking (bKash / Nagad)</span>
+                <span aria-hidden className="grid w-4 shrink-0 place-items-center">{payment === "manual" ? <Check size={16} /> : null}</span>
               </label>
             )}
           </div>
           {fieldError("payment")}
           {payment === "manual" && gateway && (
-            <div className="mt-3 rounded-lg bg-surface p-4 text-sm">
+            <div className={`${panelCls} mt-3 text-sm`}>
               <div className="flex flex-wrap gap-2">
                 {gateways.map((g) => (
                   <button type="button" key={g.id} onClick={() => setGatewayId(g.id)} aria-pressed={gatewayId === g.id}
-                    className={`min-h-11 rounded-full border px-4 py-2 font-medium focus-visible:outline-2 focus-visible:outline-ring ${gatewayId === g.id ? "border-brand bg-brand text-brand-foreground" : "border-border"}`}>{g.name}</button>
+                    className={chipCls(gatewayId === g.id)}>{g.name}</button>
                 ))}
               </div>
-              <p className="mt-3">Send <span className="font-bold">{formatMoney(total)}</span> to {gateway.name} {gateway.accountType ?? ""} number</p>
+              <p className="mt-3 tabular-nums">Send <span className="font-bold">{formatMoney(total)}</span> to {gateway.name} {gateway.accountType ?? ""} number</p>
               <p className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="text-lg font-bold tracking-wide">{gateway.accountNumber}</span>
+                <span className="text-lg font-bold tracking-wide tabular-nums [overflow-wrap:anywhere]">{gateway.accountNumber}</span>
                 <button type="button" onClick={copyNumber}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-4 py-2 font-semibold focus-visible:outline-2 focus-visible:outline-ring">
+                  className={chipCls(false, "font-semibold")}>
                   {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
                   {copied ? "Copied" : "Copy number"}
                 </button>
@@ -313,8 +318,8 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           )}
         </section>
       </div>
-      <aside className="h-fit rounded-xl bg-surface p-5 text-sm lg:sticky lg:top-20">
-        <h2 className="font-bold">Order summary</h2>
+      <aside className={summaryCls} aria-label="Order summary">
+        <h2 className="text-lg font-bold">Order summary</h2>
         <ul className="mt-3 space-y-3">
           {items.map((i) => (
             <li key={i.variantId} className="flex items-center gap-3">
@@ -323,31 +328,31 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
                 : <span className="h-14 w-11 shrink-0 rounded-md bg-background" aria-hidden />}
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{i.name}</span>
-                <span className="block text-xs text-muted-foreground">
+                <span className="block text-xs tabular-nums text-muted-foreground">
                   {[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" · ") || i.sku} × {i.qty}
                 </span>
               </span>
-              <span className="font-medium">{formatMoney(i.price * i.qty)}</span>
+              <span className="shrink-0 font-medium tabular-nums">{formatMoney(i.price * i.qty)}</span>
             </li>
           ))}
         </ul>
         <div className="mt-4 flex gap-2">
           <input value={coupon} onChange={(e) => setCoupon(e.target.value)} placeholder="Coupon code" aria-label="Coupon code"
-            autoComplete="off" className="min-h-11 min-w-0 flex-1 rounded-md border border-border bg-background px-3 py-2 text-base uppercase outline-none focus-visible:outline-2 focus-visible:outline-ring" />
+            autoComplete="off" className={`${sharedInputCls} min-w-0 flex-1 uppercase`} />
           <button type="button" onClick={applyCoupon} disabled={couponBusy || !coupon.trim()}
-            className="min-h-11 rounded-full border border-border px-5 font-semibold focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50">
+            className={buttonClasses("outline", "shrink-0")}>
             {couponBusy ? "Applying..." : "Apply"}
           </button>
         </div>
         {couponMsg ? (
-          <p role="status" className={`mt-2 text-sm font-medium ${couponMsg.kind === "success" ? "text-success" : "text-danger"}`}>
+          <p role="status" className={alertCls(couponMsg.kind === "success" ? "success" : "danger", "mt-3 font-medium tabular-nums")}>
             {couponMsg.kind === "success" ? "✓ " : ""}{couponMsg.text}
           </p>
         ) : null}
         {cartNotice ? (
-          <p role="status" className="mt-3 rounded-md bg-warning-surface px-3 py-2 text-sm font-medium">{cartNotice}</p>
+          <p role="status" className={alertCls("warning", "mt-3 font-medium")}>{cartNotice}</p>
         ) : null}
-        <dl className="mt-4 space-y-1.5 border-t border-border pt-4">
+        <dl className="mt-4 space-y-1.5 border-t border-border pt-4 tabular-nums">
           <div className="flex justify-between"><dt>Subtotal</dt><dd className="font-medium">{formatMoney(subtotal)}</dd></div>
           {discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd className="font-medium">−{formatMoney(discount)}</dd></div>}
           <div className="flex justify-between"><dt>Delivery</dt>
@@ -355,8 +360,8 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
           <div className="flex justify-between border-t border-border pt-2 text-base font-bold">
             <dt>Total{deliveryKnown ? "" : " (before delivery)"}</dt><dd>{formatMoney(total)}</dd></div>
         </dl>
-        {error ? <p role="alert" className="mt-3 font-medium text-danger">{error}</p> : null}
-        <p className="mt-3 text-xs text-muted-foreground">
+        {error ? <p role="alert" className={alertCls("danger", "mt-3 font-medium")}>{error}</p> : null}
+        <p className="mt-3 text-xs leading-loose text-muted-foreground">
           By placing this order you agree to our{" "}
           <Link href="/pages/terms-and-conditions" className="font-medium underline">Terms and conditions</Link>,{" "}
           <Link href="/pages/privacy-policy" className="font-medium underline">Privacy policy</Link> and{" "}
@@ -368,16 +373,18 @@ export function CheckoutForm({ shipping, codEnabled, gateways }: { shipping: Shi
         <p className="mt-2 hidden text-center text-xs text-muted-foreground lg:block">Cash on delivery all over Bangladesh</p>
       </aside>
       {/* Mobile sticky total + CTA — always visible while filling the form. */}
-      <div className="fixed inset-x-0 bottom-(--bottom-nav-h) z-(--z-sticky) border-t border-border bg-background px-4 py-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
-        {error ? <p role="alert" className="mb-2 text-sm font-medium text-danger">{error}</p> : null}
-        <div className="mx-auto flex max-w-6xl items-center gap-3">
+      <div className="fixed inset-x-0 bottom-(--bottom-nav-h) z-(--z-sticky) border-t border-border bg-background py-3 md:bottom-0 md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden">
+        <div className={containerWide}>
+        {error ? <p role="alert" className={alertCls("danger", "mb-2 font-medium")}>{error}</p> : null}
+        <div className="flex items-center gap-3">
           <p className="min-w-0">
             <span className="block text-xs text-muted-foreground">Total{deliveryKnown ? "" : " (before delivery)"}</span>
-            <span className="block text-lg font-bold leading-tight">{formatMoney(total)}</span>
+            <span className="block text-lg font-bold leading-tight tabular-nums">{formatMoney(total)}</span>
           </p>
-          <button disabled={busy} className={buttonClasses("primary", "flex-1")}>
-            {busy ? "Placing order..." : "Place order"}
+          <button disabled={busy} className={buttonClasses("primary", "min-w-0 flex-1")}>
+            <span className="truncate">{busy ? "Placing order..." : "Place order"}</span>
           </button>
+        </div>
         </div>
       </div>
     </form>

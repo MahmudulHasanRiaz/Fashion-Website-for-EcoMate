@@ -3,8 +3,9 @@ import { getDb } from "@/server/db";
 import { categories, coupons, products, reviews, sizeCharts } from "@/server/db/schema";
 import { deleteCoupon, deleteSizeChart, moderateReview, saveCoupon, saveSizeChart } from "@/server/admin/actions";
 import { ADMIN_PER_PAGE, clampPage, parsePage } from "@/lib/admin-list";
-import { Badge, Card, ConfirmButton, EmptyState, Field, PageHeader, SavedBanner, SearchableSelect, inputCls, SubmitButton } from "@/components/admin/ui";
+import { AdminAlert, AdminEmptyState, Badge, Card, ConfirmButton, Field, PageHeader, SavedBanner, SearchableSelect, checkboxCls, checkboxRowCls, filterBarCls, inputCls, selectCls, textareaCls, SubmitButton } from "@/components/admin/ui";
 import { ClearFilters, MobileCard, Pagination, ResultsSummary, RowEditor } from "@/components/admin/list-ui";
+import { MediaPicker } from "@/components/admin/MediaPicker";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Marketing" };
 
@@ -18,38 +19,38 @@ function CouponFields({ coupon }: { coupon?: typeof coupons.$inferSelect }) {
             placeholder="EID10" className={`${inputCls} uppercase`} />
         </Field>
         <Field label="Type">
-          <select name="type" defaultValue={coupon?.type ?? "percent"} className={inputCls}>
+          <select name="type" defaultValue={coupon?.type ?? "percent"} className={selectCls}>
             <option value="percent">Percent (%)</option><option value="fixed">Fixed amount (৳)</option>
           </select>
         </Field>
         <Field label="Value" required hint="Percent coupons: 1–100. Fixed coupons: amount in taka.">
           <input name="value" type="number" required min="0.01" step="0.01" inputMode="decimal"
             defaultValue={coupon ? (coupon.type === "fixed" ? coupon.value / 100 : coupon.value) : ""}
-            className={inputCls} />
+            className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label="Minimum subtotal (৳)">
           <input name="minSubtotal" type="number" min="0" step="0.01" inputMode="decimal"
-            defaultValue={coupon && coupon.minSubtotal ? coupon.minSubtotal / 100 : ""} className={inputCls} />
+            defaultValue={coupon && coupon.minSubtotal ? coupon.minSubtotal / 100 : ""} className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label="Maximum discount (৳, optional)">
           <input name="maxDiscount" type="number" min="0" step="0.01" inputMode="decimal"
-            defaultValue={coupon?.maxDiscount ? coupon.maxDiscount / 100 : ""} className={inputCls} />
+            defaultValue={coupon?.maxDiscount ? coupon.maxDiscount / 100 : ""} className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label="Usage limit (optional)">
           <input name="usageLimit" type="number" min="1" step="1" inputMode="numeric"
-            defaultValue={coupon?.usageLimit ?? ""} className={inputCls} />
+            defaultValue={coupon?.usageLimit ?? ""} className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label="Starts (optional)">
           <input name="startsAt" type="datetime-local"
-            defaultValue={coupon?.startsAt ? new Date(coupon.startsAt).toISOString().slice(0, 16) : ""} className={inputCls} />
+            defaultValue={coupon?.startsAt ? new Date(coupon.startsAt).toISOString().slice(0, 16) : ""} className={`${inputCls} tabular-nums`} />
         </Field>
         <Field label="Ends (optional)">
           <input name="endsAt" type="datetime-local"
-            defaultValue={coupon?.endsAt ? new Date(coupon.endsAt).toISOString().slice(0, 16) : ""} className={inputCls} />
+            defaultValue={coupon?.endsAt ? new Date(coupon.endsAt).toISOString().slice(0, 16) : ""} className={`${inputCls} tabular-nums`} />
         </Field>
       </div>
-      <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-        <input type="checkbox" name="active" defaultChecked={coupon?.active ?? true} className="h-5 w-5" /> Active
+      <label className={checkboxRowCls}>
+        <input type="checkbox" name="active" defaultChecked={coupon?.active ?? true} className={checkboxCls} /> Active
       </label>
       <div><SubmitButton admin>{coupon ? "Save coupon" : "Add coupon"}</SubmitButton></div>
     </form>
@@ -82,12 +83,10 @@ export default async function MarketingPage({ searchParams }: {
   return (
     <div>
       <PageHeader title="Marketing" /><SavedBanner saved={saved} />
-      {error && (
-        <p role="alert" className="mb-4 rounded-md border border-danger bg-danger-surface px-3 py-2 text-sm font-medium">{error}</p>
-      )}
-      <div className="grid items-start gap-4 lg:grid-cols-2">
+      {error && <AdminAlert tone="danger">{error}</AdminAlert>}
+      <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <Card title={`Coupons (${cps.length})`}>
-          <div className="grid gap-3">
+          <div className="grid gap-2">
             {cps.map((c) => (
               <RowEditor key={c.id} title={c.code} meta={couponSummary(c)}
                 badge={<Badge tone={c.active ? "success" : "neutral"}>{c.active ? "Active" : "Off"}</Badge>}
@@ -102,7 +101,7 @@ export default async function MarketingPage({ searchParams }: {
               </RowEditor>
             ))}
             {cps.length === 0 && (
-              <EmptyState title="No coupons yet" body="Create a code like EID10 to run a promotion." />
+              <AdminEmptyState title="No coupons yet" body="Create a code like EID10 to run a promotion." />
             )}
             <div className="border-t border-border pt-4">
               <h3 className="mb-3 text-sm font-bold">Add coupon</h3>
@@ -111,9 +110,9 @@ export default async function MarketingPage({ searchParams }: {
           </div>
         </Card>
         <Card title="Reviews moderation">
-          <form className="mb-3 flex flex-wrap items-end gap-2" role="search">
-            <Field label="Status" className="w-44">
-              <select name="reviewStatus" defaultValue={reviewStatus} className={inputCls}>
+          <form className={filterBarCls} role="search">
+            <Field label="Status" className="min-w-0 flex-1">
+              <select name="reviewStatus" defaultValue={reviewStatus} className={selectCls}>
                 <option value="">All reviews</option><option value="pending">Pending</option>
                 <option value="approved">Approved</option><option value="rejected">Rejected</option>
               </select>
@@ -121,26 +120,26 @@ export default async function MarketingPage({ searchParams }: {
             <SubmitButton admin variant="outline">Filter</SubmitButton>
             <ClearFilters href="/admin/marketing" active={Boolean(reviewStatus)} />
           </form>
-          <div className="mb-3"><ResultsSummary page={reviewPage} total={reviewTotal} noun="reviews" /></div>
+          <div className="mb-2"><ResultsSummary page={reviewPage} total={reviewTotal} noun="reviews" /></div>
           {revs.length === 0 ? (
-            <EmptyState title={reviewStatus ? "No reviews with this status" : "No reviews yet"}
+            <AdminEmptyState title={reviewStatus ? "No reviews with this status" : "No reviews yet"}
               body={reviewStatus ? "Clear the filter to see every review." : "Customer reviews will appear here for moderation."}
               actionHref={reviewStatus ? "/admin/marketing" : undefined}
               actionLabel={reviewStatus ? "Clear filter" : undefined} />
           ) : (
-            <div className="grid gap-3">
+            <div className="grid gap-2">
               {revs.map((r) => (
-                <MobileCard key={r.id}>
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="font-semibold">{r.authorName}</span>
-                    <span aria-label={`${r.rating} out of 5 stars`}>{"★".repeat(r.rating)}{"☆".repeat(Math.max(0, 5 - r.rating))}</span>
-                    <Badge tone={r.status === "approved" ? "success" : r.status === "rejected" ? "danger" : "warning"}>{r.status}</Badge>
+                <MobileCard key={r.id} tone="plain">
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate font-semibold" title={r.authorName}>{r.authorName}</span>
+                    <span className="shrink-0" aria-label={`${r.rating} out of 5 stars`}>{"★".repeat(r.rating)}{"☆".repeat(Math.max(0, 5 - r.rating))}</span>
+                    <span className="shrink-0"><Badge tone={r.status === "approved" ? "success" : r.status === "rejected" ? "danger" : "warning"}>{r.status}</Badge></span>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">{prodName.get(r.productId) ?? "Product"} · {r.createdAt.toLocaleDateString("en-GB")}</p>
-                  {r.title && <p className="mt-1 text-sm font-medium">{r.title}</p>}
-                  <p className="mt-1 text-sm">{r.body}</p>
+                  <p className="mt-1 truncate text-xs text-muted-foreground">{prodName.get(r.productId) ?? "Product"} · <span className="tabular-nums">{r.createdAt.toLocaleDateString("en-GB")}</span></p>
+                  {r.title && <p className="mt-1 truncate text-sm font-medium" title={r.title}>{r.title}</p>}
+                  <p className="mt-1 text-sm break-words">{r.body}</p>
                   {r.status === "pending" && (
-                    <div className="mt-3 flex flex-wrap gap-2">
+                    <div className="mt-2 flex flex-wrap gap-2">
                       <form action={moderateReview}>
                         <input type="hidden" name="id" value={r.id} />
                         <input type="hidden" name="decision" value="approved" />
@@ -162,7 +161,7 @@ export default async function MarketingPage({ searchParams }: {
             page={reviewPage} total={reviewTotal} label="Review pages" />
         </Card>
         <Card title={`Size charts (${charts.length})`}>
-          <div className="grid gap-3">
+          <div className="grid gap-2">
             {charts.map((c) => (
               <RowEditor key={c.id} title={c.title}
                 meta={[
@@ -181,7 +180,7 @@ export default async function MarketingPage({ searchParams }: {
               </RowEditor>
             ))}
             {charts.length === 0 && (
-              <EmptyState title="No size charts yet"
+              <AdminEmptyState title="No size charts yet"
                 body="Add a chart and assign it to a category or a single product." />
             )}
             <div className="border-t border-border pt-4">
@@ -217,10 +216,12 @@ function SizeChartFields({ chart, cats, prods }: {
         </Field>
       </div>
       <Field label="Rows" hint="One row per line, comma separated. First row is the header.">
-        <textarea name="rows" rows={4} className={inputCls}
+        <textarea name="rows" rows={4} className={`${textareaCls} tabular-nums`}
           defaultValue={chart ? (chart.rows as string[][]).map((r) => r.join(", ")).join("\n") : ""}
           placeholder={"Size, Chest, Length\nM, 40, 28\nL, 42, 29"} />
       </Field>
+      <MediaPicker name="image" label="Size chart image (optional)" defaultValue={chart?.image ?? ""}
+        hint="Shown above the table on the product page." />
       <div><SubmitButton admin>{chart ? "Save size chart" : "Add size chart"}</SubmitButton></div>
     </form>
   );

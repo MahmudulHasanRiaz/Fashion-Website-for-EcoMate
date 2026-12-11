@@ -4,6 +4,7 @@ import { activeBlocks } from "@/server/content/queries";
 import { loadStoreConfig } from "@/server/settings/load";
 import { ContactForm } from "@/components/storefront/ContactForm";
 import { normalizePhone } from "@/lib/phone";
+import { cardCls, containerContent } from "@/components/storefront/recipes";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Contact us" };
 export default async function ContactPage() {
@@ -16,22 +17,22 @@ export default async function ContactPage() {
     ...(config.storeEmail ? [{ Icon: Mail, title: "Email", body: config.storeEmail, href: `mailto:${config.storeEmail}`, external: false }] : []),
   ];
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
+    <div className={`${containerContent} py-8 sm:py-10`}>
       <h1 className="font-bold">Contact us</h1>
       <p className="mt-2 text-sm text-muted-foreground">
         Questions about an order, size or exchange? Reach us below — include your order number if you have one.
       </p>
       {config.openingHours ? (
         <p className="mt-3 flex items-center gap-2 text-sm font-medium">
-          <Clock size={16} aria-hidden className="text-success" /> {config.openingHours}
+          <Clock size={16} aria-hidden className="text-muted-foreground" /> {config.openingHours}
         </p>
       ) : null}
       {cards.length > 0 && (
-        <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        <div className="mt-6 grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(10rem,1fr))]">
           {cards.map(({ Icon, title, body, href, external }) => (
             <a key={title} href={href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-              className="rounded-xl border border-border bg-surface/60 p-4 transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-              <span className="grid h-10 w-10 place-items-center rounded-full bg-success-surface text-success">
+              className={`${cardCls} transition-colors duration-(--motion-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring`}>
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-surface text-foreground">
                 <Icon size={18} aria-hidden />
               </span>
               <span className="mt-2 block font-bold">{title}</span>
@@ -45,7 +46,7 @@ export default async function ContactPage() {
       ) : null}
       <section className="mt-10">
         <h2>Send a message</h2>
-        <div className="mt-4"><ContactForm /></div>
+        <div className="mt-4 max-w-xl"><ContactForm /></div>
       </section>
       <p className="mt-8 text-sm text-muted-foreground">
         Looking for your parcel? <Link href="/orders" className="inline-flex min-h-11 items-center font-semibold text-foreground underline">Track your order</Link>
@@ -57,7 +58,7 @@ export default async function ContactPage() {
           <h2>Our stores</h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             {locations.map((l) => (
-              <div key={l.id} className="rounded-xl border border-border p-4">
+              <div key={l.id} className={cardCls}>
                 <p className="font-semibold">{l.title}</p>
                 {l.body && <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{l.body}</p>}
               </div>

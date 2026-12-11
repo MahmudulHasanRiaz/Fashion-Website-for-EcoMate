@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { addDemoData } from "@/server/admin/actions";
-import { btnGhost } from "./ui";
+import { alertCls, btnGhost } from "./ui";
 import { SubmitButton } from "@/components/ui/button";
 
 /** Owner one-click demo data with inline confirm (no browser dialogs). */
@@ -16,7 +16,7 @@ export function DemoDataButton({ returnTo }: { returnTo: "/admin" | "/admin/prod
   }
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground">
+      <span className="max-w-md text-sm text-muted-foreground">
         Add sample products, categories and pages? Existing data is never overwritten, and demo data can be removed in one click.
       </span>
       <form action={addDemoData}>
@@ -38,7 +38,7 @@ export function DemoBanner({ demo }: { demo?: string }) {
   const m = messages[demo];
   if (!m) return null;
   return (
-    <p role="status" className={`mb-4 rounded-md px-3 py-2 text-sm font-medium ${m.ok ? "border border-success bg-success-surface" : "border border-danger bg-danger-surface"}`}>
+    <p role="status" className={`mb-4 ${alertCls(m.ok ? "success" : "danger")}`}>
       {m.text}
     </p>
   );

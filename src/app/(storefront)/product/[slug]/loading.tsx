@@ -1,2 +1,2 @@
-import { ProductDetailSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <ProductDetailSkeleton />; }
+import { ProductPageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <ProductPageSkeleton />; }

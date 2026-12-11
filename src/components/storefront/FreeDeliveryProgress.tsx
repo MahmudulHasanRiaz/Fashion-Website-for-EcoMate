@@ -7,14 +7,14 @@ export function FreeDeliveryProgress({ subtotal, freeDeliveryMin }: { subtotal: 
   const remaining = freeDeliveryMin - subtotal;
   const pct = Math.min(100, Math.round((subtotal / freeDeliveryMin) * 100));
   return (
-    <div className="rounded-xl bg-surface p-3 text-sm">
+    <div className="text-sm tabular-nums">
       <p className="flex items-center gap-2 font-medium">
-        <Truck size={16} aria-hidden className="shrink-0 text-success" />
+        <Truck size={16} aria-hidden className="shrink-0 text-muted-foreground" />
         {remaining > 0
           ? <span>Add <strong>{formatMoney(remaining)}</strong> more for free delivery</span>
           : <span>You have unlocked <strong>free delivery</strong></span>}
       </p>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-hover" role="progressbar"
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-hover" role="progressbar"
         aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progress to free delivery">
         <div className="h-full rounded-full bg-success transition-[width] duration-(--motion-slow)" style={{ width: `${pct}%` }} />
       </div>

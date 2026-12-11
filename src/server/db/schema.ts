@@ -15,6 +15,7 @@ export const user = mysqlTable("user", {
   name: varchar("name", { length: 255 }).notNull(),
   email: varchar("email", { length: 255 }).notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
   // Staff role: owner | manager | staff | customer (customers use optional accounts)
   role: varchar("role", { length: 32 }).notNull().default("customer"),
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
@@ -175,6 +176,30 @@ export const media = mysqlTable("media", {
   ...ts,
 }, (t) => [index("media_product_idx").on(t.productId, t.sortOrder),
   uniqueIndex("media_external_uq").on(t.externalId), index("media_hash_idx").on(t.hash)]);
+
+/** Media library assets (admin Media page + reusable picker). Separate from
+ *  product `media` attachments on purpose: removing an image from a product
+ *  must not delete the library asset, and deleting an asset is blocked while
+ *  any product/category/block/settings/size-chart still references its URL.
+ *  `driver` = local | r2 | external; `storageKey` is the object key under
+ *  uploads/ (null for external URLs). `urlHash` (sha256 of url) dedupes. */
+export const mediaAssets = mysqlTable("media_assets", {
+  id: id(),
+  url: text("url").notNull(),
+  urlHash: varchar("url_hash", { length: 64 }).notNull(),
+  storageKey: varchar("storage_key", { length: 512 }),
+  driver: varchar("driver", { length: 16 }).notNull().default("local"),
+  mime: varchar("mime", { length: 128 }),
+  sizeBytes: int("size_bytes"),
+  width: int("width"),
+  height: int("height"),
+  alt: varchar("alt", { length: 255 }),
+  originalName: varchar("original_name", { length: 255 }),
+  uploadedBy: varchar("uploaded_by", { length: 36 }),
+  isDemo: boolean("is_demo").notNull().default(false),
+  ...ts,
+}, (t) => [uniqueIndex("media_assets_url_hash_uq").on(t.urlHash),
+  index("media_assets_created_idx").on(t.createdAt)]);
 
 export const variants = mysqlTable("variants", {
   id: id(),
@@ -379,6 +404,7 @@ export const sizeCharts = mysqlTable("size_charts", {
   id: id(), title: varchar("title",{length:255}).notNull(),
   categoryId: varchar("category_id",{length:36}).references(()=>categories.id,{onDelete:"cascade"}),
   productId: varchar("product_id",{length:36}).references(()=>products.id,{onDelete:"cascade"}),
+  image: text("image"),
   rows: json("rows").notNull(), ...ts,
 },(t)=>[index("size_charts_category_idx").on(t.categoryId),index("size_charts_product_idx").on(t.productId)]);
 
@@ -426,7 +452,7 @@ export const adminAuditLog = mysqlTable("admin_audit_log", {
 
 export const schema = {
   user, session, account, verification, twoFactor, settings,
-  categories, brands, tags, products, productTags, media, variants,
+  categories, brands, tags, products, productTags, media, mediaAssets, variants,
   customers, addresses, wishlistItems, coupons, manualGateways, adminAuditLog,
   deliveryZones, districtCharges, blockedContacts, orders, orderItems, outbox,
   cmsPages, contentBlocks, reviews, sizeCharts, bridgeLogs, bridgeDeliveries, checkoutLeads,

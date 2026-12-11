@@ -1,2 +1,2 @@
-import { PageSkeleton } from "@/components/ui/skeleton";
-export default function Loading() { return <PageSkeleton label="Loading page" />; }
+import { CmsPageSkeleton } from "@/components/storefront/skeletons";
+export default function Loading() { return <CmsPageSkeleton />; }
