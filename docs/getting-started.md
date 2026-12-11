@@ -7,7 +7,7 @@ then optionally a VPS, and Cloudflare (vinext) last — see
 
 ## Requirements
 
-- **Node.js 20 or newer** (24 recommended; `engines.node >= 20` in `package.json`).
+- **Node.js 26 or newer** (26 LTS recommended; `engines.node >= 26` in `package.json`).
 - **MySQL 8 or MariaDB 10.6+** — the only database. No Redis is needed or used;
   background work runs from a database outbox plus a cron endpoint (below).
 - A host that can run a long-lived Node.js process. On shared hosting this
@@ -60,7 +60,7 @@ produces a self-contained server.
 4. In the hosting panel, create a Node.js application:
    - **Application root:** the uploaded folder.
    - **Startup file:** `server.js`.
-   - **Node version:** 20 or newer.
+   - **Node version:** 26 or newer.
    - **Environment variables:** set everything from the table above.
      Also set `PORT` if your host assigns one (the standalone server reads
      `PORT`, default 3000) and `HOSTNAME=0.0.0.0` if the host requires it.
@@ -155,7 +155,7 @@ reports that setup is already complete. Then, in order:
 
 On a VPS you control the whole stack:
 
-1. Install Node.js 20+ and MySQL 8 / MariaDB, or run MySQL in Docker.
+1. Install Node.js 26+ and MySQL 8 / MariaDB, or run MySQL in Docker.
 2. Clone/upload the project, set environment variables, then:
    ```bash
    npm install
