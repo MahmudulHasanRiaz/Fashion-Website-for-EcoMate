@@ -110,12 +110,17 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
           if (addedTimer.current) clearTimeout(addedTimer.current);
           addedTimer.current = setTimeout(() => setAdded(false), 1600);
         }}
-        className={`${overlay ? "absolute bottom-1.5 right-1.5 sm:bottom-2 sm:right-2" : "shrink-0"} grid h-10 w-10 place-items-center rounded-full shadow-[0_1px_6px_rgb(0_0_0/0.18)] backdrop-blur-sm transition-colors duration-(--motion-fast) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring  ${
+        className={`group/add ${overlay ? "absolute bottom-0.5 right-0.5 sm:bottom-1 sm:right-1" : "shrink-0"} grid h-10 w-10 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}>
+        {/* Minimal cute: small soft visual circle inside the full 40px tap target. */}
+        <span aria-hidden className={`grid h-8 w-8 place-items-center rounded-full shadow-[0_2px_10px_rgb(0_0_0/0.14)] ring-1 ring-black/[0.04] backdrop-blur-md transition-all duration-(--motion-fast) group-hover/add:scale-105 group-active/add:scale-95 motion-reduce:transform-none dark:ring-white/10 ${
           added
             ? "bg-brand text-brand-foreground"
-            : "bg-background/75 text-foreground hover:bg-brand hover:text-brand-foreground"
+            : "bg-background/85 text-foreground group-hover/add:bg-brand group-hover/add:text-brand-foreground"
         }`}>
-        {added ? <Check size={15} aria-hidden /> : <Plus size={16} aria-hidden />}
+          {added
+            ? <Check size={14} strokeWidth={1.8} aria-hidden />
+            : <Plus size={15} strokeWidth={1.6} aria-hidden />}
+        </span>
         <span role="status" className="sr-only">{added ? "Added to bag" : ""}</span>
       </button>
     );
@@ -127,7 +132,7 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
       className={overlay
         ? "absolute right-0.5 top-0.5 grid h-10 w-10 place-items-center rounded-full text-white drop-shadow-[0_1px_3px_rgb(0_0_0/0.55)] transition-transform duration-(--motion-fast) hover:scale-110 focus-visible:outline-2 focus-visible:outline-ring sm:right-1 sm:top-1"
         : "grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring "}>
-      <Heart size={17} strokeWidth={1.8} className={wished ? "fill-accent text-accent" : ""} />
+      <Heart size={16} strokeWidth={1.6} className={wished ? "fill-accent text-accent" : ""} />
     </button>
   );
 
