@@ -16,7 +16,7 @@ import { CARD_SIZES, srcSetFor } from "@/lib/image";
  * 6px uniform frame, see PRODUCT_GRID), info below is compact — title (1–2
  * lines, dynamic), price + discount, rating only when it exists;
  * brand/size-range noise is desktop-only. No labelled "Choose options"
- * / "Add to bag" bar: one small circular "+" overlay bottom-right of
+ * / "Add to bag" bar: one small pebble "+" overlay bottom-right of
  * the image — single-variant adds instantly (icon flips to a check),
  * multi-variant opens the compact size/colour sheet. Image/title tap
  * goes to the PDP. Wishlist heart is a small subtle circle top-right.
@@ -111,16 +111,26 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
           addedTimer.current = setTimeout(() => setAdded(false), 1600);
         }}
         className={`group/add ${overlay ? "absolute bottom-0.5 right-0.5 sm:bottom-1 sm:right-1" : "shrink-0"} grid h-10 w-10 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}>
-        {/* Minimal cute: soft asymmetric squircle/blob (Boss screenshot shape)
-            inside the full 40px tap target. */}
-        <span aria-hidden style={{ borderRadius: "46% 54% 52% 48% / 58% 52% 48% 42%" }} className={`grid h-8 w-9 place-items-center shadow-[0_2px_10px_rgb(0_0_0/0.14)] ring-1 ring-black/10 backdrop-blur-md transition-all duration-(--motion-fast) group-hover/add:scale-105 group-active/add:scale-95 motion-reduce:transform-none dark:ring-white/10 ${
-          added
-            ? "bg-brand text-brand-foreground"
-            : "bg-[#fff7ea]/95 text-neutral-800 group-hover/add:bg-brand group-hover/add:text-brand-foreground dark:bg-[#fff7ea]/90"
+        {/* Minimal cute organic pebble (Boss reference): wider than tall,
+            flatter slanted top, left bulge, flatter bottom, rounded right.
+            SVG path for the exact shape; 38×30 visual inside 40px tap. */}
+        <span aria-hidden className={`relative grid h-[30px] w-[38px] place-items-center transition-transform duration-(--motion-fast) group-hover/add:scale-105 group-active/add:scale-95 motion-reduce:transform-none ${
+          added ? "text-brand-foreground" : "text-neutral-800 group-hover/add:text-brand-foreground"
         }`}>
-          {added
-            ? <Check size={14} strokeWidth={1.8} aria-hidden />
-            : <Plus size={14} strokeWidth={1.5} aria-hidden />}
+          <svg viewBox="0 0 38 30" className="absolute inset-0 h-full w-full -rotate-3 drop-shadow-[0_2px_6px_rgb(0_0_0/0.16)]" aria-hidden>
+            <path
+              d="M12 3.2C18 2.4 25 2.8 29.8 4.6C34.2 6.2 36.6 10 36.4 15C36.2 20.2 33 24.8 27.8 26.9C21.5 29 13 28.8 8.2 26.6C4 24.7 1.6 21 1.7 16.2C1.8 10.5 6.5 4.4 12 3.2Z"
+              strokeWidth="1"
+              className={`stroke-black/10 transition-[fill] duration-(--motion-fast) dark:stroke-white/15 ${
+                added ? "fill-brand" : "fill-[#fff7ea] group-hover/add:fill-brand"
+              }`}
+            />
+          </svg>
+          <span className="relative">
+            {added
+              ? <Check size={13} strokeWidth={1.8} aria-hidden />
+              : <Plus size={13} strokeWidth={1.5} aria-hidden />}
+          </span>
         </span>
         <span role="status" className="sr-only">{added ? "Added to bag" : ""}</span>
       </button>
