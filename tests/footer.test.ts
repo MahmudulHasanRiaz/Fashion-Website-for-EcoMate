@@ -16,7 +16,7 @@ describe("storefront footer layout", () => {
 
   it("mobile sections with hairlines; Policies wrap-chips, desktop 4-col", () => {
     expect(src).toContain("grid grid-cols-2");
-    expect(src).toContain("lg:grid-cols-[1.35fr_1fr_1fr_1fr]");
+    expect(src).toContain("lg:grid-cols-[1.5fr_0.8fr_0.9fr_1.1fr]");
     // Policies is its own full-width mobile section; wrap-chips keep long
     // titles tidy, desktop reverts to a plain column list.
     expect(src).toContain('aria-label="Policies" className="col-span-2 min-w-0 border-t border-border pt-3 lg:col-span-1 lg:border-0 lg:pt-0"');

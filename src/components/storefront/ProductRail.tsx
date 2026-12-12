@@ -39,7 +39,7 @@ export function ProductRail({ products, label }: { products: ProductSummary[]; l
       <div ref={trackRef} role="region" aria-label={label} tabIndex={0}
         className="-mx-4 flex snap-x snap-mandatory [touch-action:pan-x_pan-y] gap-1.5 overflow-x-auto px-1.5 pb-2 [scrollbar-width:none] focus-visible:outline-2 focus-visible:outline-ring sm:-mx-6 sm:gap-4 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden">
         {products.map((p) => (
-          <div key={p.id} className="w-[46vw] max-w-60 shrink-0 snap-start sm:w-52 sm:max-w-none lg:w-60">
+          <div key={p.id} className="w-[46vw] max-w-60 shrink-0 snap-start sm:w-52 sm:max-w-none lg:w-60 xl:w-64">
             <ProductCard product={p} />
           </div>
         ))}

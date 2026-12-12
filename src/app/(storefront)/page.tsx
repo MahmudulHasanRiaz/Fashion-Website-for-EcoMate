@@ -146,9 +146,9 @@ export default async function HomePage() {
 
       {trust.length > 0 && (
       <section aria-label="Why shop with us"
-        className={`mt-4 grid grid-cols-2 border-y border-border md:mt-6 ${trust.length === 1 ? "md:grid-cols-1" : trust.length === 2 ? "md:grid-cols-2" : trust.length === 3 ? "md:grid-cols-3" : "md:grid-cols-4"}`}>
+        className={`mt-4 grid grid-cols-2 border-y border-border md:mt-6 ${trust.length === 1 ? "grid-cols-1 md:grid-cols-1" : trust.length === 2 ? "md:mx-auto md:max-w-3xl md:grid-cols-2" : trust.length === 3 ? "md:grid-cols-3" : "md:grid-cols-4"}`}>
         {trust.map(({ Icon, title, body }, i) => (
-          <div key={title} className={`flex items-start gap-2.5 px-3 py-3.5 sm:px-4 ${i % 2 === 1 ? "border-l border-border" : ""} ${i >= 2 ? "border-t border-border md:border-t-0" : ""} ${i > 0 ? "md:border-l md:border-border" : ""} ${trust.length === 3 && i === 2 ? "col-span-2 md:col-span-1" : ""}`}>
+          <div key={title} className={`flex items-start gap-2.5 px-3 py-3.5 sm:px-4 md:justify-center ${i % 2 === 1 && trust.length > 1 ? "border-l border-border" : ""} ${i >= 2 ? "border-t border-border md:border-t-0" : ""} ${i > 0 ? "md:border-l md:border-border" : ""} ${trust.length === 3 && i === 2 ? "col-span-2 md:col-span-1" : ""} ${trust.length === 1 ? "justify-center text-center md:py-4" : ""}`}>
             <Icon size={18} aria-hidden className="mt-0.5 shrink-0 text-muted-foreground" />
             <span className="min-w-0">
               <span className="block break-words text-sm font-semibold leading-snug">{title}</span>
@@ -208,7 +208,7 @@ export default async function HomePage() {
       )}
 
       {sections.map((sec) => (
-        <section key={sec.id} className="relative mt-6 overflow-hidden rounded-lg bg-surface px-5 py-8 text-center md:mt-10 md:py-12">
+        <section key={sec.id} className="relative mt-6 overflow-hidden rounded-lg bg-surface px-5 py-8 text-center md:mt-10 md:py-10">
           {heroImageSrc(sec.image) ? (
             <>
               <img src={heroImageSrc(sec.image)!} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
@@ -242,11 +242,11 @@ export default async function HomePage() {
       {testimonials.length > 0 && (
         <section className="mt-10 md:mt-14">
           {c.homeTestimonialsTitle ? <h2 className="text-lg leading-tight sm:text-xl">{c.homeTestimonialsTitle}</h2> : null}
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:gap-4">
             {testimonials.map((t) => (
-              <figure key={t.id} className={`${cardCls} flex flex-col`}>
+              <figure key={t.id} className={`${cardCls} flex flex-col lg:p-5`}>
                 <p className="text-sm text-accent"><span aria-hidden>★★★★★</span><span className="sr-only">Rated 5 out of 5 stars</span></p>
-                <blockquote className="mt-2 text-sm leading-relaxed">{t.body}</blockquote>
+                <blockquote className="mt-2 text-sm leading-relaxed lg:text-[15px]">{t.body}</blockquote>
                 <figcaption className="mt-auto pt-3 text-sm font-semibold">{t.title}</figcaption>
               </figure>
             ))}

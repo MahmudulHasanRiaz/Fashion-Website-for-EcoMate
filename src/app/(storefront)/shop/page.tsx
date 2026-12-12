@@ -340,7 +340,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
             actionHref="/contact" actionLabel="Contact us" />
         </div>
       ) : (
-        <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-3 sm:mt-4 sm:gap-y-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-3 sm:mt-4 sm:gap-y-4 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)]">
           {/* Filter panel renders once: drawer below lg, sticky sidebar
               above; toolbar (Filters + sort) sticks under header. The
               grid/list toggle is desktop-only — it wasted mobile width. */}
@@ -392,7 +392,7 @@ export default async function ShopPage({ searchParams }: { searchParams: Promise
                 actionHref={chips.length ? clearHref : undefined}
                 actionLabel={chips.length ? "Clear filters" : undefined} />
             ) : view === "grid" ? (
-              <div className="-mx-2.5 grid min-w-0 grid-cols-2 gap-x-1.5 gap-y-3 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4">
+              <div className="-mx-2.5 grid min-w-0 grid-cols-2 gap-x-1.5 gap-y-3 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4 2xl:grid-cols-5">
                 {result.items.map((p) => <ProductCard key={p.id} product={p} />)}
               </div>
             ) : (

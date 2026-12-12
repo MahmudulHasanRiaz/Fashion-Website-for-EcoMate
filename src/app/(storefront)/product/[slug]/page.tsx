@@ -157,7 +157,7 @@ export default async function ProductPage({
           {msg?.slice(0, 160) || "Your review could not be submitted."}
         </p>
       ) : null}
-      <nav aria-label="Breadcrumb" className={`${breadcrumbCls} mb-3`}>
+      <nav aria-label="Breadcrumb" className={`${breadcrumbCls} mx-auto mb-3 w-full max-w-6xl`}>
         <Link href="/" className={breadcrumbLinkCls}>
           Home
         </Link>
@@ -244,7 +244,7 @@ export default async function ProductPage({
           ) : undefined,
         }}
       />
-      <section id="reviews" className="mt-8 scroll-mt-24 md:mt-12">
+      <section id="reviews" className="mx-auto mt-8 w-full max-w-6xl scroll-mt-24 md:mt-12">
         <h2 className="text-lg font-bold tabular-nums">
           Reviews
           {reviews.length ? (

@@ -3,7 +3,7 @@ export function Skeleton({ className = "" }: { className?: string }) {
 }
 export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
   return (
-    <div role="status" aria-label="Loading products" className="mx-auto max-w-7xl px-4 py-4 sm:py-6">
+    <div role="status" aria-label="Loading products" className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 2xl:max-w-[90rem] py-4 sm:py-6">
       <Skeleton className="h-7 w-44 sm:h-9 sm:w-48" />
       <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-6 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
         {Array.from({ length: count }).map((_, i) => (
@@ -15,7 +15,7 @@ export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
 }
 export function PageSkeleton({ label = "Loading" }: { label?: string }) {
   return (
-    <div role="status" aria-label={label} className="mx-auto max-w-7xl px-4 py-4 sm:py-6">
+    <div role="status" aria-label={label} className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 2xl:max-w-[90rem] py-4 sm:py-6">
       <Skeleton className="h-7 w-48 sm:h-9 sm:w-56" />
       <Skeleton className="mt-3 h-4 w-full max-w-xl" />
       <Skeleton className="mt-2 h-4 w-full max-w-md" />
@@ -27,7 +27,7 @@ export function PageSkeleton({ label = "Loading" }: { label?: string }) {
 }
 export function HomeSkeleton() {
   return (
-    <div role="status" aria-label="Loading home" className="mx-auto max-w-7xl px-4 py-4">
+    <div role="status" aria-label="Loading home" className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 2xl:max-w-[90rem] py-4">
       <Skeleton className="-mx-4 min-h-[320px] w-[calc(100%+2rem)] rounded-none sm:mx-0 sm:min-h-[400px] sm:w-full sm:rounded-lg md:min-h-[56svh]" />
       <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-6 lg:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-xl sm:h-20" />)}

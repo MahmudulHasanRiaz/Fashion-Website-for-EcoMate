@@ -92,7 +92,7 @@ export default async function CategoriesPage() {
             <div className={`-mx-2.5 grid gap-1.5 sm:mx-0 sm:gap-4 ${
               roots.length === 1 ? "max-w-md grid-cols-1"
               : roots.length === 2 ? "grid-cols-2 lg:max-w-3xl"
-              : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"}`}>
+              : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6"}`}>
               {roots.map((c) => (
                 <Link key={c.id} href={`/shop?category=${c.slug}`}
                   className="group relative aspect-[4/5] overflow-hidden rounded-md bg-surface sm:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">

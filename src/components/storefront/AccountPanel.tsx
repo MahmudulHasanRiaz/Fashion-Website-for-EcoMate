@@ -339,7 +339,7 @@ export function AccountPanel() {
   }
 
   if (isPending) return (
-    <div role="status" aria-label="Loading account" className="mx-auto max-w-5xl py-6">
+    <div role="status" aria-label="Loading account" className="mx-auto max-w-5xl xl:max-w-6xl py-6">
       <Skeleton className="h-24 rounded-lg" />
       <div className="mt-4 grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <Skeleton className="hidden h-72 rounded-lg lg:block" />
@@ -431,7 +431,7 @@ export function AccountPanel() {
   const visibleOrders = showAllOrders ? (orders ?? []) : (orders ?? []).slice(0, 5);
 
   return (
-    <div className="mx-auto max-w-5xl py-5 sm:py-8">
+    <div className="mx-auto max-w-5xl xl:max-w-6xl py-5 sm:py-8">
       {/* Compact profile header */}
       <header className={`${cardCls} flex min-w-0 items-center gap-3 sm:gap-4`}>
         {user.image ? (

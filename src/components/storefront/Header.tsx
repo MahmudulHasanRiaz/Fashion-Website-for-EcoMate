@@ -428,12 +428,12 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
           onFocus={() => { setDesktopFocus(true); setRecent(readRecentSearches()); }}
           onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDesktopFocus(false); }}
           onKeyDown={(e) => { if (e.key === "Escape") setDesktopFocus(false); }}
-          className="relative ml-auto hidden min-w-0 max-w-sm flex-1 md:block lg:ml-3 lg:w-56 lg:flex-none xl:w-72">
+          className="relative ml-auto hidden min-w-0 max-w-sm flex-1 md:block lg:ml-4 lg:w-64 lg:flex-none xl:w-80 2xl:w-96">
           <label htmlFor="header-search" className="sr-only">Search products</label>
           <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input id="header-search" name="q" type="text" inputMode="search" enterKeyHint="search" autoComplete="off" value={desktopQuery}
             onChange={(e) => setDesktopQuery(e.target.value)}
-            placeholder="Search products, brands, SKU" className={searchInputCls} />
+            placeholder="Search products" className={searchInputCls} />
           {desktopQuery && (
             <button type="button" aria-label="Clear search" onClick={() => setDesktopQuery("")}
               className="absolute right-0 top-1/2 grid min-h-10 min-w-10 md:min-h-11 md:min-w-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">

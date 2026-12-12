@@ -73,6 +73,7 @@ export default async function CheckoutPage() {
           nav (header/logo stays for trust and exit), and drop the bottom
           -nav offset so the sticky total sits flush. */}
       <style>{`:root{--bottom-nav-h:0px}body>footer,footer,nav[aria-label="Main"]{display:none!important}`}</style>
+      <div className="mx-auto w-full max-w-6xl">
       <h1 className="text-xl font-bold leading-tight sm:text-[1.375rem]">Checkout</h1>
       {subtitle ? (
         <p className="mb-3 mt-0.5 text-[13px] text-muted-foreground">{subtitle}</p>
@@ -87,6 +88,7 @@ export default async function CheckoutPage() {
         storePhone={config.storePhone}
         fieldOrder={config.checkoutFieldOrder}
       />
+      </div>
     </div>
   );
 }

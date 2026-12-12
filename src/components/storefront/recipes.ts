@@ -10,7 +10,7 @@
 
 /** Container scale. One left edge per tier, same gutters everywhere
  *  (header/footer included): 16px mobile, 24px sm, 32px lg. */
-export const containerWide = "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8";
+export const containerWide = "mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 2xl:max-w-[90rem]";
 /** Reading pages (contact, CMS/legal). */
 export const containerContent = "mx-auto w-full max-w-3xl px-4 sm:px-6 lg:px-8";
 /** Single-column transactional pages (order detail). Cart and checkout
@@ -70,7 +70,7 @@ export const textareaCls = `${inputCls} !h-auto py-2 leading-normal`;
 export const numCls = "tabular-nums";
 
 /** Home/section rhythm: one spacing value, heading row centred. */
-export const sectionCls = "mt-4 md:mt-6";
+export const sectionCls = "mt-5 md:mt-8";
 export const sectionHeadingCls = "flex items-center justify-between gap-3";
 
 /** Quantity stepper buttons: same control height as inputs/buttons. */

@@ -68,7 +68,7 @@ export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT
         {effective.map((slide, i) => (
           <div key={slide.id} role="group" aria-roledescription="slide" inert={effective.length > 1 && i !== index} aria-hidden={effective.length > 1 && i !== index ? true : undefined}
             aria-label={`${i + 1} of ${effective.length}`}
-            className="relative flex min-h-[21rem] w-full shrink-0 snap-center items-end overflow-hidden sm:min-h-[26rem] md:min-h-[min(58svh,36rem)]">
+            className="relative flex min-h-[21rem] w-full shrink-0 snap-center items-end overflow-hidden sm:min-h-[24rem] md:items-center lg:min-h-[min(54svh,31rem)]">
             {heroImageSrc(slide.image) ? (
               <>
                 <img src={heroImageSrc(slide.image)!} srcSet={srcSetFor(heroImageSrc(slide.image)!, [640, 828, 1080, 1280, 1600])}
@@ -81,14 +81,21 @@ export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT
                 <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/15 to-transparent" />
               </>
             ) : (
-              <div aria-hidden className="absolute inset-0"
-                style={{
-                  background:
-                    "radial-gradient(120% 90% at 85% 10%, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 55%), " +
-                    "linear-gradient(135deg, #26262b 0%, color-mix(in srgb, var(--accent) 30%, #17171b) 100%)",
-                }} />
+              <>
+                <div aria-hidden className="absolute inset-0"
+                  style={{
+                    background:
+                      "radial-gradient(120% 90% at 85% 10%, color-mix(in srgb, var(--accent) 45%, transparent) 0%, transparent 55%), " +
+                      "linear-gradient(135deg, #26262b 0%, color-mix(in srgb, var(--accent) 30%, #17171b) 100%)",
+                  }} />
+                {/* Designed right-side art so a no-image hero never reads
+                    as an empty gradient on wide screens. */}
+                <div aria-hidden className="absolute -right-24 top-1/2 hidden aspect-square w-[30rem] -translate-y-1/2 rounded-full border border-white/15 md:block" />
+                <div aria-hidden className="absolute -right-10 top-1/2 hidden aspect-square w-[21rem] -translate-y-1/2 rounded-full border border-white/10 bg-white/[0.04] md:block" />
+                <div aria-hidden className="absolute right-24 top-1/2 hidden aspect-[3/4] w-44 -translate-y-1/2 rotate-6 rounded-t-full bg-gradient-to-b from-white/15 to-white/[0.03] lg:block" />
+              </>
             )}
-            <div className={`relative z-10 w-full max-w-2xl px-5 py-8 text-white sm:px-8 md:py-12 ${effective.length > 1 ? "pb-16 md:pb-16" : ""}`}>
+            <div className={`relative z-10 w-full max-w-2xl px-5 py-8 text-white sm:px-8 md:px-12 md:py-10 ${effective.length > 1 ? "pb-16 md:pb-14" : ""}`}>
               {i === 0
                 ? <h1 className={`${heroTitleClass(slide.title)} text-balance break-words font-bold drop-shadow-sm`}>{slide.title}</h1>
                 : <p className={`${heroTitleClass(slide.title)} text-balance break-words font-bold drop-shadow-sm`}>{slide.title}</p>}

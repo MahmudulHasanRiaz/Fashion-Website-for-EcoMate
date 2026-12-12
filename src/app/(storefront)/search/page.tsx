@@ -121,7 +121,7 @@ export default async function SearchPage({ searchParams }: {
         {query ? <>Results for “{query}”</> : "Search"}
       </h1>
       {/* The page's single search box: compact height, subtle radius. */}
-      <form method="get" action="/search" role="search" className="mt-4 flex gap-2">
+      <form method="get" action="/search" role="search" className="mt-4 flex gap-2 lg:max-w-2xl">
         <div className="relative min-w-0 flex-1">
           <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input aria-label="Search by name, brand or SKU" autoComplete="off" name="q" defaultValue={query} type="search"

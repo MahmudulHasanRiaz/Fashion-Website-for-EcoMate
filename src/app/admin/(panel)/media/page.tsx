@@ -57,7 +57,7 @@ export default async function MediaPage({ searchParams }: {
             actionHref={q ? "/admin/media" : undefined} actionLabel={q ? "Clear search" : undefined} />
         </div>
       ) : (
-        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
           {assets.map((a) => {
             const usage = usageByUrl.get(a.url) ?? { refs: [], total: 0 };
             const inUse = usage.total > 0;

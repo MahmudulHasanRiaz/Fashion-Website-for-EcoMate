@@ -49,7 +49,7 @@ export default async function SettingsPage({ searchParams }: {
     <div>
       <PageHeader title="Settings" /><SavedBanner saved={sp.saved} />
       {sp.msg && <FeedbackBanner show={sp.msg} message={sp.msg} tone="info" />}
-      <div className="max-w-3xl">
+      <div className="max-w-3xl xl:max-w-4xl">
       <SettingsNav tab={tab} />
       <DemoBanner demo={sp.demo} />
       <SectionBoundary key={tab} label="This settings section">

@@ -17,15 +17,15 @@ import { fillTemplate } from "@/features/content/site-content";
    Link text flush with its heading (-mx/px pair = focus-ring room
    without shifting text); long names wrap inside their own column. */
 const linkCls =
-  "-mx-1.5 flex min-h-10 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10";
+  "-mx-1.5 flex min-h-10 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-9";
 const headingCls =
   "flex h-5 items-center text-[11px] font-bold uppercase tracking-[0.1em] text-foreground";
 const contactCls =
-  "-mx-1.5 flex min-h-10 min-w-0 items-center gap-2 break-words rounded-md px-1.5 py-1 leading-snug text-muted-foreground lg:min-h-10";
+  "-mx-1.5 flex min-h-10 min-w-0 items-center gap-2 break-words rounded-md px-1.5 py-1 leading-snug text-muted-foreground lg:min-h-9";
 /* Policies: tidy wrap-chips on mobile (long titles never ragged-wrap in
    a half column), plain list rows in the desktop column. */
 const policyLinkCls =
-  "-mx-1.5 flex min-h-10 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10";
+  "-mx-1.5 flex min-h-10 min-w-0 items-center break-words rounded-md px-1.5 py-0.5 leading-snug text-muted-foreground transition-colors duration-(--motion-fast) hover:text-brand hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-ring lg:min-h-9";
 const trustCls = "flex min-h-10 min-w-0 items-center gap-1.5 leading-snug";
 
 async function enabledGatewayNames(): Promise<string[]> {
@@ -64,7 +64,7 @@ export async function Footer() {
     <footer className="mt-6 border-t border-border bg-surface pb-(--bottom-nav-h) md:mt-10 md:pb-0 print:hidden">
       {/* Mobile sections: brand/contact, Shop|Help, Policies — hairline
           between each, no giant gaps. Desktop: 4 balanced columns. */}
-      <div className={`${containerWide} grid grid-cols-2 gap-x-5 gap-y-3 pb-3 pt-4 text-[13px] sm:gap-x-8 lg:grid-cols-[1.35fr_1fr_1fr_1fr] lg:gap-x-10 lg:gap-y-0 lg:py-8 lg:text-sm`}>
+      <div className={`${containerWide} grid grid-cols-2 gap-x-5 gap-y-3 pb-3 pt-4 text-[13px] sm:gap-x-8 lg:grid-cols-[1.5fr_0.8fr_0.9fr_1.1fr] lg:gap-x-8 lg:gap-y-0 lg:py-7 lg:text-sm`}>
         <div className="col-span-2 min-w-0 border-b border-border pb-4 lg:col-span-1 lg:border-0 lg:pb-0">
           <div className="flex min-h-6 items-center text-foreground">
             <BrandLogo storeName={config.storeName} brand={config.theme} size="footer" />
@@ -175,12 +175,12 @@ export async function Footer() {
       </div>
 
       <div className="border-t border-border">
-        <div className={`${containerWide} flex flex-col items-center gap-1 py-2.5 text-xs text-muted-foreground md:flex-row md:items-center md:justify-center md:gap-x-8`}>
+        <div className={`${containerWide} flex flex-col items-center gap-1 py-2.5 text-xs text-muted-foreground md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-x-6`}>
           {/* One tidy trust/payment row that wraps cleanly at any
               gateway count/name length — never a ragged 2-col grid. */}
-          <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 text-center tabular-nums md:gap-x-6">
+          <ul className="flex flex-wrap items-center justify-center gap-x-4 gap-y-0.5 text-center tabular-nums md:justify-start md:gap-x-5 md:text-left">
             {(config.codEnabled || gateways.length > 0) ? (
-              <li className={trustCls}><Banknote size={14} aria-hidden className="shrink-0" />
+              <li className={`${trustCls} whitespace-nowrap`}><Banknote size={14} aria-hidden className="shrink-0" />
                 Pay with {[config.codEnabled ? "COD" : null, ...gateways.slice(0, 4)].filter(Boolean).join(", ")}{gateways.length > 4 ? ` +${gateways.length - 4} more` : ""}
               </li>
             ) : null}
@@ -201,7 +201,7 @@ export async function Footer() {
               </li>
             ) : null}
           </ul>
-          <p className="w-full text-center leading-snug">
+          <p className="w-full text-center leading-snug md:w-auto md:whitespace-nowrap">
             {c.footerCopyright
               ? fillTemplate(c.footerCopyright, { year, store: config.storeName })
                   // Older saved copy: "© 2026 Store. All rights reserved."

@@ -59,7 +59,7 @@ export function CartView({
     );
   }
   return (
-    <div className="mt-4 grid items-start gap-5 pb-24 lg:grid-cols-[1fr_360px] lg:gap-8 lg:pb-0">
+    <div className="mx-auto mt-4 grid w-full max-w-6xl items-start gap-5 pb-24 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-10 lg:pb-0">
       <div>
         {removed ? (
           <div
@@ -89,7 +89,7 @@ export function CartView({
             <Link
               href={`/product/${i.slug}`}
               aria-label={i.name}
-              className="product-image relative w-[72px] shrink-0 overflow-hidden rounded-md bg-surface"
+              className="product-image relative w-[72px] shrink-0 lg:w-24 overflow-hidden rounded-md bg-surface"
             >
               {i.image ? (
                 <img src={i.image} alt="" className="absolute inset-0 h-full w-full object-cover" />

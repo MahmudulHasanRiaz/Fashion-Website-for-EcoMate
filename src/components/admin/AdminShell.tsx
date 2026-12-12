@@ -125,9 +125,9 @@ export function AdminShell({ children, notice, user, storeName = "Store Admin", 
             </div>
           </div>
         )}
-        {notice ? <div className="bg-warning-surface print:hidden"><p className="mx-auto max-w-6xl px-3 py-2 text-center text-sm font-medium sm:px-4 md:px-6">{notice}</p></div> : null}
+        {notice ? <div className="bg-warning-surface print:hidden"><p className="mx-auto max-w-6xl px-3 xl:max-w-[80rem] 2xl:max-w-[88rem] py-2 text-center text-sm font-medium sm:px-4 md:px-6">{notice}</p></div> : null}
         <a href="#admin-main" className={skipLinkCls}>Skip to content</a>
-        <main id="admin-main" tabIndex={-1} className="mx-auto min-w-0 max-w-6xl overflow-x-clip [overflow-wrap:anywhere] p-3 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:p-4 md:p-6 md:pb-6 print:max-w-none print:p-0">
+        <main id="admin-main" tabIndex={-1} className="mx-auto min-w-0 max-w-6xl overflow-x-clip xl:max-w-[80rem] 2xl:max-w-[88rem] [overflow-wrap:anywhere] p-3 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:p-4 md:p-6 md:pb-6 print:max-w-none print:p-0">
           {forbidden ? (
             <div className="mx-auto mt-10 max-w-md rounded-lg border border-border bg-surface-raised p-5 text-center">
               <h1 className="text-base font-bold tracking-tight">No access to this section</h1>

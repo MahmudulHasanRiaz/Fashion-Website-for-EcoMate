@@ -26,14 +26,14 @@ function ProductCards({ count, gridCls }: { count: number; gridCls: string }) {
   );
 }
 /** Shop grid geometry (cap xl:4 — cards never shrink at 2xl). */
-const SHOP_GRID = "-mx-2.5 grid min-w-0 grid-cols-2 gap-x-1.5 gap-y-3 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4";
+const SHOP_GRID = "-mx-2.5 grid min-w-0 grid-cols-2 gap-x-1.5 gap-y-3 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 xl:grid-cols-4 2xl:grid-cols-5";
 /** PRODUCT_GRID geometry (home/search/wishlist). */
 const WIDE_GRID = "-mx-2.5 grid min-w-0 grid-cols-2 gap-x-1.5 gap-y-3 sm:mx-0 sm:grid-cols-3 sm:gap-x-4 sm:gap-y-7 lg:grid-cols-4 xl:grid-cols-5";
 
 export function HomePageSkeleton() {
   return (
     <div role="status" aria-label="Loading home" className={`${containerWide} pb-4`}>
-      <Skeleton className="-mx-4 min-h-[21rem] w-[calc(100%+2rem)] rounded-none sm:mx-0 sm:mt-4 sm:min-h-[26rem] sm:w-full sm:rounded-lg md:min-h-[min(58svh,36rem)]" />
+      <Skeleton className="-mx-4 min-h-[21rem] w-[calc(100%+2rem)] rounded-none sm:mx-0 sm:mt-4 sm:min-h-[26rem] sm:w-full sm:rounded-lg lg:min-h-[min(54svh,31rem)]" />
       <div className="mt-4 grid grid-cols-2 border-y border-border md:mt-6 md:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="flex items-start gap-2.5 px-3 py-3.5 sm:px-4">
@@ -74,7 +74,7 @@ export function ShopPageSkeleton() {
           <Skeleton key={i} className="h-10 w-24 shrink-0 rounded-md" />
         ))}
       </div>
-      <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-3 sm:mt-4 sm:gap-y-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-3 sm:mt-4 sm:gap-y-4 lg:grid-cols-[240px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)]">
         <div className="hidden lg:block">
           <Skeleton className="h-11 w-full" />
           {Array.from({ length: 6 }).map((_, i) => (
@@ -117,7 +117,7 @@ export function ProductPageSkeleton() {
   return (
     <div role="status" aria-label="Loading product" className={`${containerWide} py-4 sm:py-6`}>
       <Skeleton className="mb-3 h-8 w-56" />
-      <div className="grid gap-5 md:grid-cols-2 md:gap-8 lg:grid-cols-[minmax(0,34rem)_1fr] lg:gap-10">
+      <div className="grid gap-5 md:grid-cols-2 md:gap-8 mx-auto w-full max-w-6xl lg:grid-cols-[minmax(0,36rem)_minmax(0,30rem)] lg:justify-center lg:gap-12">
         <div className="min-w-0">
           <Skeleton className="product-image -mx-4 w-[calc(100%+2rem)] rounded-none sm:mx-0 sm:w-full sm:rounded-lg" />
           <div className="mt-3 hidden gap-2 sm:flex">
@@ -178,7 +178,7 @@ export function CartPageSkeleton() {
   return (
     <div role="status" aria-label="Loading bag" className={`${containerWide} py-4 sm:py-6`}>
       <Skeleton className="h-9 w-32" />
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_360px] lg:gap-8">
+      <div className="mt-6 grid items-start gap-6 mx-auto w-full max-w-6xl lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-10">
         <CartRows count={3} />
         <Skeleton className="h-80 rounded-lg" />
       </div>
@@ -204,7 +204,7 @@ export function CheckoutPageSkeleton() {
     <div role="status" aria-label="Loading checkout" className={`${containerWide} py-4 sm:py-6`}>
       <Skeleton className="h-7 w-32" />
       <Skeleton className="mb-4 mt-1 h-4 w-64 max-w-full" />
-      <div className="grid items-start gap-5 lg:grid-cols-[1fr_360px] lg:gap-8">
+      <div className="grid items-start gap-5 mx-auto w-full max-w-6xl lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-10">
         <div className="space-y-5">
           <Skeleton className="h-11 w-full rounded-md lg:hidden" />
           <div><Skeleton className="mb-2.5 h-6 w-32" /><FormFields count={2} /></div>

@@ -111,15 +111,16 @@ export function ProductCard({ product, layout = "grid" }: { product: ProductSumm
           addedTimer.current = setTimeout(() => setAdded(false), 1600);
         }}
         className={`group/add ${overlay ? "absolute bottom-0.5 right-0.5 sm:bottom-1 sm:right-1" : "shrink-0"} grid h-10 w-10 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}>
-        {/* Minimal cute: small soft visual circle inside the full 40px tap target. */}
-        <span aria-hidden className={`grid h-8 w-8 place-items-center rounded-full shadow-[0_2px_10px_rgb(0_0_0/0.14)] ring-1 ring-black/[0.04] backdrop-blur-md transition-all duration-(--motion-fast) group-hover/add:scale-105 group-active/add:scale-95 motion-reduce:transform-none dark:ring-white/10 ${
+        {/* Minimal cute: soft asymmetric squircle/blob (Boss screenshot shape)
+            inside the full 40px tap target. */}
+        <span aria-hidden style={{ borderRadius: "46% 54% 52% 48% / 58% 52% 48% 42%" }} className={`grid h-8 w-9 place-items-center shadow-[0_2px_10px_rgb(0_0_0/0.14)] ring-1 ring-black/10 backdrop-blur-md transition-all duration-(--motion-fast) group-hover/add:scale-105 group-active/add:scale-95 motion-reduce:transform-none dark:ring-white/10 ${
           added
             ? "bg-brand text-brand-foreground"
-            : "bg-background/85 text-foreground group-hover/add:bg-brand group-hover/add:text-brand-foreground"
+            : "bg-[#fff7ea]/95 text-neutral-800 group-hover/add:bg-brand group-hover/add:text-brand-foreground dark:bg-[#fff7ea]/90"
         }`}>
           {added
             ? <Check size={14} strokeWidth={1.8} aria-hidden />
-            : <Plus size={15} strokeWidth={1.6} aria-hidden />}
+            : <Plus size={14} strokeWidth={1.5} aria-hidden />}
         </span>
         <span role="status" className="sr-only">{added ? "Added to bag" : ""}</span>
       </button>

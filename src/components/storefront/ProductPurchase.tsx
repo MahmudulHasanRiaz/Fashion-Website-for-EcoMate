@@ -282,7 +282,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
     "flex min-h-11 cursor-pointer list-none items-center justify-between py-2 font-semibold [&::-webkit-details-marker]:hidden";
 
   return (
-    <div className="grid gap-5 pb-24 md:grid-cols-2 md:gap-8 md:pb-0 lg:grid-cols-[minmax(0,34rem)_1fr] lg:gap-10">
+    <div className="mx-auto grid w-full max-w-6xl gap-5 pb-24 md:grid-cols-2 md:gap-8 md:pb-0 lg:grid-cols-[minmax(0,36rem)_minmax(0,30rem)] lg:justify-center lg:gap-12">
       <div className="min-w-0 self-start lg:sticky lg:top-20">
         <div className="relative">
           <div
