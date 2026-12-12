@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { acquireScrollLock } from "@/lib/scroll-lock";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -352,8 +353,7 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
 
   useEffect(() => {
     if (!menuOpen && !searchOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScroll = acquireScrollLock();
     if (searchOpen) {
       overlayInputRef.current?.focus();
     } else {
@@ -381,7 +381,7 @@ export function Header({ storeName, brand, categories, pages = [], popular = [],
       }
     };
     document.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; document.removeEventListener("keydown", onKey); };
+    return () => { releaseScroll(); document.removeEventListener("keydown", onKey); };
   }, [menuOpen, searchOpen]);
 
   const navCls = (active: boolean) =>

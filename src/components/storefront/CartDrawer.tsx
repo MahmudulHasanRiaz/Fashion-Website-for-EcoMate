@@ -1,7 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Info, MessageCircle, Minus, Plus, Trash2, Truck, X } from "lucide-react";
+import { ChevronDown, Info, MessageCircle, Trash2, Truck, X } from "lucide-react";
+import { QtyStepper } from "./QtyStepper";
+import { acquireScrollLock } from "@/lib/scroll-lock";
 import { useCart } from "@/features/cart/CartProvider";
 import { useSiteContent } from "./SiteContentProvider";
 import { formatMoney } from "@/lib/money";
@@ -53,8 +55,7 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
   useEffect(() => {
     if (!drawerOpen) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScroll = acquireScrollLock();
     panelRef.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -81,7 +82,7 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
     }
     document.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScroll();
       document.removeEventListener("keydown", onKey);
       previouslyFocused?.focus?.();
     };
@@ -148,24 +149,15 @@ export function CartDrawer({ shipping, codEnabled, storePhone }: CartDrawerProps
                     <p className="shrink-0 text-sm font-bold tabular-nums">{formatMoney(i.price * i.qty, currencySymbol)}</p>
                   </div>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                    <span>{[i.size ? `Size ${i.size}` : null, i.colour, i.sku ? `SKU ${i.sku}` : null].filter(Boolean).join(" \u00b7 ")}</span>
+                    <span className="[overflow-wrap:anywhere]">{[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" \u00b7 ")}</span>
                     <Link href={`/product/${i.slug}`} onClick={() => setDrawerOpen(false)}
-                      className="inline-flex min-h-10 items-center font-semibold text-foreground underline underline-offset-2">Change</Link>
+                      className="inline-flex items-center py-0.5 font-semibold text-foreground underline underline-offset-2">Change</Link>
                     {i.qty > 1 ? <span className="tabular-nums">{formatMoney(i.price, currencySymbol)} each</span> : null}
                   </p>
-                  <div className="mt-auto flex items-center gap-1.5 pt-1">
-                    <button aria-label={`Decrease quantity of ${i.name}`} onClick={() => updateQty(i.variantId, i.qty - 1)}
-                      className="grid h-10 w-10 place-items-center rounded-md border border-border-strong transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring">
-                      <Minus size={15} />
-                    </button>
-                    <span className="min-w-6 text-center text-sm font-semibold tabular-nums" aria-label={`Quantity ${i.qty}`}>{i.qty}</span>
-                    <button aria-label={`Increase quantity of ${i.name}`} disabled={i.qty >= 99}
-                      onClick={() => updateQty(i.variantId, Math.min(99, i.qty + 1))}
-                      className="grid h-10 w-10 place-items-center rounded-md border border-border-strong transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40">
-                      <Plus size={15} />
-                    </button>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <QtyStepper name={i.name} qty={i.qty} onChange={(q) => updateQty(i.variantId, q)} />
                     <button aria-label={`Remove ${i.name} from bag`} onClick={() => removeWithUndo(i.variantId)}
-                      className="ml-auto grid h-10 w-10 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-danger-surface hover:text-danger focus-visible:outline-2 focus-visible:outline-ring">
+                      className="ml-auto grid h-9 w-9 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-danger-surface hover:text-danger focus-visible:outline-2 focus-visible:outline-ring">
                       <Trash2 size={15} />
                     </button>
                   </div>

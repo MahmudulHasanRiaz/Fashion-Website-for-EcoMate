@@ -26,6 +26,7 @@ export async function GET(req: Request) {
   let database: "ok" | "unconfigured" | "error" = "unconfigured";
   let outbox: { pending: number; dead: number; oldestPendingAgeSec: number | null } | null = null;
   let lastCronAt: string | null = null;
+  let checkoutLastError: unknown = null;
   if (isDbConfigured()) {
     try {
       const probe = (async () => {
@@ -39,9 +40,12 @@ export async function GET(req: Request) {
         const [cronRows] = await db.execute(
           sql`SELECT value FROM settings WHERE \`key\` = 'cron_last_run' LIMIT 1`);
         const cronRow = (cronRows as unknown as Record<string, unknown>[])[0];
-        return { row, cronRow };
+        const [errRows] = await db.execute(
+          sql`SELECT value FROM settings WHERE \`key\` = 'checkout_last_error' LIMIT 1`);
+        const errRow = (errRows as unknown as Record<string, unknown>[])[0];
+        return { row, cronRow, errRow };
       })();
-      const { row, cronRow } = await Promise.race([
+      const { row, cronRow, errRow } = await Promise.race([
         probe,
         new Promise<never>((_, reject) =>
           setTimeout(() => reject(new Error("health probe timeout")), 3000)),
@@ -54,6 +58,9 @@ export async function GET(req: Request) {
           ? Math.max(0, Math.round((Date.now() - new Date(row.oldest as string).getTime()) / 1000))
           : null,
       };
+      if (errRow?.value) {
+        checkoutLastError = typeof errRow.value === "string" ? JSON.parse(errRow.value) : errRow.value;
+      }
       if (cronRow?.value) {
         const v = typeof cronRow.value === "string" ? JSON.parse(cronRow.value) : cronRow.value;
         lastCronAt = typeof v === "string" ? v : null;
@@ -77,6 +84,7 @@ export async function GET(req: Request) {
       database,
       outbox,
       lastCronAt,
+      checkoutLastError,
       bridgeHmac: "required-when-signed; unsigned accepted during grace (see manifest)",
       warnings,
       uptimeSeconds: Math.round(process.uptime()),

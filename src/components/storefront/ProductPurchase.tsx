@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { acquireScrollLock } from "@/lib/scroll-lock";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -190,8 +191,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
   }, []);
   useEffect(() => {
     if (!zoomOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScroll = acquireScrollLock();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") setZoomOpen(false);
       if (e.key === "ArrowRight") setImg((i) => Math.min(gallery.length - 1, i + 1));
@@ -199,7 +199,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
     };
     document.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prev;
+      releaseScroll();
       document.removeEventListener("keydown", onKey);
     };
   }, [zoomOpen, gallery.length]);
@@ -292,7 +292,7 @@ export function ProductPurchase({ product, info }: { product: ProductDetail; inf
                 Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)),
               )
             }
-            className="-mx-4 flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] sm:mx-0 sm:rounded-lg [&::-webkit-scrollbar]:hidden"
+            className="-mx-4 flex snap-x snap-mandatory [touch-action:pan-x_pan-y] overflow-x-auto [scrollbar-width:none] sm:mx-0 sm:rounded-lg [&::-webkit-scrollbar]:hidden"
             aria-label="Product images"
           >
             {(gallery.length ? gallery : [null]).map((image, i) => {

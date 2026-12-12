@@ -54,6 +54,18 @@ const isDup = (e: unknown, keyPart: string): boolean => {
   const msg = e instanceof Error ? e.message : "";
   return /duplicate entry|ER_DUP_ENTRY/i.test(msg) && msg.toLowerCase().includes(keyPart);
 };
+/** Transient DB contention (deadlock / lock-wait timeout): the whole
+ *  transaction rolled back, so retrying is safe and usually succeeds.
+ *  Without this a contended counter/coupon row hung until the host
+ *  killed the request (bare 500 / timeout at checkout). */
+export function isRetryableDbError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e ?? "");
+  const code = (e as { code?: string; errno?: number } | null)?.code ?? "";
+  const errno = (e as { errno?: number } | null)?.errno;
+  return code === "ER_LOCK_DEADLOCK" || code === "ER_LOCK_WAIT_TIMEOUT" ||
+    errno === 1213 || errno === 1205 ||
+    /deadlock found|lock wait timeout/i.test(msg);
+}
 const couponRule = (c: Row): CouponRule => ({
   code: String(c.code), type: c.type === "fixed" ? "fixed" : "percent", value: Number(c.value),
   minSubtotal: Number(c.min_subtotal), maxDiscount: c.max_discount === null ? null : Number(c.max_discount),
@@ -289,6 +301,9 @@ export async function placeOrder(
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
       await db.transaction(async (tx) => {
+        // Fail fast on row-lock contention instead of hanging ~50s
+        // (InnoDB default) until the host returns a bare 500.
+        await tx.execute(sql`SET SESSION innodb_lock_wait_timeout = 5`).catch(() => {});
         await tx.execute(sql`INSERT INTO order_number_counters (day, seq) VALUES (${dayKey}, 1)
           ON DUPLICATE KEY UPDATE seq = seq + 1`);
         const counter = rowsOf(await tx.execute(
@@ -386,6 +401,10 @@ export async function placeOrder(
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
       if ((isDup(e, "number") || isDup(e, number.toLowerCase())) && attempt < 3) continue;
+      if (isRetryableDbError(e) && attempt < 3) {
+        await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+        continue;
+      }
       if (isDup(e, "idempotency") && input.idempotencyKey) {
         const existing = rowsOf(await db.execute(
           sql`SELECT * FROM orders WHERE idempotency_key = ${input.idempotencyKey} LIMIT 1`))[0];

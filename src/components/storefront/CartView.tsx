@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
-import { MessageCircle, Minus, Plus, Trash2, Truck, X } from "lucide-react";
+import { MessageCircle, Trash2, Truck, X } from "lucide-react";
+import { QtyStepper } from "./QtyStepper";
 import { useCart } from "@/features/cart/CartProvider";
 import { useSiteContent } from "./SiteContentProvider";
 import { formatMoney } from "@/lib/money";
 import { buttonClasses } from "@/components/ui/classes";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FreeDeliveryProgress } from "./FreeDeliveryProgress";
-import { qtyBtnCls, qtyCountCls, summaryCls } from "./recipes";
+import { summaryCls } from "./recipes";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ShippingConfig } from "@/commerce/shipping";
 import { deliverySummaryLines, whatsappHelpUrl } from "@/features/checkout/ux";
@@ -103,46 +104,29 @@ export function CartView({
               </Link>
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 <span>
-                  {[i.size ? `Size ${i.size}` : null, i.colour, i.sku ? `SKU ${i.sku}` : null].filter(Boolean).join(" · ")}
+                  {[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" · ")}
                 </span>
                 <Link
                   href={`/product/${i.slug}`}
-                  className="inline-flex min-h-10 items-center font-semibold text-foreground underline underline-offset-2"
+                  className="inline-flex items-center py-0.5 font-semibold text-foreground underline underline-offset-2"
                 >
                   Change size / colour
                 </Link>
               </p>
-              <p className="mt-1 text-sm tabular-nums text-muted-foreground">
-                {formatMoney(i.price, currencySymbol)} each ·{" "}
-                <span className="font-bold text-foreground">
-                  {formatMoney(i.price * i.qty, currencySymbol)}
-                </span>
-              </p>
-              <div className="mt-2 flex items-center gap-2">
-                <button
-                  aria-label={`Decrease quantity of ${i.name}`}
-                  onClick={() => updateQty(i.variantId, i.qty - 1)}
-                  className={qtyBtnCls}
-                >
-                  <Minus size={16} />
-                </button>
-                <span className={qtyCountCls} aria-label={`Quantity ${i.qty}`}>
-                  {i.qty}
-                </span>
-                <button
-                  aria-label={`Increase quantity of ${i.name}`}
-                  disabled={i.qty >= 99}
-                  onClick={() => updateQty(i.variantId, Math.min(99, i.qty + 1))}
-                  className={qtyBtnCls}
-                >
-                  <Plus size={16} />
-                </button>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <QtyStepper name={i.name} qty={i.qty} onChange={(q) => updateQty(i.variantId, q)} />
+                <p className="text-sm tabular-nums text-muted-foreground">
+                  {i.qty > 1 ? <>{formatMoney(i.price, currencySymbol)} each · </> : null}
+                  <span className="font-bold text-foreground">
+                    {formatMoney(i.price * i.qty, currencySymbol)}
+                  </span>
+                </p>
                 <button
                   aria-label={`Remove ${i.name} from bag`}
                   onClick={() => removeWithUndo(i.variantId)}
-                  className="ml-auto grid h-11 w-11 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-danger-surface hover:text-danger focus-visible:outline-2 focus-visible:outline-ring"
+                  className="ml-auto grid h-9 w-9 place-items-center rounded-md text-muted-foreground transition-colors duration-(--motion-fast) hover:bg-danger-surface hover:text-danger focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={15} />
                 </button>
               </div>
             </div>

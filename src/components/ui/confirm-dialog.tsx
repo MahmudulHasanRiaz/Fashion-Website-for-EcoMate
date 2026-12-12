@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
+import { acquireScrollLock } from "@/lib/scroll-lock";
 import { adminButtonClasses, buttonClasses } from "./classes";
 import { SubmitButton } from "./button";
 
@@ -21,8 +22,7 @@ export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete
   useEffect(() => {
     if (!open) return;
     const trigger = triggerRef.current;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScroll = acquireScrollLock();
     const dialog = dialogRef.current;
     dialog?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     function onKey(e: KeyboardEvent) {
@@ -37,7 +37,7 @@ export function ConfirmButton({ label = "Delete", confirmLabel = "Confirm delete
     }
     document.addEventListener("keydown", onKey);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      releaseScroll();
       document.removeEventListener("keydown", onKey);
       trigger?.focus();
     };

@@ -23,7 +23,21 @@ export async function POST(req: Request) {
     if (!result.ok) return Response.json({ error: result.error }, { status: result.status });
     return Response.json({ number: result.number, total: result.total, accessToken: createOrderAccessToken(result.number, body.phone) });
   } catch (e) {
-    logEvent("error", "checkout.failed", { requestId: newRequestId(), message: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
-    return Response.json({ error: "Something went wrong. Please try again." }, { status: 500 });
+    const requestId = newRequestId();
+    const message = e instanceof Error ? e.message.slice(0, 300) : "unknown";
+    const code = (e as { code?: string } | null)?.code ?? null;
+    logEvent("error", "checkout.failed", { requestId, code: code ?? undefined, message });
+    // Persist for staff visibility (health detail + admin): a checkout
+    // failure must never be a bare, undiagnosable 500. Best-effort only.
+    try {
+      const { saveSetting } = await import("@/server/settings/load");
+      await saveSetting("checkout_last_error", {
+        at: new Date().toISOString(), requestId, code, message,
+      });
+    } catch { /* DB itself may be the failure */ }
+    return Response.json(
+      { error: `Something went wrong placing your order. Please try again. Reference: ${requestId}`, requestId },
+      { status: 500 },
+    );
   }
 }

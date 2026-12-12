@@ -164,7 +164,7 @@ export default async function HomePage() {
           <SectionHeading title={c.homeCategoriesTitle} href="/categories" viewAllLabel={c.homeViewAllLabel} />
           <div className={roots.length <= 2
             ? `-mx-2.5 mt-3 grid gap-1.5 sm:mx-0 sm:mt-4 sm:gap-4 ${roots.length === 1 ? "max-w-md grid-cols-1" : "grid-cols-2 lg:max-w-3xl"}`
-            : "-mx-4 mt-3 flex snap-x snap-proximity touch-pan-x gap-1.5 overflow-x-auto scroll-smooth overscroll-x-contain px-1.5 pb-1 [scrollbar-width:none] sm:-mx-6 sm:mt-4 sm:gap-3 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden"}>
+            : "-mx-4 mt-3 flex snap-x snap-proximity [touch-action:pan-x_pan-y] gap-1.5 overflow-x-auto scroll-smooth overscroll-x-contain px-1.5 pb-1 [scrollbar-width:none] sm:-mx-6 sm:mt-4 sm:gap-3 sm:px-6 lg:-mx-8 lg:px-8 [&::-webkit-scrollbar]:hidden"}>
             {roots.map((c) => (
               <Link key={c.id} href={`/shop?category=${c.slug}`}
                 className={`group relative aspect-square overflow-hidden rounded-md bg-surface sm:aspect-[4/5] sm:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${roots.length > 2 ? "w-[31%] shrink-0 snap-start sm:w-[23.5%] lg:w-[15.8%]" : ""}`}>

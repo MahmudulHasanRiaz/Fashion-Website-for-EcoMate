@@ -64,7 +64,7 @@ export function HeroCarousel({ slides, storeName, content = DEFAULT_HERO_CONTENT
           const el = e.currentTarget;
           setIndex(Math.round(el.scrollLeft / Math.max(1, el.clientWidth)));
         }}
-        className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        className="flex snap-x snap-mandatory [touch-action:pan-x_pan-y] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {effective.map((slide, i) => (
           <div key={slide.id} role="group" aria-roledescription="slide" inert={effective.length > 1 && i !== index} aria-hidden={effective.length > 1 && i !== index ? true : undefined}
             aria-label={`${i + 1} of ${effective.length}`}

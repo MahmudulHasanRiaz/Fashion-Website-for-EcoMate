@@ -554,7 +554,7 @@ export function CheckoutForm({
           <span className="line-clamp-2 [overflow-wrap:anywhere]">{i.name}</span>
         </Link>
         <span className="block text-xs tabular-nums text-muted-foreground">
-          {[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" · ") || i.sku} ×{" "}
+          {[i.size ? `Size ${i.size}` : null, i.colour].filter(Boolean).join(" · ")}{[i.size, i.colour].some(Boolean) ? " · " : ""}×{" "}
           {i.qty}
         </span>
       </span>

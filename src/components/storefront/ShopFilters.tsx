@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { acquireScrollLock } from "@/lib/scroll-lock";
 import { SlidersHorizontal, X } from "lucide-react";
 import { iconButtonCls, inputCls } from "@/components/ui/classes";
 import { toolbarStickyCls } from "./recipes";
@@ -32,7 +33,7 @@ export function ChipScroller({ label, className, children }: {
   }, []);
   return (
     <nav ref={ref} aria-label={label}
-      className={`flex min-w-0 snap-x snap-proximity touch-pan-x gap-1.5 overflow-x-auto scroll-smooth overscroll-x-contain pb-0.5 [scrollbar-width:none] sm:gap-2 [&::-webkit-scrollbar]:hidden [&>*]:snap-start ${className ?? ""}`}>
+      className={`flex min-w-0 snap-x snap-proximity [touch-action:pan-x_pan-y] gap-1.5 overflow-x-auto scroll-smooth overscroll-x-contain pb-0.5 [scrollbar-width:none] sm:gap-2 [&::-webkit-scrollbar]:hidden [&>*]:snap-start ${className ?? ""}`}>
       {children}
     </nav>
   );
@@ -50,12 +51,11 @@ export function ShopFilters({ activeCount, toolbar, children }: {
   const panelRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    const releaseScroll = acquireScrollLock();
     panelRef.current?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     document.addEventListener("keydown", onKey);
-    return () => { document.body.style.overflow = prev; document.removeEventListener("keydown", onKey); };
+    return () => { releaseScroll(); document.removeEventListener("keydown", onKey); };
   }, [open ]);
   return (
     <>
