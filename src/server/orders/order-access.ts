@@ -53,3 +53,33 @@ export const orderAccessClaimPath = (number: string, token: string): string =>
 /** Cookie name scoped per order (path is scoped too, see claim route). */
 export const orderAccessCookieName = (number: string): string =>
   `oa_${number.replace(/[^A-Za-z0-9]/g, "_").slice(0, 32)}`;
+
+/**
+ * 303 to the clean order URL with the token as httpOnly cookie.
+ * MUST be a hand-built Response: Response.redirect() headers are
+ * IMMUTABLE (fetch spec) — appending set-cookie throws TypeError,
+ * which surfaced live as checkout ERR_HTTP_RESPONSE_CODE_FAILURE
+ * after the order was created. Relative Location also keeps shared
+ * hosting proxies (internal host/port) out of the redirect.
+ */
+export function orderAccessClaimResponse(
+  number: string, token: string, secure: boolean, now: number = Date.now(),
+): Response {
+  const exp = orderAccessTokenExpiry(token) ?? Math.floor(now / 1000);
+  const maxAge = Math.max(0, exp - Math.floor(now / 1000));
+  return new Response(null, {
+    status: 303,
+    headers: {
+      location: `/order/${encodeURIComponent(number)}`,
+      "set-cookie":
+        `${orderAccessCookieName(number)}=${encodeURIComponent(token)}; ` +
+        `Path=/order/${encodeURIComponent(number)}; Max-Age=${maxAge}; ` +
+        `HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`,
+      "referrer-policy": "no-referrer",
+      "cache-control": "no-store",
+    },
+  });
+}
+/** Relative 303 — never a bare 500 / browser error page. */
+export const seeOther = (path: string): Response =>
+  new Response(null, { status: 303, headers: { location: path, "cache-control": "no-store" } });

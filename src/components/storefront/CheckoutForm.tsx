@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Check, Copy, MessageCircle, Info, Truck, X } from "lucide-react";
 import { useCart } from "@/features/cart/CartProvider";
@@ -105,7 +104,6 @@ export function CheckoutForm({
     [...entries].sort((a, b) => orderOf(a[0]) - orderOf(b[0])).map(([, n]) => n);
   const { items, subtotal, clear, reprice, hydrated, currencySymbol } = useCart();
   const content = useSiteContent();
-  const router = useRouter();
   const initialPrefill = mergePrefill(prefill, EMPTY_DRAFT);
   const [name, setName] = useState(initialPrefill.name);
   const [phone, setPhone] = useState(initialPrefill.phone);
@@ -491,7 +489,9 @@ export function CheckoutForm({
         /* ignore */
       }
       clear();
-      router.push(
+      // Full navigation: claim is a route handler that sets a cookie and
+      // 303s — router.push would RSC-fetch it instead of loading it.
+      window.location.assign(
         res.data.accessToken ? `/api/order-access/claim?number=${encodeURIComponent(res.data.number)}&t=${encodeURIComponent(res.data.accessToken)}` : `/order/${res.data.number}`,
       );
     } finally {

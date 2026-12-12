@@ -1,6 +1,6 @@
 import { clientIp, tooManyRequests } from "@/server/rate-limit";
 import { getOrder } from "@/server/orders/queries";
-import { createOrderAccessToken, orderAccessClaimPath } from "@/server/orders/order-access";
+import { createOrderAccessToken, orderAccessClaimPath, seeOther } from "@/server/orders/order-access";
 import { checkOrderLookupLimit } from "@/server/orders/order-lookup-limit";
 import { MAX_BODY_BYTES, bodyTooLarge, forbiddenOrigin, originAllowed } from "@/server/http";
 export const dynamic = "force-dynamic";
@@ -17,8 +17,8 @@ export async function POST(req: Request) {
   if (!(await checkOrderLookupLimit(clientIp(req), phone))) return tooManyRequests();
   const order = number && phone ? await getOrder(number, phone).catch(() => null) : null;
   if (!order) {
-    return Response.redirect(new URL("/orders?error=not-found", req.url), 303);
+    return seeOther("/orders?error=not-found");
   }
   const token = createOrderAccessToken(order.number, order.phone);
-  return Response.redirect(new URL(orderAccessClaimPath(order.number, token), req.url), 303);
+  return seeOther(orderAccessClaimPath(order.number, token));
 }

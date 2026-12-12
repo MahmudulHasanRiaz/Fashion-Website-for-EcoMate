@@ -518,10 +518,10 @@ export function AccountPanel() {
                     return (
                       <li key={o.number} className={`${cardCls} !p-3.5 sm:!p-4`}>
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                          <Link href={`/api/order-access/claim?number=${encodeURIComponent(o.number)}&t=${encodeURIComponent(o.accessToken)}`}
+                          <a href={`/api/order-access/claim?number=${encodeURIComponent(o.number)}&t=${encodeURIComponent(o.accessToken)}`}
                             className="min-w-0 truncate text-sm font-bold [overflow-wrap:anywhere] hover:underline focus-visible:outline-2 focus-visible:outline-ring">
                             {o.number}
-                          </Link>
+                          </a>
                           <span className={`rounded-md px-2 py-0.5 text-xs font-semibold ${toneCls[statusTone(o.status)]}`}>
                             {ORDER_STATUS_LABELS[o.status as OrderStatus] ?? o.status.replaceAll("_", " ")}
                           </span>
@@ -567,8 +567,8 @@ export function AccountPanel() {
                           </p>
                         ) : null}
                         <div className="mt-2 flex flex-wrap items-center gap-2">
-                          <Link href={`/api/order-access/claim?number=${encodeURIComponent(o.number)}&t=${encodeURIComponent(o.accessToken)}`}
-                            className={buttonClasses("outline", "!h-10 px-4")}>View order</Link>
+                          <a href={`/api/order-access/claim?number=${encodeURIComponent(o.number)}&t=${encodeURIComponent(o.accessToken)}`}
+                            className={buttonClasses("outline", "!h-10 px-4")}>View order</a>
                           {items.length ? (
                             <button onClick={() => reorder(o)}
                               className={buttonClasses("ghost", "!h-10 px-3")}>

@@ -72,8 +72,9 @@ describe("2. order access token expiry + pixel leak", () => {
     expect(sanitizeTrackingUrl("/orders?number=1&phone=01712345678")).toBe("/orders?number=1");
     const pixels = src("src/components/storefront/TrackingPixels.tsx");
     expect(pixels.indexOf("replaceState")).toBeLessThan(pixels.indexOf("fbq('init'"));
-    const claim = src("src/app/api/order-access/claim/route.ts");
+    const claim = src("src/server/orders/order-access.ts");
     expect(claim).toContain("HttpOnly");
+    expect(src("src/app/api/order-access/claim/route.ts")).not.toContain("Response.redirect(");
     expect(src("src/app/(storefront)/order/[number]/page.tsx"))
       .toContain("orderAccessCookieName");
   });
