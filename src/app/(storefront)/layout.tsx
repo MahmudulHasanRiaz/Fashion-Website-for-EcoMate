@@ -15,6 +15,7 @@ import { categoryTree, popularSearches } from "@/server/catalog/queries";
 import { publishedPages } from "@/server/content/queries";
 import { normalizePhone } from "@/lib/phone";
 import { requireStaff } from "@/server/auth/session";
+import { isAdminPath } from "@/lib/admin-link";
 import { ensureLegalPages } from "@/server/content/legal-seed";
 import { TrackingPixels } from "@/components/storefront/TrackingPixels";
 import { TrackingInit } from "@/components/storefront/TrackingInit";
@@ -59,7 +60,10 @@ export default async function StorefrontLayout({ children }: { children: React.R
   // server-side keeps the badge correct on first paint after reload.
   const initialCartCount = parseCartCountCookie((await cookies()).get(CART_COUNT_COOKIE)?.value);
   const c = config.trust.exchange ? config.content : { ...config.content, pdpExchangeLine: "" };
-  const announcementExternal = c.announcementLink.startsWith("https://");
+  // A merchant-configured announcement link pointing at /admin is an
+  // admin link: non-staff visitors see the text only, never the link.
+  const announcementLink = isAdminPath(c.announcementLink) && !staff ? "" : c.announcementLink;
+  const announcementExternal = announcementLink.startsWith("https://");
   return (
     <SiteContentProvider content={c}>
     <CartProvider freeDeliveryMin={lowestFreeThreshold(config.shipping)} initialCount={initialCartCount} currencySymbol={config.currency.symbol}>
@@ -69,16 +73,16 @@ export default async function StorefrontLayout({ children }: { children: React.R
       {/* Announcement bar: admin-editable (Content → Site copy); empty = hidden. */}
       {c.announcementText ? (
         <div className="bg-brand px-4 py-1.5 text-center text-[13px] font-semibold leading-snug text-brand-foreground">
-          {c.announcementLink && !c.announcementLinkLabel ? (
-            <a href={c.announcementLink} {...(announcementExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+          {announcementLink && !c.announcementLinkLabel ? (
+            <a href={announcementLink} {...(announcementExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
               className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
               {c.announcementText}
             </a>
           ) : (
             <>
               <span>{c.announcementText}</span>
-              {c.announcementLink && c.announcementLinkLabel ? (
-                <>{" "}<a href={c.announcementLink} {...(announcementExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+              {announcementLink && c.announcementLinkLabel ? (
+                <>{" "}<a href={announcementLink} {...(announcementExternal ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                   className="underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   {c.announcementLinkLabel}
                 </a></>

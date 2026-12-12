@@ -15,6 +15,8 @@ import { PRODUCT_GRID } from "@/features/catalog/types";
 import { formatMoney } from "@/lib/money";
 import { absoluteUrl, jsonLd } from "@/lib/seo";
 import { cardCls, containerWide, sectionCls, sectionHeadingCls } from "@/components/storefront/recipes";
+import { requireStaff } from "@/server/auth/session";
+import { publicLink } from "@/lib/admin-link";
 export const dynamic = "force-dynamic";
 
 function SectionHeading({ title, href, viewAllLabel }: { title: string; href?: string; viewAllLabel: string }) {
@@ -42,6 +44,9 @@ export default async function HomePage() {
     activeBlocks("hero").catch(() => []), activeBlocks("banner").catch(() => []),
     activeBlocks("section").catch(() => []), activeBlocks("testimonial").catch(() => []),
   ]);
+  // Merchant-configured links pointing at /admin render only for
+  // signed-in staff; everyone else gets the public fallback.
+  const isAdmin = Boolean(await requireStaff("staff").catch(() => null));
   // Featured / New / Best must not repeat the same products: each section
   // excludes ids already shown above it and is capped at 8. A section left
   // empty by dedupe (small catalogue) is hidden by the length checks below.
@@ -134,10 +139,10 @@ export default async function HomePage() {
           ctaShopNow: c.heroCtaShopNow, ctaSale: c.heroCtaSale,
           ctaCollection: c.heroCtaCollection, ctaCategories: c.heroCtaCategories,
         }}
-        slides={heroes.map((h) => ({ id: h.id, title: h.title, body: h.body, image: h.image, link: h.link }))} />
+        slides={heroes.map((h) => ({ id: h.id, title: h.title, body: h.body, image: h.image, link: publicLink(h.link, isAdmin, "/shop") }))} />
 
       {promo ? (
-        <Link href={promo.link || "/shop"}
+        <Link href={publicLink(promo.link, isAdmin, "/shop")}
           className="-mx-4 flex min-h-10 flex-wrap items-center justify-center gap-x-3 gap-y-0.5 bg-accent px-4 py-1.5 text-center text-[13px] font-semibold text-accent-foreground sm:mx-0 sm:mt-3 sm:rounded-md transition-colors duration-(--motion-fast) hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           <span>{promo.title}</span>
           {promo.body ? <span className="font-normal opacity-90">{promo.body}</span> : null}
@@ -219,7 +224,7 @@ export default async function HomePage() {
             <h2 className="text-balance break-words text-xl font-bold leading-tight sm:text-2xl">{sec.title}</h2>
             {sec.body && <p className={`mx-auto mt-2 max-w-md break-words ${heroImageSrc(sec.image) ? "text-white/90" : "text-muted-foreground"}`}>{sec.body}</p>}
             {c.homeExploreLabel ? (
-              <Link href={sec.link || (/\beid\b/i.test(sec.title) ? "/shop?tag=eid" : "/shop")} className={buttonClasses(heroImageSrc(sec.image) ? "accent" : "primary", "mt-5")}>{c.homeExploreLabel}</Link>
+              <Link href={publicLink(sec.link, isAdmin, /\beid\b/i.test(sec.title) ? "/shop?tag=eid" : "/shop")} className={buttonClasses(heroImageSrc(sec.image) ? "accent" : "primary", "mt-5")}>{c.homeExploreLabel}</Link>
             ) : null}
           </div>
         </section>

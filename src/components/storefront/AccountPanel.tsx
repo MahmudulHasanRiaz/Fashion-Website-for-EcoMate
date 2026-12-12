@@ -22,7 +22,7 @@ import { BD_PHONE_HINT, isValidBdPhone } from "@/lib/phone";
 import { useToast } from "@/components/ui/toast";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import {
-  PREFERENCES_KEY, initials, isActiveOrder, isStaffRole, parsePreferences,
+  PREFERENCES_KEY, initials, isActiveOrder, parsePreferences,
   passwordChangeError, planReorder, reorderSummary, roleLabel,
   serializePreferences, sortAddresses, statusTone,
   type AccountPreferences, type ReorderItem, type StatusTone,
@@ -96,14 +96,16 @@ function Toggle({ label, hint, checked, onChange }: {
   );
 }
 
-export function AccountPanel() {
+export function AccountPanel({ isAdmin = false }: { isAdmin?: boolean }) {
   const { currencySymbol, wishlist, count: bagCount, add } = useCart();
   const toast = useToast();
   const { data: session, isPending } = authClient.useSession();
   const user = session?.user as (NonNullable<typeof session>["user"] & {
     role?: string; twoFactorEnabled?: boolean;
   }) | undefined;
-  const staff = isStaffRole(user?.role);
+  // Server-decided (account page requireStaff): customer/guest never
+  // sees admin options, and there is no client-side flash either way.
+  const staff = isAdmin && Boolean(user);
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState("");

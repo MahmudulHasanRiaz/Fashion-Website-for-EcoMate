@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isAdminPath } from "@/lib/admin-link";
 
 /**
  * Safe rich rendering for CMS bodies (admin-editable plain text with a small
@@ -26,7 +27,9 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
     }
     const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part);
     if (link) {
-      if (!isSafeUrl(link[2]!)) return <span key={key}>{link[1]}</span>;
+      // CMS copy must never surface an admin link on the public site
+      // (staff reach the panel via the drawer/account options).
+      if (!isSafeUrl(link[2]!) || isAdminPath(link[2]!)) return <span key={key}>{link[1]}</span>;
       const cls = "font-medium text-brand underline underline-offset-2 [overflow-wrap:anywhere]";
       return link[2]!.startsWith("/")
         ? <Link key={key} href={link[2]!} className={cls}>{link[1]}</Link>
